@@ -91,6 +91,17 @@ elseif(CARPOCALYPSE2_PLATFORM_SDL3)
         # though Apple's linker cannot interpose fopen()/open().
         target_sources(c2_platform PRIVATE sdl3/sdl3_casefix.c)
     endif()
+elseif(CARPOCALYPSE2_PLATFORM_DREAMCAST)
+    target_sources(c2_platform_brender PRIVATE
+        dreamcast/dc_br_platform.S
+    )
+    target_sources(c2_platform PRIVATE
+        dreamcast/dc_main.c
+        dreamcast/dc_sys.c
+        dreamcast/dc_input.c
+        dreamcast/dc_stubs.c
+    )
+    target_link_libraries(c2_platform PRIVATE BRender::Drivers::DCRend)
 else()
     message(FATAL_ERROR "Unsupported platform")
 endif()

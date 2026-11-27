@@ -150,7 +150,7 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
 
         GL_CHECK_ERROR();
     }
-#else
+#elif defined(BREND_DRIVER_SDL3GPUREND)
     {
         /* Whether this is the FIRST scene of the frame. renderingStarted is 0 at
          * frame start (reset by SDL3GPUREND_EnsureRecording) and set to 1 by the first
@@ -320,6 +320,11 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
             }
         }
     }
+#else
+    /* Dreamcast: geometry goes straight to the Tile Accelerator. */
+    (void)depth_target;
+    DCVideoSceneBegin(hVideo, colour_target->pm_base_x, colour_target->pm_base_y,
+        colour_target->pm_width, colour_target->pm_height);
 #endif
 
     self->has_begun = 1;
@@ -340,7 +345,7 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneEnd)(br_renderer* 
     glUseProgram(0);
     self->has_begun = 0;
     GL_CHECK_ERROR();
-#else
+#elif defined(BREND_DRIVER_SDL3GPUREND)
     {
         br_device_pixelmap* screen = self->pixelmap->screen;
         HVIDEO hVideo = &screen->asFront.video;
@@ -386,6 +391,8 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneEnd)(br_renderer* 
 
         self->has_begun = 0;
     }
+#else
+    self->has_begun = 0;
 #endif
 }
 
@@ -466,7 +473,7 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), bufferStoredNew)(br
 #if defined(BREND_DRIVER_GL)
     if ((sm = BufferStoredGLAllocate(self, use, pm, tv)) == NULL)
 #else
-    if ((sm = BufferStoredSDL3GPURENDAllocate(self, use, pm, tv)) == NULL)
+    if ((sm = BREND_FN(BufferStored, Allocate)(self, use, pm, tv)) == NULL)
 #endif
         return BRE_FAIL;
 

@@ -311,6 +311,7 @@ void C2_HOOK_CDECL BrVector3InvScale(br_vector3* v1, const br_vector3* v2, br_sc
     v1->v[2] = v2->v[2] / s;
 }
 
+#ifndef C2_ASM_BrVector3Dot /* Dreamcast: core/math/sh4/vector.S */
 // FUNCTION: CARMA2_HW 0x005346c0
 br_scalar C2_NAKED C2_HOOK_CDECL BrVector3Dot(br_vector3* v1, const br_vector3* v2) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -338,6 +339,7 @@ br_scalar C2_NAKED C2_HOOK_CDECL BrVector3Dot(br_vector3* v1, const br_vector3* 
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x005346f0
 void C2_NAKED C2_HOOK_CDECL BrVector3Cross(br_vector3* v1, const br_vector3* v2, const br_vector3* v3) {
