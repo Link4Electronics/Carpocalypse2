@@ -166,7 +166,7 @@ int PDNetInitialise(void) {
     linger.l_linger = 0;
     setsockopt(gSocket, SOL_SOCKET, SO_LINGER, (const char*)&linger, sizeof(linger));
 
-    if (ioctlsocket(gSocket, FIONBIO, &broadcast) == SOCKET_ERROR) {
+    if (ioctlsocket(gSocket, FIONBIO, (void*)&broadcast) == SOCKET_ERROR) {
         dr_dprintf("Error on ioctlsocket() - WSAGetLastError=%d", WSAGetLastError());
         closesocket(gSocket);
         WSACleanup();
