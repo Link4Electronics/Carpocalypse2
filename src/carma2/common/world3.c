@@ -1,3 +1,4 @@
+#include "graphics2.h"
 #include "world3.h"
 #include "world.h"
 #include "world2.h"
@@ -604,12 +605,21 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
 
     PossibleService();
     LoadAllShadeTablesInDirectory(&gTrack_storage_space, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(30);
+#endif
 
     PossibleService();
     LoadTrackMaterials(&gTrack_storage_space, gRace_path);
 
     PossibleService();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(50);
+#endif
     LoadTrackModels(&gTrack_storage_space, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(60);
+#endif
 
     for (i = 0; i < gTrack_storage_space.models_count; i++) {
 
@@ -625,7 +635,13 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     PossibleService();
 
     /* Smashable environment specs */
+#ifdef __DREAMCAST__
+    DrawLoadingBar(65);
+#endif
     ReadSmashableEnvironment(f, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(70);
+#endif
     PrintMemoryDump(0, "AFTER LOADING SMASHABLE ENVIRONMENT");
 
     /* Ped specs */
@@ -637,6 +653,9 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     PackFileRerevertTiffLoading();
 
     FinishUpLoadingPeds();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(80);
+#endif
     PrintMemoryDump(0, "JUST EXTRACTED COLUMNS AND LOADED IN PEDS");
 
     gTrack_actor = pTrack_spec->the_actor;

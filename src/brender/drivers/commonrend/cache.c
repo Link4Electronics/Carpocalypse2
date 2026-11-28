@@ -119,16 +119,19 @@ static void UpdateMatrices(state_cache* cache, state_matrix* matrix) {
      */
     BrMatrix4Copy34(&cache->model.mv, &matrix->model_to_view);
 
+#if !defined(BREND_DRIVER_DC) /* only the shaders use these inverses */
     /*
      * Inverse of ModelView.
      */
     BrMatrix4Inverse(&cache->model.view_to_model, &cache->model.mv);
+#endif
 
     /*
      * MVP Matrix
      */
     BrMatrix4Mul(&cache->model.mvp, &cache->model.mv, &cache->model.p);
 
+#if !defined(BREND_DRIVER_DC)
     /*
      * Normal Matrix
      */
@@ -139,6 +142,7 @@ static void UpdateMatrices(state_cache* cache, state_matrix* matrix) {
     BrMatrix4Inverse(&cache->model.normal, &cache->model.mv);
 #endif
     BrMatrix4Transpose(&cache->model.normal);
+#endif
 }
 
 /*
@@ -213,7 +217,9 @@ void BREND_FN(State, UpdateModel)(state_cache* cache, state_matrix* matrix) {
 #endif
     UpdateMatrices(cache, matrix);
 
+#if !defined(BREND_DRIVER_DC)
     cache->model.eye_m = EyeInModel(cache, matrix);
+#endif
 #if defined(__vita__) && defined(BREND_DRIVER_GL)
     cache->model_input = *matrix;
     cache->model_input_valid = BR_TRUE;

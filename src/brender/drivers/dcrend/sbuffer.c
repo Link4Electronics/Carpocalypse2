@@ -87,6 +87,23 @@ static int ConvertPixels(struct br_buffer_stored* self, const br_pixelmap* pm, b
     return 1;
 }
 
+/* FNV-1a over the visible texels: tells a real change from a repeated BrMapUpdate. */
+static br_uint_32 SourceSum(const br_pixelmap* pm) {
+    int bpp = pm->type == BR_PMT_INDEX_8 ? 1 : pm->type == BR_PMT_RGB_888 ? 3
+        : (pm->type == BR_PMT_RGBX_888 || pm->type == BR_PMT_RGBA_8888) ? 4 : 2;
+    const br_uint_8* row = (const br_uint_8*)pm->pixels + pm->base_y * pm->row_bytes + pm->base_x * bpp;
+    br_uint_32 sum = 2166136261u ^ pm->type, v;
+    int x, y, bytes = pm->width * bpp; /* a multiple of 4: width is at least 8 */
+
+    for (y = 0; y < pm->height; y++, row += pm->row_bytes) {
+        for (x = 0; x < bytes; x += 4) {
+            memcpy(&v, row + x, 4);
+            sum = (sum ^ v) * 16777619u;
+        }
+    }
+    return sum;
+}
+
 /*
  * Converts the source pixelmap to a 16-bit PVR format and uploads it
  * twiddled. Everything becomes ARGB1555 except RGBA4444 sources (glass,
@@ -98,6 +115,7 @@ static int ConvertPixels(struct br_buffer_stored* self, const br_pixelmap* pm, b
 br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     br_pixelmap* pm = self->source;
     br_uint_16* tmp;
+    br_uint_32 sum;
     int w, h;
 
     if (pm == NULL || pm->pixels == NULL) {
@@ -108,6 +126,14 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     if (!IsPow2InRange(w) || !IsPow2InRange(h)) {
         return BRE_FAIL;
     }
+    sum = SourceSum(pm);
+    /* the game updates some HUD maps every frame without changing them */
+    if (self->txr != NULL && self->width == w && self->height == h && self->source_sum == sum
+            && (pm->type != BR_PMT_INDEX_8
+                || (self->palette_pointer == self->device->clut && self->palette_revision == self->device->clut->revision))) {
+        self->paletted_source_dirty = BR_FALSE;
+        return BRE_OK;
+    }
     if (self->txr != NULL && (self->width != w || self->height != h)) {
         pvr_mem_free(self->txr);
         self->txr = NULL;
@@ -117,6 +143,7 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     }
     self->width = w;
     self->height = h;
+    self->source_sum = sum;
     self->blended = pm->type == BR_PMT_RGBA_4444;
     self->txr_fmt = self->blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555;
 
@@ -290,26 +317,85 @@ static void VQBlockAt(tVQBlock* b, const br_uint_16* src, int w, int index, int 
     VQUnpack(b, 3, p[w + 1], blended);
 }
 
-static int VQNearest(const tVQBlock* codes, const tVQBlock* b) {
-    int i, j, best = 0, best_dist = 0x7FFFFFFF;
+static int VQSum(const tVQBlock* b) {
+    int j, sum = 0;
+
+    for (j = 0; j < 16; j++) {
+        sum += b->c[j];
+    }
+    return sum;
+}
+
+/* Orders the codebook by block sum, as VQNearest needs. Training moves codes
+ * little, so after the first pass the insertion sort is nearly linear. */
+static void VQSort(tVQBlock* codes, int* sums) {
+    int i, j;
 
     for (i = 0; i < VQ_CODES; i++) {
-        int dist = 0;
+        tVQBlock code = codes[i];
+        int sum = VQSum(&code);
 
-        for (j = 0; j < 16 && dist < best_dist; j += 4) {
-            int a = codes[i].c[j] - b->c[j];
-            int r = codes[i].c[j + 1] - b->c[j + 1];
-            int g = codes[i].c[j + 2] - b->c[j + 2];
-            int u = codes[i].c[j + 3] - b->c[j + 3];
-
-            dist += a * a + r * r + g * g + u * u;
+        for (j = i; j > 0 && sums[j - 1] > sum; j--) {
+            codes[j] = codes[j - 1];
+            sums[j] = sums[j - 1];
         }
-        if (dist < best_dist) {
-            best_dist = dist;
-            best = i;
-            if (dist == 0) {
-                break;
+        codes[j] = code;
+        sums[j] = sum;
+    }
+}
+
+/* Squared distance, abandoned once it reaches limit. */
+static inline int VQDistance(const tVQBlock* x, const tVQBlock* y, int limit) {
+    int j, dist = 0;
+
+    for (j = 0; j < 16 && dist < limit; j += 4) {
+        int a = x->c[j] - y->c[j];
+        int r = x->c[j + 1] - y->c[j + 1];
+        int g = x->c[j + 2] - y->c[j + 2];
+        int u = x->c[j + 3] - y->c[j + 3];
+
+        dist += a * a + r * r + g * g + u * u;
+    }
+    return dist;
+}
+
+/* Nearest code. (difference of sums)^2 <= 16 * distance, so a walk outwards
+ * from the codes with the closest sum stops as soon as that bound passes the
+ * best found, usually after a small part of the codebook. */
+static int VQNearest(const tVQBlock* codes, const int* sums, const tVQBlock* b) {
+    int sum = VQSum(b), best = 0, best_dist = 1 << 26;
+    int low = 0, high = VQ_CODES, side;
+    int next[2];
+
+    while (low < high) { /* first code with at least this sum */
+        int mid = (low + high) / 2;
+
+        if (sums[mid] < sum) {
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    next[0] = low - 1;
+    next[1] = low;
+    while (next[0] >= 0 || next[1] < VQ_CODES) {
+        for (side = 0; side < 2; side++) {
+            int i = next[side], d, dist;
+
+            if (i < 0 || i >= VQ_CODES) {
+                continue;
             }
+            d = sums[i] - sum;
+            if (d * d >= 16 * best_dist) {
+                next[side] = side ? VQ_CODES : -1;
+                continue;
+            }
+            dist = VQDistance(&codes[i], b, best_dist);
+            if (dist < best_dist) {
+                best_dist = dist;
+                best = i;
+            }
+            next[side] = i + (side ? 1 : -1);
         }
     }
     return best;
@@ -338,6 +424,7 @@ static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int ble
     int count[1024];
     br_uint_16* book = (br_uint_16*)out;
     br_uint_8* indices = out + VQ_CODES * 8;
+    int sums[VQ_CODES];
     tVQBlock b;
     int ok = codes != NULL && sum != NULL && sorted != NULL && keys != NULL;
 
@@ -367,12 +454,13 @@ static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int ble
             VQBlockAt(&codes[i], src, w, sorted[(i * n + n / 2) / VQ_CODES], blended);
         }
         for (it = 0; it < VQ_ITERATIONS; it++) {
+            VQSort(codes, sums);
             memset(sum, 0, VQ_CODES * sizeof(*sum));
             for (i = 0; i < n; i += step) {
                 int k;
 
                 VQBlockAt(&b, src, w, i, blended);
-                k = VQNearest(codes, &b);
+                k = VQNearest(codes, sums, &b);
                 for (j = 0; j < 16; j++) {
                     sum[k][j] += b.c[j];
                 }
@@ -386,6 +474,7 @@ static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int ble
                 }
             }
         }
+        VQSort(codes, sums);
         for (i = 0; i < VQ_CODES; i++) {
             for (j = 0; j < 4; j++) {
                 book[i * 4 + j] = VQPack(&codes[i], j, blended);
@@ -396,7 +485,7 @@ static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int ble
 
             VQBlockAt(&b, src, w, i, blended);
             indices[(Spread(y & (min - 1)) | (Spread(x & (min - 1)) << 1)) + (x / min + y / min) * min * min]
-                = VQNearest(codes, &b);
+                = VQNearest(codes, sums, &b);
         }
     }
     free(codes);

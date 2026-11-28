@@ -1354,7 +1354,12 @@ void C2_NAKED C2_HOOK_FASTCALL DepthEffectSky(br_pixelmap* pRender_buffer, br_pi
         gHorizon_material->map_transform.m[1][1] = 1.f;
         gHorizon_material->map_transform.m[2][0] = -BrFixedToFloat(yaw) / BrFixedToFloat(gSky_image_width);
         gHorizon_material->map_transform.m[2][1] = 0.f;
+#ifdef __DREAMCAST__
+        /* only the scroll changed; a full update costs a good part of a millisecond here */
+        BrMaterialUpdate(gHorizon_material, BR_MATU_MAP_TRANSFORM);
+#else
         BrMaterialUpdate(gHorizon_material, BR_MATU_ALL);
+#endif
         actor->render_style = BR_RSTYLE_FACES;
         BrZbsSceneRenderAdd(actor);
         actor->render_style = BR_RSTYLE_NONE;

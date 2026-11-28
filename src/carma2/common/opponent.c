@@ -4384,6 +4384,9 @@ void C2_NAKED C2_HOOK_FASTCALL RecordOpponentTwattageOccurrence(tCar_spec* pTwat
                     }
                 }
             }
+            if (twatter_opponent_spec == NULL) { /* hit by something with no AI (retail would fault) */
+                return;
+            }
             twatter_index = twatter_opponent_spec->index;
             if (twatter_opponent_spec->current_objective == eOOT_pursue_and_twat && twatter_opponent_spec->pursue_car_data.pursuee == pTwattee) {
                 twatter_opponent_spec->pursue_car_data.time_last_twatted_em = gTime_stamp_for_this_munging;

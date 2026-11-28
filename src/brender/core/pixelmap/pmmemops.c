@@ -1635,11 +1635,33 @@ void C2_NAKED C2_HOOK_CDECL pm_mem_fill_colour_rect(br_uint_8* dest, br_uint_32 
         }
         break;
     case 2:
+#ifdef __DREAMCAST__
+        /* the back buffer is cleared every frame: write whole cache lines without reading them first */
+        for (y = 0; y < height; y++, dest += stride) {
+            br_uint_16* p = (br_uint_16*)dest;
+            br_uint_32 pair = (colour & 0xffff) * 0x10001u;
+
+            for (x = width; x != 0 && ((uintptr_t)p & 31) != 0; x--) {
+                *p++ = colour;
+            }
+            for (; x >= 16; x -= 16, p += 16) {
+                br_uint_32* line = (br_uint_32*)p;
+
+                __asm__ volatile("movca.l r0, @%0" : : "r"(line), "z"(pair) : "memory");
+                line[1] = pair; line[2] = pair; line[3] = pair; line[4] = pair;
+                line[5] = pair; line[6] = pair; line[7] = pair;
+            }
+            while (x-- != 0) {
+                *p++ = colour;
+            }
+        }
+#else
         for (y = 0; y < height; y++, dest += stride) {
             for (x = 0; x < width; x++) {
                 ((br_uint_16*)dest)[x] = colour;
             }
         }
+#endif
         break;
     case 3: {
         br_uint_8 b0, b1, b2;

@@ -50,7 +50,13 @@ tShadow_level gShadow_level = eShadow_us_only;
 int gRender_indent;
 
 // GLOBAL: CARMA2_HW 0x006baa40
+#ifdef __DREAMCAST__
+/* Only the physics workspace uses it here (the PVR driver needs no primitive heap).
+ * shortcut: 80 KB less than retail; grow it if physics reports "out of memory". */
+tU8 gTemporary_physics_render_buffer[220000];
+#else
 tU8 gTemporary_physics_render_buffer[300000];
+#endif
 
 // GLOBAL: CARMA2_HW 0x00705188
 int gScreen_wobble_x;

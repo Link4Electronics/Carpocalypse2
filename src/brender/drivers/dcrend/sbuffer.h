@@ -15,6 +15,7 @@ typedef struct br_buffer_stored {
 
     pvr_ptr_t txr;      /* NULL until uploaded */
     br_uint_32 txr_fmt; /* PVR_TXRFMT_* */
+    br_uint_32 source_sum; /* checksum of the texels last uploaded */
     int width;
     int height;
     br_boolean blended; /* has per-texel alpha: goes to the translucent list */

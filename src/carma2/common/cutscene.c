@@ -1,3 +1,4 @@
+#include "graphics2.h"
 #include "cutscene.h"
 
 #include "drmem.h"
@@ -1521,4 +1522,7 @@ void C2_HOOK_FASTCALL StartLoadingScreen(void) {
     } else {
         SplashScreenWith("LOADSCRN.PIX");
     }
+#ifdef __DREAMCAST__
+    DrawLoadingBar(0);
+#endif
 }

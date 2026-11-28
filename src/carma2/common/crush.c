@@ -14688,6 +14688,9 @@ void C2_HOOK_FASTCALL DeleteFarCrushes(tCar_spec* pCar);
 int C2_HOOK_FASTCALL DRActorRecurseWithPredicate(br_actor* pActor, void* pPredicate, tCar_spec* pCar);
 int C2_HOOK_CDECL PredicateSpamPanel(br_actor* pActor, tCar_spec* pCar);
 void C2_HOOK_FASTCALL InitialiseSpamCrush(tCar_spec* pCar, void* pContext);
+int C2_HOOK_FASTCALL CrushShapeFindAxis(br_vector3* pDirection);
+void C2_HOOK_FASTCALL FUN_0043c7a0(br_vector3* pVertex, int pCount, float* pVectors, br_vector3* pDirection, br_scalar pForce, tU32 pFlags, const tCar_crush_limits* pLimits, int pFound);
+void C2_HOOK_FASTCALL CrushShapeFinishVertex(br_vector3* pVertexPos, tU16 pFlags, tCar_crush_limits* pLimits);
 intptr_t C2_HOOK_FASTCALL CrushCarActorCbfn(br_actor* pActor, br_matrix34* pMat, void* pContext);
 intptr_t C2_HOOK_FASTCALL CrushCarModelCbfn(br_actor* pActor, br_matrix34* pMat, void* pContext);
 
@@ -14702,17 +14705,13 @@ void C2_NAKED C2_HOOK_FASTCALL TotallySpamTheModel(tCar_spec* pCar_spec, float p
     float vdim[6];
     float vlow[3];
     float vhigh[3];
-    br_vector3 vec_dir;
-    struct {
-        int count;
-        br_vector3 v;
-    } spam_arg;
+    tCar_crush crush;
+    br_vector3 bend;
     struct {
         tCar_spec* car;
-        float* p_rate;
-        float rate;
+        tCar_crush* crush;
+        float force;
     } context;
-    int pCount;
     int i;
     int j;
     int rnd;
@@ -14826,7 +14825,8 @@ void C2_NAKED C2_HOOK_FASTCALL TotallySpamTheModel(tCar_spec* pCar_spec, float p
 paint:
     damage2 = pDamage * 1.5f;
     pMorph_data = *(void**)((tU8*)pCar_spec + 0x8);
-    pCount = 1;
+    memset(&crush, 0, sizeof(crush));
+    crush.count = 1;
     {
         float* pBBox = (float*)((tU8*)pMorph_data + 0x24);
         vdim[0] = pBBox[0] - 0.0289855f;
@@ -14867,7 +14867,10 @@ paint:
                 vhigh[2] = 0.0f;
             }
         }
-        memcpy(&vec_dir, &vlow, sizeof(vec_dir));
+        /* one random point on the car's box, pushed towards another one */
+        memcpy(&crush.vectors[0], vlow, sizeof(br_vector3));
+        memcpy(&crush.field_0x34, vlow, sizeof(br_vector3));
+        memcpy(&crush.field_0x44, vhigh, sizeof(br_vector3));
 
         spec = pCar_spec->car_crush_spec;
         if (spec != NULL) {
@@ -14878,8 +14881,8 @@ paint:
                         x = gMax_crush_force;
                     }
                     context.car = pCar_spec;
-                    context.p_rate = (float*)&pCount;
-                    context.rate = (float)(x / (double)pCount);
+                    context.crush = &crush;
+                    context.force = x / (float)crush.count;
                     if (*(tU8*)&spec->field_0x144 != 0) {
                         ARStartPipingSession(3);
                         DRActorEnumRecurseWithSnart(pCar_spec->car_model_actor, NULL, CrushCarModelCbfn, &context);
@@ -14919,10 +14922,10 @@ paint:
     {
         tCar_crush_spec* pSpec_a = pCar_spec->car_crush_spec;
         void* pMorph_a = *(void**)((tU8*)pCar_spec + 0x8);
-        spam_arg.count = 0;
-        spam_arg.v.v[1] = *(float*)((tU8*)pMorph_a + 0x34);
-        spam_arg.v.v[2] = *(float*)((tU8*)pSpec_a + 0x14c);
-        BendCar(pCar_spec, 0xe002, 0, 0, &spam_arg.v, *(float*)((tU8*)pMorph_a + 0x38), 0);
+        bend.v[0] = 0.f;
+        bend.v[1] = *(float*)((tU8*)pMorph_a + 0x34);
+        bend.v[2] = *(float*)((tU8*)pSpec_a + 0x14c);
+        BendCar(pCar_spec, 0xe002, 0, 0, &bend, *(float*)((tU8*)pMorph_a + 0x38), 0);
         return;
     }
 
@@ -14930,10 +14933,10 @@ paint:
     {
         tCar_crush_spec* pSpec_b = pCar_spec->car_crush_spec;
         void* pMorph_b = *(void**)((tU8*)pCar_spec + 0x8);
-        spam_arg.count = 0;
-        spam_arg.v.v[1] = *(float*)((tU8*)pMorph_b + 0x28);
-        spam_arg.v.v[2] = *(float*)((tU8*)pSpec_b + 0x14c);
-        BendCar(pCar_spec, 0x1ffe, 0, 0, &spam_arg.v, *(float*)((tU8*)pMorph_b + 0x38), 0);
+        bend.v[0] = 0.f;
+        bend.v[1] = *(float*)((tU8*)pMorph_b + 0x28);
+        bend.v[2] = *(float*)((tU8*)pSpec_b + 0x14c);
+        BendCar(pCar_spec, 0x1ffe, 0, 0, &bend, *(float*)((tU8*)pMorph_b + 0x38), 0);
         return;
     }
 
@@ -14941,10 +14944,10 @@ paint:
     {
         tCar_crush_spec* pSpec_c = pCar_spec->car_crush_spec;
         void* pMorph_c = *(void**)((tU8*)pCar_spec + 0x8);
-        spam_arg.v.v[0] = *(float*)((tU8*)pMorph_c + 0x24);
-        spam_arg.v.v[1] = 0.0f;
-        spam_arg.v.v[2] = *(float*)((tU8*)pSpec_c + 0x14c);
-        BendCar(pCar_spec, 0, 0xe002, 0, &spam_arg.v, *(float*)((tU8*)pMorph_c + 0x38), 0);
+        bend.v[0] = *(float*)((tU8*)pMorph_c + 0x24);
+        bend.v[1] = 0.0f;
+        bend.v[2] = *(float*)((tU8*)pSpec_c + 0x14c);
+        BendCar(pCar_spec, 0, 0xe002, 0, &bend, *(float*)((tU8*)pMorph_c + 0x38), 0);
         return;
     }
 
@@ -14952,10 +14955,10 @@ paint:
     {
         tCar_crush_spec* pSpec_d = pCar_spec->car_crush_spec;
         void* pMorph_d = *(void**)((tU8*)pCar_spec + 0x8);
-        spam_arg.v.v[0] = *(float*)((tU8*)pMorph_d + 0x30);
-        spam_arg.v.v[1] = 0.0f;
-        spam_arg.v.v[2] = *(float*)((tU8*)pSpec_d + 0x14c);
-        BendCar(pCar_spec, 0, 0x1ffe, 0, &spam_arg.v, *(float*)((tU8*)pMorph_d + 0x38), 0);
+        bend.v[0] = *(float*)((tU8*)pMorph_d + 0x30);
+        bend.v[1] = 0.0f;
+        bend.v[2] = *(float*)((tU8*)pSpec_d + 0x14c);
+        BendCar(pCar_spec, 0, 0x1ffe, 0, &bend, *(float*)((tU8*)pMorph_d + 0x38), 0);
         return;
     }
 
@@ -14966,10 +14969,10 @@ paint:
     {
         tCar_crush_spec* pSpec_e = pCar_spec->car_crush_spec;
         void* pMorph_e = *(void**)((tU8*)pCar_spec + 0x8);
-        spam_arg.v.v[0] = (*(float*)((tU8*)pMorph_e + 0x24) + *(float*)((tU8*)pMorph_e + 0x30)) * 0.5f;
-        spam_arg.v.v[1] = (*(float*)((tU8*)pMorph_e + 0x28) + *(float*)((tU8*)pMorph_e + 0x34)) * 0.5f;
-        spam_arg.v.v[2] = *(float*)((tU8*)pSpec_e + 0x150);
-        BendCar(pCar_spec, 0, 0x1ffe, 0, &spam_arg.v, *(float*)((tU8*)pMorph_e + 0x2c), 0);
+        bend.v[0] = (*(float*)((tU8*)pMorph_e + 0x24) + *(float*)((tU8*)pMorph_e + 0x30)) * 0.5f;
+        bend.v[1] = (*(float*)((tU8*)pMorph_e + 0x28) + *(float*)((tU8*)pMorph_e + 0x34)) * 0.5f;
+        bend.v[2] = *(float*)((tU8*)pSpec_e + 0x150);
+        BendCar(pCar_spec, 0, 0x1ffe, 0, &bend, *(float*)((tU8*)pMorph_e + 0x2c), 0);
         return;
     }
     }
@@ -15629,8 +15632,67 @@ paint:
 // FUNCTION: CARMA2_HW 0x00432e70
 void C2_NAKED C2_HOOK_FASTCALL InitialiseSpamCrush(tCar_spec* pCar, void* pContext) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* pContext is the { car, crush, force } block that the crush actor callbacks take */
+    struct {
+        tCar_spec* car;
+        tCar_crush* crush;
+        float force;
+    }* context = pContext;
+    tCar_crush* crush = context->crush;
+    tCar_crush_spec* crush_spec = pCar->car_crush_spec;
+    br_vector3 direction;
+    float crush_y;
+    float crush_z;
+    float magnitude;
+    int axis;
+    int sign;
+    int found;
+    int count;
+    int i;
+    int j;
+    tCar_crush_shape_info* shape;
+    tCar_crush_reordered_shape_info* entry;
 
-    NOT_IMPLEMENTED();
+    crush_y = context->force * crush->field_0x44.v[1];
+    crush_z = context->force * crush->field_0x44.v[2];
+    if (crush_y > gCrushZero) {
+        crush_y = gCrushZero;
+    }
+    magnitude = sqrtf(crush_y * crush_y + crush_z * crush_z);
+    if (magnitude < gCrushEps) {
+        return;
+    }
+    direction.v[0] = gCrushZero / magnitude;
+    direction.v[1] = crush_y / magnitude;
+    direction.v[2] = crush_z / magnitude;
+    axis = CrushShapeFindAxis(&direction);
+    sign = (gCrushZero < direction.v[axis]) ? 1 : 0;
+    found = 0;
+    count = crush_spec->field_0xa4.counts[axis][sign];
+    for (i = 0; i < count; i++) {
+        if (sign == 0) {
+            if (crush_spec->field_0xbc.limits[axis][0].values[i] < crush->field_0x34.v[axis]) {
+                found = i;
+                break;
+            }
+        } else if (crush->field_0x34.v[axis] < crush_spec->field_0xbc.limits[axis][1].values[i]) {
+            found = i;
+            break;
+        }
+    }
+    for (i = 0; i < crush_spec->count_shapes; i++) {
+        shape = &crush_spec->field_0x4[i];
+        if (shape->field_0x8 != 0) {
+            continue;
+        }
+        for (j = 0; j < shape->count_points; j++) {
+            entry = &shape->field_0x18[j];
+            FUN_0043c7a0(&entry->field_0x18, crush->count, crush->vectors[0].v, &direction,
+                entry->field_0x24 * magnitude, entry->field_0x28, &crush_spec->field_0xbc, found);
+            CrushShapeFinishVertex(&entry->field_0x18, entry->field_0x28, &crush_spec->field_0xbc);
+        }
+    }
+    crush_spec->expand_bounding_box = 7;
 #else
     __asm {
             sub esp, 0x34
@@ -27273,18 +27335,6 @@ void C2_NAKED C2_HOOK_FASTCALL ReceivedCrush(tU8* pContents) {
     br_actor* master_actor;
     tCar_spec* car;
     tCar_crush_spec* crush_spec;
-    br_vector3 direction;
-    float crush_y;
-    float crush_z;
-    float magnitude;
-    int axis;
-    int sign;
-    int found;
-    int count;
-    int i;
-    int j;
-    tCar_crush_shape_info* shape;
-    tCar_crush_reordered_shape_info* entry;
 
     car = NetCarFromPlayerID(*(tPlayer_ID*)(pContents + 4));
     if (car != NULL && gNet_mode != 2 && *(int*)((tU8*)car + 0x1d0) == 0 && gCrush_spam_gate == 0) {
@@ -27307,62 +27357,7 @@ void C2_NAKED C2_HOOK_FASTCALL ReceivedCrush(tU8* pContents) {
                 return;
             }
 
-            crush_y = context.force * crush.field_0x44.v[1];
-            crush_z = context.force * crush.field_0x44.v[2];
-            if (crush_y > gCrushZero) {
-                crush_y = gCrushZero;
-            }
-            magnitude = (float)sqrt(crush_y * crush_y + crush_z * crush_z);
-            if (magnitude >= gCrushEps) {
-                direction.v[0] = gCrushZero / magnitude;
-                direction.v[1] = crush_y / magnitude;
-                direction.v[2] = crush_z / magnitude;
-                if (fabsf(direction.v[0]) <= gCrushSqrtHalf) {
-                    axis = 1;
-                    if (fabsf(direction.v[1]) <= gCrushSqrtHalf) {
-                        axis = 2;
-                    }
-                } else {
-                    axis = 0;
-                }
-                sign = (gCrushZero < direction.v[axis]) ? 1 : 0;
-                found = 0;
-                count = crush_spec->field_0xa4.counts[axis][sign];
-                if (count > 0) {
-                    i = 0;
-                    do {
-                        if (sign == 0) {
-                            if (crush_spec->field_0xbc.limits[axis][0].values[i] < crush.field_0x34.v[axis]) {
-                                found = i;
-                                break;
-                            }
-                        } else {
-                            if (crush.field_0x34.v[axis] < crush_spec->field_0xbc.limits[axis][1].values[i]) {
-                                found = i;
-                                break;
-                            }
-                        }
-                        i++;
-                    } while (i < count);
-                }
-
-                if (crush_spec->count_shapes > 0) {
-                    i = 0;
-                    do {
-                        shape = &crush_spec->field_0x4[i];
-                        if (shape->field_0x8 == 0) {
-                            for (j = 0; j < shape->count_points; j++) {
-                                entry = &shape->field_0x18[j];
-                                FUN_0043c7a0(&entry->field_0x18, crush.count, crush.vectors[0].v, &direction,
-                                    entry->field_0x24 * magnitude, entry->field_0x28, &crush_spec->field_0xbc, found);
-                                CrushShapeFinishVertex(&entry->field_0x18, entry->field_0x28, &crush_spec->field_0xbc);
-                            }
-                        }
-                        i++;
-                    } while (i < crush_spec->count_shapes);
-                }
-                crush_spec->expand_bounding_box = 7;
-            }
+            InitialiseSpamCrush(car, &context);
 
             ARStartPipingSession(3);
             DRActorEnumRecurseWithSnart(master_actor, NULL, CrushCarActorCbfn, &context);
@@ -33080,9 +33075,88 @@ void C2_HOOK_FASTCALL FUN_004f36c0(const int* pIndices, const float* pPoint, flo
 // FUNCTION: CARMA2_HW 0x004f4e20
 float C2_NAKED C2_HOOK_FASTCALL ApplySmashTriggerEffect(tSmashable_item_spec* pSpec, tPhysics_object* pObject, br_actor* pActor, float pArg3, br_vector3* pArg4, br_vector3* pArg5, br_vector3* pArg6, int* pFlag, int pArg8) {
 #ifndef CARPOCALYPSE2_MATCHING
+    br_actor* child;
+    br_bounds3 bounds;
+    br_matrix34 transform;
+    br_vector3 velocity;
+    tU32 now;
+    tU32 seed;
+    int fire;
+    float result;
+    int i;
 
-    NOT_IMPLEMENTED();
-    return 0.f;
+    result = -1.f;
+    now = GetTotalTime();
+    gINT_006a3334 = 0;
+    *pFlag = 0;
+    if (pArg3 < pSpec->mode_data.shrapnel.removal_threshold) {
+        return -1.f;
+    }
+    BrVector3Scale(&velocity, &pObject->field_0x1b4, gDOUBLE_0058af40);
+    seed = (int)pArg6->v[0] ^ (int)pArg6->v[1] ^ (int)pArg6->v[2];
+    bounds = pActor->model->bounds; /* of the model before it is replaced */
+    fire = 0;
+    switch (pSpec->mode) {
+    case kSmashableMode_ReplaceModel:
+        if (pActor->model != pSpec->replace.model) {
+            PipeSingleSmashModelChange(pActor, pActor->model, pSpec->replace.model);
+            fire = 1;
+            pActor->model = pSpec->replace.model;
+            if (PercentageChance(pSpec->replace.smoke_fire_chance.chance_fire)) {
+                for (i = 0; i < pSpec->replace.smoke_fire_chance.model_1_int; i++) {
+                    int vertex = IRandomBetween(0, pActor->model->prepared->groups->nvertices);
+                    int colour = IRandomBetween(pSpec->replace.smoke_fire_chance.model_2_int,
+                        pSpec->replace.smoke_fire_chance.model_3_int);
+
+                    CreateSmokeColumn2(0, pActor, NULL, NULL, colour, vertex, 10000000);
+                }
+            }
+            for (child = pActor->children; child != NULL; child = child->next) {
+                PipeSingleSmashModelChange(child, child->model, NULL);
+                child->render_style = BR_RSTYLE_NONE;
+            }
+            AddChangedPoint(&pActor->t.t.translate.t);
+        }
+        pObject->box_face_ref = gFace_num__car - 2;
+        pObject->box_face_end = 0;
+        pObject->box_face_start = 0;
+        break;
+    case kSmashableMode_Remove:
+        if (pActor->render_style != BR_RSTYLE_NONE) {
+            char* name = pActor->identifier;
+
+            fire = 1;
+            pActor->render_style = BR_RSTYLE_NONE;
+            PipeSingleSmashModelChange(pActor, pActor->model, NULL);
+            if (name != NULL && name[0] == '&'
+                    && gSmashable_track_indexable_triggers[10 * (name[1] - '0') + (name[2] - '0')] != NULL
+                    && pActor == pObject->actor) {
+                /* the object itself is gone: drop it out of the world */
+                pActor->t.t.translate.t.v[1] = -1000.f;
+                pObject->transform_matrix.m[3][1] = -1000.f;
+            }
+        }
+        pObject->box_face_end = 0;
+        pObject->box_face_start = 0;
+        pObject->box_face_ref = gFace_num__car - 2;
+        break;
+    case kSmashableMode_NoChange:
+        fire = pSpec->field_0x10 == 0;
+        pSpec->field_0x10 = GetTotalTime();
+        break;
+    default:
+        break;
+    }
+    if (fire) {
+        result = pSpec->mode_data.shrapnel.removal_threshold;
+        *pFlag = 1;
+        BrActorToActorMatrix34(&transform, pActor, gUniverse_actor);
+        SmashItIntoVerySmallPiecesIndeed(pObject, pSpec, 0, &pSpec->mode_data.shrapnel.connotations, seed,
+            (undefined4)(uintptr_t)&velocity, &pActor->t.t.translate.t, pArg4, pActor, now,
+            gCount_shrapnel_shower_calls, &transform, &bounds, &gZero_vector__smash, pArg3,
+            (undefined4)(uintptr_t)pArg6, pArg8);
+    }
+    return result;
 #else
     __asm {
             sub esp, 0x64
@@ -33810,9 +33884,149 @@ void C2_HOOK_FASTCALL PushObject(tPhysics_object* pObject, br_vector3* pPos, br_
 // FUNCTION: CARMA2_HW 0x004f1140
 float C2_NAKED C2_HOOK_FASTCALL SmashEnvironment(tPhysics_object* pObject, undefined4* pArg2, float pArg3, br_vector3* pArg4, br_vector3* pArg5, br_vector3* pArg6, int pArg7, int pArg8) {
 #ifndef CARPOCALYPSE2_MATCHING
+    tFace_ref* face = (tFace_ref*)pArg2;
+    br_actor* actor = face->a;
+    tSmashable_item_spec* spec;
+    br_material* material;
+    br_matrix34 transform;
+    br_vector3 velocity;
+    tU16 removed[256][4]; /* per face, what the replay stores: vertex numbers and the next field */
+    const char* name;
+    float result = -1.f;
+    int flag = 0;
+    tU32 now;
+    tU32 seed;
+    int i;
 
-    NOT_IMPLEMENTED();
-    return 0.f;
+    now = GetTotalTime();
+    gINT_006a3334 = 0;
+    seed = (int)pArg6->v[0] ^ (int)pArg6->v[1] ^ (int)pArg6->v[2];
+    BrVector3Scale(&velocity, &pObject->field_0x1b4, gDOUBLE_0058af40);
+
+    /* power-up pickups */
+    if (actor != NULL && actor->identifier != NULL && (tU8)actor->identifier[1] == 0xa3) {
+        if (actor->render_style != BR_RSTYLE_NONE) {
+            int index = 10 * actor->identifier[2] + actor->identifier[3] - 11 * '0';
+
+            FUN_004f1030(pObject, index, actor);
+            if (index == 14) {
+                Explode(&gExplosion_pix_animation_groups, actor, &actor->model->bounds, NULL);
+                ApplySmashTriggerEffect(&gUnknown_smashable_006a3660, pObject, actor, pArg3, pArg4, pArg5, pArg6, &flag, pArg8);
+                DRS3StartSound3D(gXXX_outlet, 5400, pArg4, &gZero_v__car, 1, 255, 0x10000, 0x10000);
+            } else {
+                ApplySmashTriggerEffect(&gPowerup_pickup_smashable, pObject, actor, pArg3, pArg4, pArg5, pArg6, &flag, pArg8);
+            }
+            if (flag && !pArg8) {
+                ApplySmashTriggerNumber(pObject, face, pArg3, pArg4, pArg5, pArg6, pArg7);
+            }
+        }
+        pObject->box_face_ref = gFace_num__car - 2;
+        pObject->box_face_end = 0;
+        pObject->box_face_start = 0;
+        return 0.f;
+    }
+
+    /* actors with a numbered trigger */
+    if (actor != NULL && (name = actor->identifier) != NULL && name[0] == '&' && name[1] >= '0' && name[1] <= '9') {
+        spec = gSmashable_track_indexable_triggers[10 * (name[1] - '0') + (name[2] - '0')];
+        if (spec != NULL) {
+            tU8 when = spec->trigger_object.number.field_0x1;
+
+            if (((when & 1) && name[3] != '!') || ((when & 4) && name[3] == '!')) {
+                result = ApplySmashTriggerEffect(spec, pObject, actor, pArg3, pArg4, pArg5, pArg6, &flag, pArg8);
+                if (flag && !pArg8) {
+                    ApplySmashTriggerNumber(pObject, face, pArg3, pArg4, pArg5, pArg6, pArg7);
+                }
+                return result;
+            }
+        }
+    }
+
+    /* smashable materials: the spec number is baked into the name */
+    material = face->material;
+    if (material != NULL && material->identifier != NULL
+            && strlen(material->identifier) == 11 && material->identifier[5] == '|') {
+        gINT_006a8290 = 0;
+        spec = &gTrack_smashable_environment_specs[(tU8)material->identifier[6] - 1];
+        if ((pArg7 != 0 && (spec->flags & 2)) || (pArg7 == 0 && (spec->flags & 1))) {
+            return gFLOAT_0058af20;
+        }
+        if (spec->mode == kSmashableMode_Decal || spec->mode == kSmashableMode_TextureChange) {
+            result = FUN_004f18d0(pObject, material, face->a, spec, spec, (undefined4*)face, pArg3, pArg4, pArg5, pArg6,
+                -1, spec->field_0x2dc == 0, &flag, pArg8);
+            if (flag && !pArg8) {
+                ApplySmashTriggerNumber(pObject, face, pArg3, pArg4, pArg5, pArg6, pArg7);
+            }
+            return result;
+        }
+        if (pArg3 < spec->mode_data.shrapnel.removal_threshold) {
+            return gFLOAT_0058af20;
+        }
+        actor = face->a;
+        if (spec->mode == kSmashableMode_Remove && actor->model != NULL && (actor->model->flags & BR_MODF_UPDATEABLE)) {
+            br_model* model = actor->model;
+            int count = 0;
+
+            /* cut every face of this material out of the model */
+            for (i = 0; i < model->nfaces; i++) {
+                if (model->faces[i].material != material) {
+                    continue;
+                }
+                if (count < (int)CARPOCALYPSE2_ASIZE(removed)) {
+                    memcpy(removed[count++], &model->faces[i], sizeof(removed[0]));
+                }
+                memmove(&model->faces[i], &model->faces[i + 1], (model->nfaces - i - 1) * sizeof(br_face));
+                model->nfaces--;
+                i--;
+                flag = 1;
+            }
+            if (flag) {
+                if (model->nfaces != 0) {
+                    DRModelUpdateDeluxTurbo(actor, model, 0x7fff);
+                    PipeSingleSmashRemoveFaces(model, count, removed, material);
+                } else {
+                    actor->render_style = BR_RSTYLE_NONE;
+                    PipeSingleSmashModelChange(actor, model, NULL);
+                }
+            }
+            pObject->box_face_ref = gFace_num__car - 2;
+            pObject->box_face_end = 0;
+            pObject->box_face_start = 0;
+        } else if (spec->mode == kSmashableMode_NoChange) {
+            flag = spec->field_0x10 == 0;
+            spec->field_0x10 = GetTotalTime();
+        }
+        if (flag) {
+            result = spec->mode_data.shrapnel.removal_threshold;
+            BrActorToActorMatrix34(&transform, face->a, gUniverse_actor);
+            SmashItIntoVerySmallPiecesIndeed(pObject, spec, 0, &spec->mode_data.shrapnel.connotations, seed,
+                (undefined4)(uintptr_t)&velocity, pArg4, pArg4, face->a, now, gCount_shrapnel_shower_calls,
+                &transform, NULL, &face->normal, pArg3, (undefined4)(uintptr_t)pArg6, pArg8);
+            if (!pArg8) {
+                ApplySmashTriggerNumber(pObject, face, pArg3, pArg4, pArg5, pArg6, pArg7);
+            }
+        }
+        return result;
+    }
+
+    /* the same, named on the actor */
+    actor = face->a;
+    if (actor == NULL || (name = actor->identifier) == NULL) {
+        return result;
+    }
+    if (!((strlen(name) == 11 && name[5] == '|') || (tU8)name[1] == 0xa3)) {
+        return result;
+    }
+    spec = &gTrack_smashable_environment_specs[(tU8)name[6] - 1];
+    if ((pArg7 != 0 && (spec->flags & 2)) || (pArg7 == 0 && (spec->flags & 1))
+            || pArg3 < spec->mode_data.shrapnel.removal_threshold) {
+        return gFLOAT_0058af20;
+    }
+    result = ApplySmashTriggerEffect(spec, pObject, actor, pArg3, pArg4, pArg5, pArg6, &flag, pArg8);
+    if (flag && !pArg8) {
+        ApplySmashTriggerNumber(pObject, face, pArg3, pArg4, pArg5, pArg6, pArg7);
+    }
+    return result;
 #else
     __asm {
             sub esp, 0x870

@@ -181,7 +181,11 @@ void C2_NAKED C2_HOOK_FASTCALL MungeExplosions(void) {
         }
         if (frame != prev_frame) {
             explosion->actor->material->colour_map = explosion->frames[frame].map;
+#ifdef __DREAMCAST__
+            BrMaterialUpdate(explosion->actor->material, BR_MATU_COLOURMAP);
+#else
             BrMaterialUpdate(explosion->actor->material, BR_MATU_ALL);
+#endif
         }
         if (explosion->actor->material->colour_map == NULL) {
             if (explosion->actor->parent != NULL) {

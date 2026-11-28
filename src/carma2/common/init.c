@@ -800,13 +800,22 @@ void C2_NAKED C2_HOOK_FASTCALL InitRace(void) {
     SetIntegerMapRenders();
     AdjustRenderScreenSize();
     PrintMemoryDump(0, "DIRECTLY BEFORE LOADING IN TRACK");
+#ifdef __DREAMCAST__
+    DrawLoadingBar(10);
+#endif
     LoadInTrack();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(85);
+#endif
     if (gYon_multiplier != 1.0f) {
         AdjustRenderScreenSize();
     }
     PrintMemoryDump(0, "DIRECTLY AFTER LOADING IN TRACK");
     ResetCrushSystems();
     LoadAIWorldForRace(&gCurrent_race);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(90);
+#endif
 
     InitRaceHeadups();
 
@@ -1357,7 +1366,12 @@ void C2_HOOK_FASTCALL InstallFindFailedHooks(void) {
 // FUNCTION: CARMA2_HW 0x0047e610
 void C2_HOOK_FASTCALL InitLineStuff(void) {
 
+#ifdef __DREAMCAST__
+    /* the PVR draws no lines: a line is a thin triangle (third vertex set by DrawLine3D) */
+    gLine_model = BrModelAllocate("gLine_model", 3, 1);
+#else
     gLine_model = BrModelAllocate("gLine_model", 2, 1);
+#endif
     gLine_material = BrMaterialAllocate("gLine_material");
     gLine_actor = BrActorAllocate(BR_ACTOR_MODEL, NULL);
     if (gLine_model == NULL || gLine_material == NULL || gLine_actor == NULL) {
@@ -1366,10 +1380,18 @@ void C2_HOOK_FASTCALL InitLineStuff(void) {
     gLine_actor->identifier = "gLine_actor";
     gLine_actor->model = gLine_model;
     gLine_actor->material = gLine_material;
+#ifdef __DREAMCAST__
+    gLine_actor->render_style = BR_RSTYLE_FACES;
+#else
     gLine_actor->render_style = BR_RSTYLE_EDGES;
+#endif
     gLine_model->flags = BR_MODF_KEEP_ORIGINAL | BR_MODF_QUICK_UPDATE;
     gLine_model->faces->vertices[0] = 0;
+#ifdef __DREAMCAST__
+    gLine_model->faces->vertices[1] = 2;
+#else
     gLine_model->faces->vertices[1] = 0;
+#endif
     gLine_model->faces->vertices[2] = 1;
     gLine_material->flags = BR_MATF_LIGHT | BR_MATF_PRELIT | BR_MATF_SMOOTH | BR_MATF_TWO_SIDED;
     gLine_model->faces->flags = 5;

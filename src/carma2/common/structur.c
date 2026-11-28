@@ -597,6 +597,9 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
         }
     }
     PrintMemoryDump(0, "AFTER LOADING OPPONENTS IN");
+#ifdef __DREAMCAST__
+    DrawLoadingBar(5);
+#endif
     InitRace();
     if (gNet_mode != gNet_mode_of_last_game) {
         gProgram_state.prog_status = eProg_idling;
@@ -620,6 +623,9 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     }
     InitialiseAIWorldForRace(&gCurrent_race);
     InitialiseCarsEtc(&gCurrent_race);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(100);
+#endif
     InitSoundSources();
     InitLastDamageArrayEtc();
     FogificateMaterials(kRendererShadingType_Default);

@@ -7237,7 +7237,27 @@ int C2_HOOK_FASTCALL DrawLine3D(br_vector3* start, br_vector3* end, br_pixelmap*
         gLine_model->vertices[1].p.v[0] = end->v[0];
         gLine_model->vertices[1].p.v[1] = end->v[1];
         gLine_model->vertices[1].p.v[2] = end->v[2];
+#ifdef __DREAMCAST__
+        {
+            /* widen sideways on screen (points are in camera space), about 2 pixels at any depth */
+            br_vertex* side = &gLine_model->vertices[2];
+            float dx = end->v[1] - start->v[1];
+            float dy = start->v[0] - end->v[0];
+            float len = sqrtf(dx * dx + dy * dy);
+            float width = fabsf(start->v[2]) * .004f;
+
+            *side = gLine_model->vertices[0];
+            if (len > 1e-6f) {
+                side->p.v[0] += dx * width / len;
+                side->p.v[1] += dy * width / len;
+            } else {
+                side->p.v[0] += width;
+            }
+        }
+        BrModelUpdate(gLine_model, BR_MODU_VERTEX_POSITIONS | BR_MODU_VERTEX_COLOURS);
+#else
         BrModelUpdate(gLine_model, BR_MODU_VERTEX_POSITIONS);
+#endif
         BrZbsSceneRenderAdd(gLine_actor);
         return 0x3e7;
     }

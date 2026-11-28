@@ -2851,3 +2851,17 @@ void C2_HOOK_FASTCALL DRSetPaletteByName(const char* pPalette_name) {
         gPalette_munged |= (palette != gRender_palette);
     }
 }
+
+#ifdef __DREAMCAST__
+void C2_HOOK_FASTCALL DrawLoadingBar(int pPercent) {
+    int width = gBack_screen->width / 2;
+    int height = gBack_screen->height / 40;
+    int x = gBack_screen->width / 4 - gBack_screen->origin_x;
+    int y = gBack_screen->height * 9 / 10 - gBack_screen->origin_y;
+
+    BrPixelmapRectangleFill(gBack_screen, x - 3, y - 3, width + 6, height + 6, 0xffff); /* white frame, RGB565 */
+    BrPixelmapRectangleFill(gBack_screen, x - 1, y - 1, width + 2, height + 2, 0x0000);
+    BrPixelmapRectangleFill(gBack_screen, x, y, width * pPercent / 100, height, 0xfd20); /* orange */
+    PDScreenBufferSwap(0);
+}
+#endif

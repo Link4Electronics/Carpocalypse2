@@ -2010,6 +2010,10 @@ int C2_NAKED C2_HOOK_FASTCALL CollideCamera2(br_vector3* car_pos, br_vector3* ca
                     BrMatrix34ApplyP(cam_pos, &new_cam_pos, &collision_info->actor->t.t.mat);
                 }
                 BrVector3Accumulate(cam_pos, &delta);
+                /* retail repeats only while the camera is still inside the shape (-1) */
+                if (num_collisions > 0) {
+                    break;
+                }
             }
         }
     }
@@ -10308,7 +10312,7 @@ pair_path:
         if (actor != NULL
                 && actor->identifier != NULL
                 && actor->identifier[0] == '&'
-                && gSmashable_triggers_by_identifier[actor->identifier[1] * 10 + actor->identifier[2]] != NULL) {
+                && gSmashable_track_indexable_triggers[10 * (actor->identifier[1] - '0') + (actor->identifier[2] - '0')] != NULL) {
             BrVector3Scale(&scaled_normal, &pContacts[i].normal, pImpulses[i]);
             BrVector3Add(&contact_offset, &object1->cmpos, &pContacts[i].r1);
             object = object1;
@@ -10317,7 +10321,7 @@ pair_path:
             if (actor != NULL
                     && actor->identifier != NULL
                     && actor->identifier[0] == '&'
-                    && gSmashable_triggers_by_identifier[actor->identifier[1] * 10 + actor->identifier[2]] != NULL) {
+                    && gSmashable_track_indexable_triggers[10 * (actor->identifier[1] - '0') + (actor->identifier[2] - '0')] != NULL) {
                 BrVector3Scale(&scaled_normal, &pContacts[i].field_0x38, pImpulses[i]);
                 BrVector3Add(&contact_offset, &object2->cmpos, &pContacts[i].r2);
                 object = object2;

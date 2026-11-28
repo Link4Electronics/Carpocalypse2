@@ -3044,6 +3044,7 @@ void C2_NAKED C2_HOOK_FASTCALL TotallyRepairACar(tCar_spec* pCar_spec) {
     for (i = 0; i < car_crush->field_0x2b0; i++) {
         ReAttachBit(pCar_spec, car_crush->field_0x2b4[i].field_0x4, car_crush->field_0x2b4[i].field_0x0, NULL);
     }
+    car_crush->field_0x2b0 = 0;
     for (i = 0; i < car_crush->field_0x270; i++) {
         ReAttachBit(pCar_spec, car_crush->field_0x274[i].field_0x4, car_crush->field_0x274[i].field_0x0, car_crush->field_0x274[i].field_0x8);
     }
