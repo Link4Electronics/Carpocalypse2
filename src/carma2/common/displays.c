@@ -29,6 +29,11 @@
 #include "carpocalypse2_macros.h"
 #include "c2_math.h"
 #include "displays.h"
+#ifdef __DREAMCAST__
+#include <string.h>
+/* platform/dreamcast/dc_vram.c */
+extern void DCPixelsToVRAM(br_pixelmap* pMap);
+#endif
 
 #include <stdlib.h>
 
@@ -4012,8 +4017,20 @@ void C2_HOOK_FASTCALL InitHeadups(void) {
 
     gIcon_test = LoadPixelmap("icontest.tif");
 
+#ifdef __DREAMCAST__
+    /* the dial is drawn on every frame: one working copy in main RAM, the 13
+     * pristine frames (420 KB) in video RAM */
+    gCurrent_rev = BrPixelmapAllocate(gRevs[0]->type, gRevs[0]->width, gRevs[0]->height, NULL, 0);
+    gCurrent_rev->identifier = BrResStrDup(gCurrent_rev, "rev_work");
+    memcpy(gCurrent_rev->pixels, gRevs[0]->pixels, (size_t)gRevs[0]->height * gRevs[0]->row_bytes);
+    BrMapAdd(gCurrent_rev);
+    for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gRevs); i++) {
+        DCPixelsToVRAM(gRevs[i]);
+    }
+#else
     gCurrent_rev = gRevs[0];
     BrMapAdd(gRevs[0]);
+#endif
 
     gHud_curve1 = LoadPixelmap("hudcurve1.tif");
     BrMapAdd(gHud_curve1);
@@ -6385,7 +6402,18 @@ void C2_NAKED C2_HOOK_FASTCALL DoInstruments(tU32 pThe_time) {
                 } else if (rev > 11) {
                     rev = 11;
                 }
+#ifdef __DREAMCAST__
+                {
+                    static const br_pixelmap* shown;
+
+                    if (gRevs[rev] != shown) {
+                        shown = gRevs[rev];
+                        memcpy(gCurrent_rev->pixels, shown->pixels, (size_t)shown->height * shown->row_bytes);
+                    }
+                }
+#else
                 gCurrent_rev = gRevs[rev];
+#endif
             } else {
                 speedo_image = gRevs[div((int)gCar_to_view->revs, 11).quot];
                 BrPixelmapRectangleCopy(gCurrent_rev,

@@ -2811,14 +2811,14 @@ void C2_NAKED C2_HOOK_FASTCALL InitDepthEffects(void) {
                 *((tU16*)((tU8*)sky_model->faces + cur)) = (tU16)(u_base + stripe);
                 *((tU16*)((tU8*)sky_model->faces + cur + 2)) = (tU16)(u_base + stripe + 1);
                 *((tU16*)((tU8*)sky_model->faces + cur + 4)) = (tU16)(u_base + stripe + 5);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x28)) = (tU16)(u_base + stripe);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2a)) = (tU16)(u_base + stripe + 1);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2c)) = (tU16)(v_base + stripe);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face))) = (tU16)(u_base + stripe);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 2)) = (tU16)(u_base + stripe + 1);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 4)) = (tU16)(v_base + stripe);
                 *((tU16*)((tU8*)sky_model->faces + cur + 6)) = 1;
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2e)) = 1;
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 6)) = 1;
                 *((tU32*)((tU8*)sky_model->faces + cur + 8)) = 0;
-                *((tU32*)((tU8*)sky_model->faces + cur + 0x30)) = 0;
-                cur += 0x50;
+                *((tU32*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 8)) = 0;
+                cur += 2 * (int)sizeof(br_face);
             }
             vtxidx = cur;
         }

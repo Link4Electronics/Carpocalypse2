@@ -76,6 +76,22 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                 down[pad_map[j].key] = 1;
             }
         }
+        /* driving: whatever keys the game binds to steer left/right, accelerate and brake */
+        {
+            extern int gKey_mapping[77];
+            const int drive[4] = {
+                (pad->buttons & CONT_DPAD_LEFT) || pad->joyx < -48,
+                (pad->buttons & CONT_DPAD_RIGHT) || pad->joyx > 48,
+                (pad->buttons & CONT_DPAD_UP) || pad->rtrig > 32,
+                (pad->buttons & CONT_DPAD_DOWN) || pad->ltrig > 32,
+            };
+            for (i = 0; i < 4; i++) {
+                int key = gKey_mapping[47 + i];
+                if (drive[i] && key >= 0 && key < 151) {
+                    down[key] = 1;
+                }
+            }
+        }
     }
 
     gKeys_pressed = 0;

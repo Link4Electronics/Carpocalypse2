@@ -215,6 +215,11 @@ extern char gFile_mode_rb[];
 extern int gGraf_spec_index;
 extern tGraf_spec gGraf_specs[2];
 #endif
+#ifdef __DREAMCAST__
+// brender/drivers/dcrend/sbuffer.c
+void BufferStoredDCResetPalette(int bank);
+void BufferStoredDCCompactPage(br_pixelmap* pm, int bank);
+#endif
 #ifdef CARPOCALYPSE2_MATCHING
 extern br_actor* C2_HOOK_CDECL BrActorAllocate();
 extern br_pixelmap* C2_HOOK_CDECL BrMapRemove();
@@ -1382,8 +1387,8 @@ br_model* C2_HOOK_FASTCALL CreateFontCharacterModel(int pIndex, int pAscii, int 
         model = model->user;
     }
     model = BrModelAllocate("String Model", 4, 2);
-    model->user = gPoly_fonts[pIndex].glyphs[pIndex].model;
-    gPoly_fonts[pIndex].glyphs[pIndex].model = model;
+    model->user = gPoly_fonts[pIndex].model;
+    gPoly_fonts[pIndex].model = model;
     if (model == NULL) {
         FatalError(kFatalError_CouldNotCreateTexturesPages_S, pName);
     }
@@ -2048,6 +2053,9 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
     PathCat(the_path, the_path, pName);
 
     twt = OpenPackFileAndSetTiffLoading(the_path);
+#ifdef __DREAMCAST__
+    BufferStoredDCResetPalette(pIndex); // one palette bank per font slot
+#endif
 
     strcpy(s, the_path);
     PathCat(s, s, "FONT.TXT");
@@ -2105,6 +2113,14 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
 #endif
         map = GetThisFuckingPixelmap(the_path, s2, 0);
         if (map != NULL) {
+#ifdef __DREAMCAST__
+            // a released page (no pixels) left over from an earlier load cannot be drawn into
+            if (gTexture_maps[gSize_font_texture_pages] != NULL && gTexture_maps[gSize_font_texture_pages]->pixels == NULL) {
+                BrMapRemove(gTexture_maps[gSize_font_texture_pages]);
+                BrPixelmapFree(gTexture_maps[gSize_font_texture_pages]);
+                gTexture_maps[gSize_font_texture_pages] = NULL;
+            }
+#endif
             if (gTexture_maps[gSize_font_texture_pages] == NULL) {
                 gTexture_maps[gSize_font_texture_pages] = BrPixelmapAllocate(blank_map->type, 64, 64, NULL, 0);
                 if (gTexture_maps[gSize_font_texture_pages] == NULL) {
@@ -2170,6 +2186,10 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
                     tex_y += pSize;
                     tex_x = 0;
                     if (tex_y >= 64) {
+#ifdef __DREAMCAST__
+                        // the full page is final: compress it in video memory, drop it from RAM
+                        BufferStoredDCCompactPage(gTexture_maps[gSize_font_texture_pages], pIndex);
+#endif
                         gSize_font_texture_pages += 1;
                         if (gSize_font_texture_pages >= (int)CARPOCALYPSE2_ASIZE(gTexture_maps)) {
                             FatalError(kFatalError_CouldNotCreateTexturesPages_S, pName);
@@ -2186,6 +2206,9 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
     }
     KillThePixies();
     ClosePackFileAndSetTiffLoading(twt);
+#ifdef __DREAMCAST__
+    BufferStoredDCCompactPage(gTexture_maps[gSize_font_texture_pages], pIndex); // last, partly filled page
+#endif
     gSize_font_texture_pages += 1;
 #else
     __asm {

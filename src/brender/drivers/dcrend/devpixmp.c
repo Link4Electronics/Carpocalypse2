@@ -129,6 +129,8 @@ static void BR_CMETHOD_DECL(br_device_pixelmap_dc, freeAll)(br_object* _self) {
     br_device_pixelmap* self = (br_device_pixelmap*)_self;
 
     if (self->sub_pixelmap) {
+        /* the minimap makes one every frame; it owns nothing but its header */
+        BrResFreeNoCallback(self);
         return;
     }
     if (self->use_type == BRT_NONE) {

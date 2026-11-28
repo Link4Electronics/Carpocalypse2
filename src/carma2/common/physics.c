@@ -6547,12 +6547,12 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00422030(br_model* pModel, int pCount_vertices
                         + (*(float*)((char*)pModel->vertices + vertex_offset + 4) - *(float*)((char*)pModel->vertices + inner_offset + 4)) * (*(float*)((char*)pModel->vertices + vertex_offset + 4) - *(float*)((char*)pModel->vertices + inner_offset + 4))
                         + (*(float*)((char*)pModel->vertices + vertex_offset) - *(float*)((char*)pModel->vertices + inner_offset)) * (*(float*)((char*)pModel->vertices + vertex_offset) - *(float*)((char*)pModel->vertices + inner_offset));
                     row++;
-                    inner_offset += 0x28;
+                    inner_offset += (int)sizeof(br_vertex);
                     j--;
                 } while (j != 0);
             }
             i++;
-            vertex_offset += 0x28;
+            vertex_offset += (int)sizeof(br_vertex);
         } while (i < count_vertices);
     }
 

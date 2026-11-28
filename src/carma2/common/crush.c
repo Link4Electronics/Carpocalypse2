@@ -19235,8 +19235,8 @@ C2_NAKED br_actor* C2_HOOK_FASTCALL FUN_004f3820(const void* pArg1, const br_ver
     do {
         *(br_vertex*)((char*)pModel->vertices + vertex_offset) = *(const br_vertex*)((const char*)pVertices + vertex_offset);
         *(float*)((char*)pModel->vertices + vertex_offset + 4) -= gFloat_0058afb4;
-        vertex_offset += 0x28;
-    } while (vertex_offset < 0xa0);
+        vertex_offset += (int)sizeof(br_vertex);
+    } while (vertex_offset < 4 * (int)sizeof(br_vertex));
     BrModelUpdate(pModel, 0x7fff);
     BrActorAdd(gOther_selfs[0], pDecal->actor);
 
@@ -19251,8 +19251,8 @@ C2_NAKED br_actor* C2_HOOK_FASTCALL FUN_004f3820(const void* pArg1, const br_ver
             pFace->vertices[1] = vertex;
             updated = 1;
         }
-        vertex_offset += 0x28;
-    } while (vertex_offset < 0x50);
+        vertex_offset += (int)sizeof(br_face);
+    } while (vertex_offset < 2 * (int)sizeof(br_face));
     if (updated) {
         BrModelUpdate(pModel, 0x7fff);
     }
@@ -20117,10 +20117,14 @@ float C2_NAKED C2_HOOK_FASTCALL FUN_004f18d0(tPhysics_object* pObject, void* pAr
             return gFLOAT_0058af20;
         }
         corner[3] = vertex_base + apex * vertex_stride;
-        plane[0] = current_group_face->eqn.v[0];
-        plane[1] = current_group_face->eqn.v[1];
-        plane[2] = current_group_face->eqn.v[2];
-        plane[3] = current_group_face->eqn.v[3];
+        {
+            br_vector4 eqn = V11FacePlane(current_group_face);
+
+            plane[0] = eqn.v[0];
+            plane[1] = eqn.v[1];
+            plane[2] = eqn.v[2];
+            plane[3] = eqn.v[3];
+        }
     }
 
     for (k = 0; k < 4; k++) {
@@ -20299,9 +20303,11 @@ float C2_NAKED C2_HOOK_FASTCALL FUN_004f18d0(tPhysics_object* pObject, void* pAr
     quad[3].map.v[0] = u_ceil;
     quad[3].map.v[1] = v_ceil;
     for (k = 0; k < 4; k++) {
+#ifndef __DREAMCAST__
         quad[k].n.v[0] = face_ref->normal.v[0];
         quad[k].n.v[1] = face_ref->normal.v[1];
         quad[k].n.v[2] = face_ref->normal.v[2];
+#endif
         quad[k].red = 0xff;
         quad[k].grn = 0xff;
         quad[k].blu = 0xff;
@@ -26978,8 +26984,7 @@ intptr_t C2_NAKED C2_HOOK_FASTCALL CrushCarModelCbfn(br_actor* pActor, br_matrix
 // CrushShapeDistSq
 float C2_HOOK_FASTCALL CrushShapeDistSq(br_vector3* pPoint, int pCount, br_vector3* pVectors) {
 
-    NOT_IMPLEMENTED();
-    return 0.0f;
+    return DistSq(pPoint, pCount, pVectors);
 }
 
 // FUNCTION: CARMA2_HW 0x00436850
@@ -34792,7 +34797,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0043be50(br_model* pModel, const tCompressed_
             }
             i++;
             delta++;
-            vertex_offset += 0x28;
+            vertex_offset += (int)sizeof(br_vertex);
         } while (i < model->nvertices);
     }
     if ((model->flags & 0x20) != 0 && model->user != NULL) {

@@ -2,6 +2,10 @@
  * commonrend/sbuffer_common.c. */
 #include "drv.h"
 
+#include <malloc.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "sbuffer_dc.h"
 
 void BufferStoredDCInitFields(struct br_buffer_stored* self) {
@@ -27,43 +31,13 @@ static br_uint_16 To1555(unsigned r, unsigned g, unsigned b) {
     return 0x8000 | ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
 }
 
-/*
- * Converts the source pixelmap to a 16-bit PVR format and uploads it
- * twiddled. Everything becomes ARGB1555 except RGBA4444 sources (glass,
- * smoke), which keep their alpha as ARGB4444 and are drawn blended.
- *
- * ponytail: no mipmaps and no VQ compression; when PVR memory runs out the
- * texture stays NULL and its polygons are drawn untextured. Add VQ at load
- * if the 8 MB of video memory does not hold a level.
- */
-br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
-    br_pixelmap* pm = self->source;
-    br_uint_16* tmp;
+/* Writes the pixelmap as w * h linear texels: ARGB4444 for RGBA4444 sources,
+ * ARGB1555 for the rest. */
+static int ConvertPixels(struct br_buffer_stored* self, const br_pixelmap* pm, br_uint_16* tmp) {
     const br_uint_8* row;
     const br_colour* clut = self->device->clut->entries;
-    int x, y, w, h;
+    int x, y, w = pm->width, h = pm->height;
 
-    if (pm == NULL || pm->pixels == NULL) {
-        return BRE_FAIL;
-    }
-    w = pm->width;
-    h = pm->height;
-    if (!IsPow2InRange(w) || !IsPow2InRange(h)) {
-        return BRE_FAIL;
-    }
-    if (self->txr != NULL && (self->width != w || self->height != h)) {
-        pvr_mem_free(self->txr);
-        self->txr = NULL;
-    }
-    if (self->txr == NULL && (self->txr = pvr_mem_malloc(w * h * 2)) == NULL) {
-        return BRE_FAIL;
-    }
-    self->width = w;
-    self->height = h;
-    self->blended = pm->type == BR_PMT_RGBA_4444;
-    self->txr_fmt = self->blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555;
-
-    tmp = BrScratchAllocate(w * h * 2);
     row = (const br_uint_8*)pm->pixels + pm->base_y * pm->row_bytes;
     for (y = 0; y < h; y++, row += pm->row_bytes) {
         br_uint_16* out = tmp + y * w;
@@ -107,11 +81,51 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
             }
             break;
         default:
-            BrScratchFree(tmp);
-            pvr_mem_free(self->txr);
-            self->txr = NULL;
-            return BRE_FAIL;
+            return 0;
         }
+    }
+    return 1;
+}
+
+/*
+ * Converts the source pixelmap to a 16-bit PVR format and uploads it
+ * twiddled. Everything becomes ARGB1555 except RGBA4444 sources (glass,
+ * smoke), which keep their alpha as ARGB4444 and are drawn blended.
+ *
+ * shortcut: no mipmaps. When PVR memory runs out the texture stays NULL and
+ * its polygons are drawn untextured.
+ */
+br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
+    br_pixelmap* pm = self->source;
+    br_uint_16* tmp;
+    int w, h;
+
+    if (pm == NULL || pm->pixels == NULL) {
+        return BRE_FAIL;
+    }
+    w = pm->width;
+    h = pm->height;
+    if (!IsPow2InRange(w) || !IsPow2InRange(h)) {
+        return BRE_FAIL;
+    }
+    if (self->txr != NULL && (self->width != w || self->height != h)) {
+        pvr_mem_free(self->txr);
+        self->txr = NULL;
+    }
+    if (self->txr == NULL && (self->txr = pvr_mem_malloc(w * h * 2)) == NULL) {
+        return BRE_FAIL;
+    }
+    self->width = w;
+    self->height = h;
+    self->blended = pm->type == BR_PMT_RGBA_4444;
+    self->txr_fmt = self->blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555;
+
+    tmp = BrScratchAllocate(w * h * 2);
+    if (!ConvertPixels(self, pm, tmp)) {
+        BrScratchFree(tmp);
+        pvr_mem_free(self->txr);
+        self->txr = NULL;
+        return BRE_FAIL;
     }
     pvr_txr_load_ex(tmp, self->txr, w, h, PVR_TXRLOAD_16BPP);
     BrScratchFree(tmp);
@@ -126,6 +140,313 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     }
     self->paletted_source_dirty = BR_FALSE;
     return BRE_OK;
+}
+
+/* Font pages are kept as 4-bit textures: one PVR palette bank of 16 ARGB4444
+ * colours per font slot, entry 0 transparent.
+ * shortcut: 15 colours per font, mostly taken from its first page, so gradient
+ * fonts are approximated. Build the bank from all pages if text shows bands. */
+static br_uint_16 gFontPalettes[64][16];
+static int gFontPaletteUsed[64];
+
+void BufferStoredDCResetPalette(int bank) {
+    gFontPaletteUsed[bank] = 1;
+    pvr_set_pal_entry(bank * 16, 0);
+}
+
+/* Nearest opaque entry of the bank; *dist stays huge while the bank is empty. */
+static int FontPaletteNearest(int bank, br_uint_16 c, int* dist) {
+    int i, best = 0;
+
+    *dist = 0x7FFFFFFF;
+    for (i = 1; i < gFontPaletteUsed[bank]; i++) {
+        br_uint_16 p = gFontPalettes[bank][i];
+        int r = ((c >> 8) & 15) - ((p >> 8) & 15);
+        int g = ((c >> 4) & 15) - ((p >> 4) & 15);
+        int b = (c & 15) - (p & 15);
+        if (r * r + g * g + b * b < *dist) {
+            *dist = r * r + g * g + b * b;
+            best = i;
+        }
+    }
+    return best;
+}
+
+/* Gives free entries to the page colours furthest from those already in the
+ * bank, until all are within one step on two channels or the bank is full. */
+static void FontPaletteExtend(int bank, const br_pixelmap* pm) {
+    int x, y, dist;
+
+    while (gFontPaletteUsed[bank] < 16) {
+        br_uint_16 furthest = 0;
+        int worst = 2;
+
+        for (y = 0; y < pm->height; y++) {
+            const br_uint_16* row = (const br_uint_16*)((const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes) + pm->base_x;
+            for (x = 0; x < pm->width; x++) {
+                if (row[x] >> 12) {
+                    FontPaletteNearest(bank, row[x], &dist);
+                    if (dist > worst) {
+                        worst = dist;
+                        furthest = row[x];
+                    }
+                }
+            }
+        }
+        if (furthest == 0) {
+            return;
+        }
+        gFontPalettes[bank][gFontPaletteUsed[bank]] = furthest;
+        pvr_set_pal_entry(bank * 16 + gFontPaletteUsed[bank], furthest);
+        gFontPaletteUsed[bank]++;
+    }
+}
+
+/* For a finished ARGB4444 font page: replaces its video copy with a 4-bit one
+ * and frees the main-RAM pixels. The game never reads or redraws a finished
+ * page, and without pixels a later upload is a no-op. */
+void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
+    struct br_buffer_stored* self;
+    pvr_ptr_t small;
+    br_uint_8* tmp;
+    int x, y, w, h, dist;
+
+    if (pm == NULL || pm->pixels == NULL || pm->type != BR_PMT_RGBA_4444) {
+        return;
+    }
+    self = (struct br_buffer_stored*)pm->stored;
+    if (self == NULL || self->txr == NULL) {
+        return; /* the upload failed: keep the pixels so it can be retried */
+    }
+    w = pm->width;
+    h = pm->height;
+    small = pvr_mem_malloc(w * h / 2);
+    if (small != NULL) { /* else the 16-bit copy stays in use */
+        FontPaletteExtend(bank, pm);
+        tmp = BrScratchAllocate(w * h / 2);
+        memset(tmp, 0, w * h / 2);
+        for (y = 0; y < h; y++) {
+            const br_uint_16* row = (const br_uint_16*)((const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes) + pm->base_x;
+            for (x = 0; x < w; x++) {
+                if (row[x] >> 12) {
+                    /* even x is the low nibble */
+                    tmp[(y * w + x) >> 1] |= FontPaletteNearest(bank, row[x], &dist) << ((x & 1) * 4);
+                }
+            }
+        }
+        pvr_txr_load_ex(tmp, small, w, h, PVR_TXRLOAD_4BPP);
+        BrScratchFree(tmp);
+        pvr_mem_free(self->txr);
+        self->txr = small;
+        self->txr_fmt = PVR_TXRFMT_PAL4BPP | PVR_TXRFMT_4BPP_PAL(bank);
+    }
+    BrResFree(pm->pixels);
+    pm->pixels = NULL;
+}
+
+/* VQ compression of world textures at load: a 2 KiB codebook of 256 blocks of
+ * 2x2 texels and a byte per block, about 1/7 of the 16-bit size. */
+#define VQ_CODES 256
+#define VQ_ITERATIONS 2
+#define VQ_TRAIN_BLOCKS 2048
+#define VQ_MIN_TEXELS (64 * 64) /* the codebook does not pay off below this */
+
+typedef struct {
+    br_uint_8 c[16]; /* alpha, red, green, blue of 4 texels */
+} tVQBlock;
+
+static void VQUnpack(tVQBlock* out, int texel, br_uint_16 p, int blended) {
+    br_uint_8* c = &out->c[texel * 4];
+
+    if (blended) {
+        c[0] = (p >> 12) * 2;
+        c[1] = ((p >> 8) & 15) * 2;
+        c[2] = ((p >> 4) & 15) * 2;
+        c[3] = (p & 15) * 2;
+    } else { /* alpha weighs double: a moved cut-out edge shows */
+        c[0] = (p >> 15) * 62;
+        c[1] = (p >> 10) & 31;
+        c[2] = (p >> 5) & 31;
+        c[3] = p & 31;
+    }
+}
+
+static br_uint_16 VQPack(const tVQBlock* b, int texel, int blended) {
+    const br_uint_8* c = &b->c[texel * 4];
+
+    if (blended) {
+        return ((c[0] / 2) << 12) | ((c[1] / 2) << 8) | ((c[2] / 2) << 4) | (c[3] / 2);
+    }
+    return c[0] > 31 ? (0x8000 | (c[1] << 10) | (c[2] << 5) | c[3]) : 0;
+}
+
+/* Reads block number index in codebook texel order: (0,0), (0,1), (1,0), (1,1). */
+static void VQBlockAt(tVQBlock* b, const br_uint_16* src, int w, int index, int blended) {
+    const br_uint_16* p = src + (index / (w / 2)) * 2 * w + (index % (w / 2)) * 2;
+
+    VQUnpack(b, 0, p[0], blended);
+    VQUnpack(b, 1, p[w], blended);
+    VQUnpack(b, 2, p[1], blended);
+    VQUnpack(b, 3, p[w + 1], blended);
+}
+
+static int VQNearest(const tVQBlock* codes, const tVQBlock* b) {
+    int i, j, best = 0, best_dist = 0x7FFFFFFF;
+
+    for (i = 0; i < VQ_CODES; i++) {
+        int dist = 0;
+
+        for (j = 0; j < 16 && dist < best_dist; j += 4) {
+            int a = codes[i].c[j] - b->c[j];
+            int r = codes[i].c[j + 1] - b->c[j + 1];
+            int g = codes[i].c[j + 2] - b->c[j + 2];
+            int u = codes[i].c[j + 3] - b->c[j + 3];
+
+            dist += a * a + r * r + g * g + u * u;
+        }
+        if (dist < best_dist) {
+            best_dist = dist;
+            best = i;
+            if (dist == 0) {
+                break;
+            }
+        }
+    }
+    return best;
+}
+
+/* The bits of v spread to the even positions, for twiddled addresses. */
+static unsigned Spread(unsigned v) {
+    unsigned out = 0, bit;
+
+    for (bit = 0; bit < 10; bit++) {
+        out |= (v & (1u << bit)) << bit;
+    }
+    return out;
+}
+
+/* Writes the codebook and twiddled indices of a w x h 16-bit texture to out
+ * (2048 + w * h / 4 bytes). */
+static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int blended) {
+    int bw = w / 2, bh = h / 2, n = bw * bh, min = bw < bh ? bw : bh;
+    int step = n > VQ_TRAIN_BLOCKS ? n / VQ_TRAIN_BLOCKS : 1;
+    int i, j, it;
+    tVQBlock* codes = malloc(VQ_CODES * sizeof(tVQBlock));
+    unsigned(*sum)[17] = malloc(VQ_CODES * sizeof(*sum));
+    int* sorted = malloc(n * sizeof(int));
+    br_uint_16* keys = malloc(n * sizeof(br_uint_16));
+    int count[1024];
+    br_uint_16* book = (br_uint_16*)out;
+    br_uint_8* indices = out + VQ_CODES * 8;
+    tVQBlock b;
+    int ok = codes != NULL && sum != NULL && sorted != NULL && keys != NULL;
+
+    if (ok) {
+        /* initial codes: blocks spread evenly over the brightness order */
+        memset(count, 0, sizeof(count));
+        for (i = 0; i < n; i++) {
+            int key = 0;
+
+            VQBlockAt(&b, src, w, i, blended);
+            for (j = 0; j < 16; j++) {
+                key += b.c[j];
+            }
+            keys[i] = key; /* at most 4 * (62 + 3 * 31) = 620 */
+            count[key]++;
+        }
+        for (i = 0, j = 0; i < 1024; i++) {
+            int c = count[i];
+
+            count[i] = j;
+            j += c;
+        }
+        for (i = 0; i < n; i++) {
+            sorted[count[keys[i]]++] = i;
+        }
+        for (i = 0; i < VQ_CODES; i++) {
+            VQBlockAt(&codes[i], src, w, sorted[(i * n + n / 2) / VQ_CODES], blended);
+        }
+        for (it = 0; it < VQ_ITERATIONS; it++) {
+            memset(sum, 0, VQ_CODES * sizeof(*sum));
+            for (i = 0; i < n; i += step) {
+                int k;
+
+                VQBlockAt(&b, src, w, i, blended);
+                k = VQNearest(codes, &b);
+                for (j = 0; j < 16; j++) {
+                    sum[k][j] += b.c[j];
+                }
+                sum[k][16]++;
+            }
+            for (i = 0; i < VQ_CODES; i++) {
+                if (sum[i][16] != 0) {
+                    for (j = 0; j < 16; j++) {
+                        codes[i].c[j] = (sum[i][j] + sum[i][16] / 2) / sum[i][16];
+                    }
+                }
+            }
+        }
+        for (i = 0; i < VQ_CODES; i++) {
+            for (j = 0; j < 4; j++) {
+                book[i * 4 + j] = VQPack(&codes[i], j, blended);
+            }
+        }
+        for (i = 0; i < n; i++) {
+            int x = i % bw, y = i / bw;
+
+            VQBlockAt(&b, src, w, i, blended);
+            indices[(Spread(y & (min - 1)) | (Spread(x & (min - 1)) << 1)) + (x / min + y / min) * min * min]
+                = VQNearest(codes, &b);
+        }
+    }
+    free(codes);
+    free(sum);
+    free(sorted);
+    free(keys);
+    return ok;
+}
+
+/* For a loaded world texture the game only draws: replaces its video copy with
+ * a VQ one and frees the main-RAM pixels.
+ * shortcut: palette changes no longer reach 8-bit textures compacted here. */
+void BufferStoredDCCompressTexture(br_pixelmap* pm) {
+    struct br_buffer_stored* self;
+    int w, h, size, blended;
+
+    if (pm == NULL || pm->pixels == NULL) {
+        return;
+    }
+    self = (struct br_buffer_stored*)pm->stored;
+    if (self == NULL || self->txr == NULL) {
+        return; /* not uploaded: keep the pixels so it can be retried */
+    }
+    w = pm->width;
+    h = pm->height;
+    size = (VQ_CODES * 8 + w * h / 4 + 31) & ~31;
+    blended = pm->type == BR_PMT_RGBA_4444;
+    if (w * h >= VQ_MIN_TEXELS) {
+        br_uint_16* texels = malloc(w * h * 2);
+        br_uint_8* vq = memalign(32, size);
+
+        if (texels != NULL && vq != NULL && ConvertPixels(self, pm, texels) && VQEncode(vq, texels, w, h, blended)) {
+            /* the 16-bit copy goes first: video memory may be nearly full */
+            pvr_mem_free(self->txr);
+            self->txr = pvr_mem_malloc(size);
+            if (self->txr != NULL) {
+                pvr_txr_load(vq, self->txr, size);
+                self->txr_fmt = (blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555) | PVR_TXRFMT_VQ_ENABLE;
+            }
+        }
+        free(texels);
+        free(vq);
+        if (self->txr == NULL) {
+            BufferStoredDCUpload(self);
+            return;
+        }
+    }
+    self->palette_pointer = NULL;
+    BrResFree(pm->pixels);
+    pm->pixels = NULL;
 }
 
 br_error BR_CMETHOD_DECL(br_buffer_stored_dc, update)(struct br_buffer_stored* self, struct br_device_pixelmap* pm,

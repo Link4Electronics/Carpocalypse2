@@ -13221,11 +13221,118 @@ void C2_NAKED C2_HOOK_FASTCALL NewFacesListCallback(tPhysics_object* pCollision,
 }
 
 #pragma auto_inline(off)
-// STUB: CARMA2_HW 0x0041ff20
-tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
+extern br_actor* gNon_track_actor;
+extern void C2_HOOK_FASTCALL PHILSendDetachBit(int pFlags, void* pBit);
+extern int C2_HOOK_FASTCALL PHILQueueDetachBit(tPhysics_object* pObject, void* pA, const br_vector3* pB, const br_vector3* pC);
+extern void C2_HOOK_FASTCALL ResetCarSpecialVolume(tPhysics_object* pObject);
+int C2_HOOK_FASTCALL FUN_00420310(tPhysics_object* pObject);
+int C2_HOOK_FASTCALL FUN_00420360(tPhysics_object* pObject);
 
-    NOT_IMPLEMENTED();
-    return NULL;
+// FUNCTION: CARMA2_HW 0x0041ff20
+tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
+    /* translated from the retail executable: turns a piece of scenery into a physics object */
+    tNon_car_spec* non_car = NULL;
+    tNon_car_spec* spec;
+    tPhysics_object* object;
+    const char* name;
+    int index;
+    int i;
+
+    if (actor->type_data != NULL) {
+        return NULL;
+    }
+    name = actor->identifier;
+    index = gNon_car_spec_indices[10 * (name[1] - '0') + (name[2] - '0')];
+    if (index != 0) {
+        spec = &gProgram_state.non_cars[40 + index - 1];
+        if (spec->driver != 4) {
+            non_car = spec;
+        } else {
+            /* the type's own slot is already loose: clone it into one of the 40 spares */
+            for (i = 0; i < 40; i++) {
+                if (gProgram_state.non_cars[i].driver == 0) {
+                    non_car = &gProgram_state.non_cars[i];
+                    object = non_car->collision_info;
+                    memcpy(object, spec->collision_info, sizeof(*object));
+                    memcpy(non_car, spec, sizeof(*non_car));
+                    non_car->collision_info = object;
+                    break;
+                }
+            }
+        }
+    }
+    if (non_car == NULL) {
+        actor->identifier[1] = 'x'; /* do not try again */
+        return NULL;
+    }
+
+    actor->type_data = non_car;
+    non_car->driver = 4;
+    object = non_car->collision_info;
+    object->disable_move_rotate = 1;
+    if (actor->parent == gAdditional_actors) {
+        non_car->car_ID = -1;
+    } else {
+        non_car->car_ID = 100 * (name[5] - '0') + 10 * (name[6] - '0') + (name[7] - '0');
+    }
+    BrActorRemove(actor);
+    BrActorAdd(gNon_track_actor, actor);
+    non_car->actor = actor;
+    gActive_non_car_list[gNum_active_non_cars++] = non_car;
+    gActive_car_list[gNum_cars_and_non_cars++] = (tCar_spec*)non_car;
+    if (gTesting_car_for_sensible_place) {
+        GetNewBoundingBox(&object->field_0xf4, &object->bb2, &actor->t.t.mat);
+        object->field_0x10c = object->field_0xf4;
+    }
+    BrMatrix34Copy(&object->transform_matrix, &actor->t.t.mat);
+    object->box_face_ref = gFace_num__car - 2;
+    object->disable_move_rotate = 1;
+    object->actor = actor;
+    memset((tU8*)non_car + 0x4, 0, 4);
+    BrVector3Set(&object->v, 0.f, 0.f, 0.f);
+    BrVector3Set(&object->omega, 0.f, 0.f, 0.f);
+    BrVector3Set(&object->rotate_omega, 0.f, 0.f, 0.f);
+    *(int*)((tU8*)non_car + 0x68) = 0;
+    *(int*)((tU8*)non_car + 0xc8) = 0;
+
+    if (actor->identifier[3] != '!' && non_car->snap_off_cosine < gOne) {
+        /* still attached by its joint until hit hard enough */
+        object->M = non_car->attached_mass;
+        *(float*)((tU8*)non_car + 0x14) = non_car->min_torque_squared;
+        object->field_0xed = 0;
+        object->physics_joint2 = non_car->field_0xf0;
+        object->field_0x194 = (uintptr_t)FUN_00420360;
+        object->field_0x198 = (uintptr_t)FUN_00420310;
+    } else {
+        actor->identifier[3] = '!';
+        object->field_0xed = 1;
+        object->M = non_car->free_mass;
+        *(int*)((tU8*)non_car + 0x14) = 0;
+        if (non_car->snap_off_cosine < gOne) {
+            object->physics_joint2 = NULL;
+        }
+        object->field_0x194 = 0;
+        object->field_0x198 = 0;
+    }
+    if (object->physics_joint2 != NULL) {
+        BrMatrix34ApplyP(&object->field_0x17c, (br_vector3*)((tU8*)object->physics_joint2 + 8), &object->transform_matrix);
+    }
+    BrVector3Scale(&object->I, &non_car->I_over_M, object->M);
+    object->water_d = 10000.f;
+    object->field_0x261 = 0;
+    object->message_time = 0;
+    non_car->dt = -1.f;
+    *(int*)((tU8*)object + 0x49c) = 1;
+    non_car->flags &= 0xffef0000;
+    non_car->field_0xf8 = 0;
+    BrVector3Set(&object->field_0x54, 0.f, -0.057971f, 0.f);
+    ResetCarSpecialVolume(object);
+    BrMatrix34Copy(&object->transform_matrix, &actor->t.t.mat);
+    if ((tU16)non_car->car_ID != 0xffff) {
+        PHILSendDetachBit((tU16)non_car->car_ID, non_car->actor);
+    }
+    PHILQueueDetachBit(object, NULL, NULL, NULL);
+    return non_car;
 }
 #pragma auto_inline(on)
 
@@ -22606,7 +22713,40 @@ void C2_NAKED C2_HOOK_FASTCALL CalcEngineForce(tCar_spec* pCar, br_scalar pDt) {
 // FUNCTION: CARMA2_HW 0x0041bd40
 void C2_NAKED C2_HOOK_FASTCALL ConditionallyNoteSkid(tCar_spec* pCar, tFace_ref** faces, int pIndex) {
 #ifndef CARPOCALYPSE2_MATCHING
-    NOT_IMPLEMENTED();
+    tFace_ref* face = faces[pIndex];
+    br_material* material;
+    br_vector3* pos;
+    br_vector3 wheel;
+    br_scalar d;
+
+    if (face == NULL) {
+        return;
+    }
+    material = face->material;
+    if (material != NULL) {
+        if (material->colour_map != NULL && material->colour_map->type == 0x12) {
+            return;
+        }
+        if (material->identifier != NULL && strlen(material->identifier) == 11 && material->identifier[5] == '|') {
+            return;
+        }
+    }
+    if (pCar->new_skidding & (1 << pIndex)) {
+        return;
+    }
+    pCar->new_skidding |= 1 << pIndex;
+    /* the wheel's contact point, nudged outwards, projected onto the face under it */
+    wheel.v[0] = (pCar->wpos[pIndex].v[0] - ((pIndex & 1) ? gFloat_005897fc : gFloat_00589800)) * gFloat_005896d4;
+    wheel.v[1] = (pCar->wpos[pIndex].v[1] - pCar->oldd[pIndex]) * gFloat_005896d4;
+    wheel.v[2] = pCar->wpos[pIndex].v[2] * gFloat_005896d4;
+    pos = &pCar->prev_skid_pos[pIndex];
+    BrMatrix34ApplyP(pos, &wheel, &pCar->collision_info->transform_matrix);
+    d = (face->v[0].v[0] - pos->v[0]) * face->normal.v[0]
+        + (face->v[0].v[1] - pos->v[1]) * face->normal.v[1]
+        + (face->v[0].v[2] - pos->v[2]) * face->normal.v[2];
+    pos->v[0] += face->normal.v[0] * d;
+    pos->v[1] += face->normal.v[1] * d;
+    pos->v[2] += face->normal.v[2] * d;
 #else
     __asm {
             sub esp, 0x10

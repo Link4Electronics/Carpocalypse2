@@ -7969,7 +7969,7 @@ void C2_NAKED C2_HOOK_FASTCALL ScalePedPersonality(tPed_personality* pPersonalit
                             v->p.v[0] *= s[0];
                             v->p.v[1] *= s[1];
                             v->p.v[2] *= s[2];
-                            v = (br_vertex*)((char*)v + 0x28);
+                            v++;
                         }
                         BrModelUpdate(model, BR_MODU_VERTEX_POSITIONS);
                     }

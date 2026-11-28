@@ -179,6 +179,17 @@ void C2_HOOK_FASTCALL InitShadow(void) {
         BrMaterialAdd(gShadow_material);
     }
 #endif
+#ifdef __DREAMCAST__
+    /* the fancy shadow redraws the track faces darkened by lighting, which
+     * dcrend does not compute: draw a translucent black one instead */
+    gFancy_shadow = 0;
+    gShadow_material->colour_map = NULL;
+    gShadow_material->colour = BR_COLOUR_RGB(0, 0, 0);
+    gShadow_material->opacity = 110;
+    gShadow_material->flags &= ~(BR_MATF_LIGHT | BR_MATF_PRELIT);
+    gShadow_material->flags |= BR_MATF_ALWAYS_VISIBLE;
+    BrMaterialUpdate(gShadow_material, BR_MATU_ALL);
+#endif
     BrVector3Set(&gShadow_light_ray, 0.f, -1.f, 0.f);
     BrVector3Set(&gShadow_light_z, 0.f, 0.f, -1.f);
     BrVector3Set(&gShadow_light_x, 1.f, 0.f, 0.f);

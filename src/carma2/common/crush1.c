@@ -556,7 +556,7 @@ void C2_NAKED C2_HOOK_FASTCALL SimpleCrushModel(br_model* pModel, int pCount, fl
     v = 0;
     if (pModel->nvertices != 0) {
         do {
-            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * 0x28);
+            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * sizeof(br_vertex));
             dist_sq = CrushShapeDistSq(pVert, count, unique);
             if (dist_sq <= gMax_crush_dist_sq) {
                 bend = gFLOAT_00589a54 - (float)sqrt(dist_sq * gFloat_00589a78);

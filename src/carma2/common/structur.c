@@ -245,9 +245,56 @@ void C2_HOOK_FASTCALL RecordAPOAndCredits(void) {
 // FUNCTION: CARMA2_HW 0x004e3440
 int C2_NAKED C2_HOOK_FASTCALL DoPostRace(tRace_result pRace_result) {
 #ifndef CARPOCALYPSE2_MATCHING
+    int i;
+    int least_visits;
+    int least_visited;
 
-    NOT_IMPLEMENTED();
-    return 0;
+    if (pRace_result != eRace_completed) {
+        if (!gNo_credits_APO_restore) {
+            gProgram_state.credits = gMoney_pre_race;
+            for (i = 0; i < 3; i++) {
+                gProgram_state.current_car.power_up_levels[i] = gAPO_pre_race[i];
+            }
+        }
+        return 0;
+    }
+    /* offset 0x184 counts completions (the struct calls it count_opponents) */
+    gCurrent_race.race_spec->count_opponents++;
+    if (!gProgram_state.game_completed) {
+        if (!gCurrent_race.race_spec->is_boundary) {
+            least_visits = 10000;
+            least_visited = 0;
+            for (i = 0; i < gCurrent_race_group->count_races; i++) {
+                if (gCurrent_race_group->races[i].count_opponents < least_visits) {
+                    least_visits = gCurrent_race_group->races[i].count_opponents;
+                    least_visited = i;
+                }
+            }
+            if (least_visits != 0) {
+                /* every race of the group is done: its mission comes next */
+                gIs_boundary_race = 1;
+                gProgram_state.current_race_index = (int)(gCurrent_race_group->mission - gRace_list);
+            } else {
+                gProgram_state.current_race_index = (int)(&gCurrent_race_group->races[least_visited] - gRace_list);
+            }
+            return 0;
+        }
+        gIs_boundary_race = 0;
+        gCurrent_race_group++;
+        if (gCurrent_race_group - gRace_groups < gCountRaceGroups) {
+            gProgram_state.current_race_index = (int)(gCurrent_race_group->races - gRace_list);
+            return 0;
+        }
+        gProgram_state.game_completed = 1;
+        DoGameCompletedAnimation();
+        FrontEndProcessMenus(kFrontend_menu_credits);
+        i = 1;
+    } else {
+        i = 0;
+    }
+    gProgram_state.current_race_index = IRandomBetween(0, gNumber_of_races - 1);
+    gCurrent_race_group = gRace_list[gProgram_state.current_race_index].group;
+    return i;
 #else
     __asm {
             push ecx

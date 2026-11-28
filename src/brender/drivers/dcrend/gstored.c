@@ -69,6 +69,7 @@ void DCTransformVertices(const br_matrix4* mvp, const fmt_vertex* src, int n, br
 /* A vertex on its way to the Tile Accelerator, still in clip space. */
 typedef struct dc_vertex {
     float x, y, w;
+    float z; /* only needed by the user clip planes */
     float u, v;
     br_uint_32 argb;
 } dc_vertex;
@@ -151,6 +152,61 @@ static int EmitTriangle(pvr_vertex_t* out, const dc_vertex tri[3], const dc_view
     return n;
 }
 
+/* Sutherland-Hodgman against one user plane, given in clip space like the
+ * vertices; the side with a negative distance is cut away. */
+static int ClipToPlane(dc_vertex* out, const dc_vertex* in, int n, const br_vector4* p) {
+    int i, m = 0;
+
+    for (i = 0; i < n; i++) {
+        const dc_vertex* a = &in[i];
+        const dc_vertex* b = &in[(i + 1) % n];
+        float da = a->x * p->v[0] + a->y * p->v[1] + a->z * p->v[2] + a->w * p->v[3];
+        float db = b->x * p->v[0] + b->y * p->v[1] + b->z * p->v[2] + b->w * p->v[3];
+
+        if (da >= 0.0f) {
+            out[m++] = *a;
+        }
+        if ((da >= 0.0f) != (db >= 0.0f)) {
+            float t = da / (da - db);
+            dc_vertex* v = &out[m++];
+
+            v->x = a->x + (b->x - a->x) * t;
+            v->y = a->y + (b->y - a->y) * t;
+            v->z = a->z + (b->z - a->z) * t;
+            v->w = a->w + (b->w - a->w) * t;
+            v->u = a->u + (b->u - a->u) * t;
+            v->v = a->v + (b->v - a->v) * t;
+            v->argb = a->argb;
+        }
+    }
+    return m;
+}
+
+/* A triangle cut by the user planes, written as a fan of triangles. */
+static int EmitClippedTriangle(pvr_vertex_t* out, const dc_vertex tri[3], const br_vector4* const* planes,
+    int nplanes, const dc_view* view) {
+    dc_vertex buffer[2][3 + BR_MAX_CLIP_PLANES];
+    const dc_vertex* poly = tri;
+    dc_vertex fan[3];
+    int n = 3, i, written = 0;
+
+    for (i = 0; i < nplanes && n >= 3; i++) {
+        n = ClipToPlane(buffer[i & 1], poly, n, planes[i]);
+        poly = buffer[i & 1];
+    }
+    for (i = 1; i + 1 < n; i++) {
+        fan[0] = poly[0];
+        fan[1] = poly[i];
+        fan[2] = poly[i + 1];
+        written += EmitTriangle(out + written, fan, view);
+    }
+    return written;
+}
+
+static inline float Det3(float a, float b, float c, float d, float e, float f, float g, float h, float i) {
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+}
+
 static br_uint_32 PackColour(float a, float r, float g, float b) {
 #define CH(f) ((br_uint_32)((f) <= 0.0f ? 0 : (f) >= 1.0f ? 255 : (f) * 255.0f))
     return (CH(a) << 24) | (CH(r) << 16) | (CH(g) << 8) | CH(b);
@@ -161,8 +217,8 @@ static br_uint_32 PackColour(float a, float r, float g, float b) {
  * ponytail: the per-face loop below (cull, gather, clip, perspective divide)
  * is still C; only the vertex transform is assembly. It is the next routine
  * to move to SH4 assembly once this output is validated on screen.
- * Not handled yet: environment-mapped UVs (geometry UVs are used), fog, user
- * clip planes, and clipping to sub-rectangle targets (mirror, map).
+ * Not handled yet: environment-mapped UVs (geometry UVs are used), fog, and
+ * clipping to sub-rectangle targets (mirror, map).
  */
 void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_groupinfo* groupinfo) {
     state_cache* cache = &renderer->state.cache;
@@ -184,6 +240,9 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     br_uint_8* base;
     pvr_vertex_t* out;
     size_t max_bytes;
+    float facing;
+    const br_vector4* planes[BR_MAX_CLIP_PLANES];
+    int nplanes;
     int f;
 
     (void)self;
@@ -275,14 +334,28 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     view.near_w = state->matrix.hither_z > 0.001f ? state->matrix.hither_z : 0.001f;
     view.fixed_z = state->surface.force_front ? DC_Z_FRONT : state->surface.force_back ? DC_Z_BACK : 0.0f;
 
-    /* Worst case: every triangle is clipped into a 4-vertex strip. */
-    max_bytes = sizeof(pvr_poly_hdr_t) + (size_t)group->nfaces * 4 * sizeof(pvr_vertex_t);
+    nplanes = 0;
+    for (f = 0; f < BR_MAX_CLIP_PLANES; f++) {
+        if (state->clip[f].type == BRT_PLANE) {
+            planes[nplanes++] = &state->clip[f].plane;
+        }
+    }
+
+    /* Worst case: every triangle is clipped into a 4-vertex strip; each user
+     * plane can add one more such triangle. */
+    max_bytes = sizeof(pvr_poly_hdr_t) + (size_t)group->nfaces * (1 + nplanes) * 4 * sizeof(pvr_vertex_t);
     base = DCVideoListReserve(hVideo, list, max_bytes);
     if (base == NULL) {
         return; /* list full for this frame: the group is dropped */
     }
     pvr_poly_compile((pvr_poly_hdr_t*)base, &cxt);
     out = (pvr_vertex_t*)(base + sizeof(pvr_poly_hdr_t));
+
+    /* Back-face test in homogeneous screen space, valid for vertices behind the
+     * eye too. The sign flips when the transform mirrors the model. */
+    facing = Det3(cache->model.mvp.m[0][0], cache->model.mvp.m[0][1], cache->model.mvp.m[0][3],
+        cache->model.mvp.m[1][0], cache->model.mvp.m[1][1], cache->model.mvp.m[1][3],
+        cache->model.mvp.m[2][0], cache->model.mvp.m[2][1], cache->model.mvp.m[2][3]);
 
     clip = BrScratchAllocate(group->nvertices * sizeof(br_vector4));
     DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
@@ -293,9 +366,11 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         int k;
 
         if (one_sided) {
-            float d = face->eqn.v[0] * cache->model.eye_m.v[0] + face->eqn.v[1] * cache->model.eye_m.v[1]
-                + face->eqn.v[2] * cache->model.eye_m.v[2];
-            if (d < face->eqn.v[3] * cache->model.eye_m.v[3]) {
+            const br_vector4* a = &clip[face->vertices[0]];
+            const br_vector4* c1 = &clip[face->vertices[1]];
+            const br_vector4* c2 = &clip[face->vertices[2]];
+
+            if (Det3(a->v[0], a->v[1], a->v[3], c1->v[0], c1->v[1], c1->v[3], c2->v[0], c2->v[1], c2->v[3]) * facing >= 0.0f) {
                 continue;
             }
         }
@@ -305,12 +380,14 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
 
             tri[k].x = clip[i].v[0];
             tri[k].y = clip[i].v[1];
+            tri[k].z = clip[i].v[2];
             tri[k].w = clip[i].v[3];
             tri[k].u = sv->map.v[0] * mu + sv->map.v[1] * mv + mtu;
             tri[k].v = sv->map.v[0] * nu + sv->map.v[1] * nv + mtv;
             tri[k].argb = prelit ? (alpha_bits | (group->vertex_colours[i] & 0x00ffffff)) : argb;
         }
-        out += EmitTriangle(out, tri, &view);
+        out += nplanes == 0 ? EmitTriangle(out, tri, &view)
+                            : EmitClippedTriangle(out, tri, planes, nplanes, &view);
     }
     BrScratchFree(clip);
 

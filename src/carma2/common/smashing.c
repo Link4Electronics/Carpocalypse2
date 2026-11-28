@@ -4737,8 +4737,12 @@ C2_NAKED         const int* pLifetime_range, tU32 pFragment_owner, br_matrix34* 
             } else {
                 speed_scale = 0.5f;
             }
-            ApplyInitialMovement((undefined4*)pInitial_speed, pDirection, &fragment->v, &fragment->omega,
-                    speed_scale, (br_vector3*)&model->prepared->groups[0].faces[0].eqn, NULL, NULL);
+            {
+                br_vector4 plane = V11FacePlane(&model->prepared->groups[0].faces[0]);
+
+                ApplyInitialMovement((undefined4*)pInitial_speed, pDirection, &fragment->v, &fragment->omega,
+                    speed_scale, (br_vector3*)&plane, NULL, NULL);
+            }
             fragment->field_0xc = pTime;
             fragment->time_last_move = pTime;
             fragment->end_time = pTime + pLifetime_range[1];

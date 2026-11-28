@@ -759,8 +759,11 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D_raycast(br_model* model, br_material
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         v11g = &V11MODEL(model)->groups[group];
         for (f = 0; f < v11g->nfaces; f++) {
+            br_vector4 plane;
+
             v11f = &v11g->faces[f];
-            eqn = &v11f->eqn;
+            plane = V11FacePlane(v11f);
+            eqn = &plane;
 #ifdef CARPOCALYPSE2_FIX_BUGS
             this_material = DrGroupMaterial(model, v11g, material);
 #else

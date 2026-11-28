@@ -9,7 +9,7 @@
 
 #ifdef C2_ASM_DCTransformVertices
 ! void DCTransformVertices(const br_matrix4* mvp,      r4
-!                          const fmt_vertex* src,      r5  (32-byte stride: p[3], map[2], n[3])
+!                          const fmt_vertex* src,      r5  (20-byte stride: p[3], map[2])
 !                          int n,                      r6
 !                          br_vector4* dst)            r7
 !
@@ -53,7 +53,7 @@ _DCTransformVertices:
     fmov.s  @r5+, fr1           ! y
     fmov.s  @r5+, fr2           ! z
     fldi1   fr3                 ! w = 1
-    add     #20, r5             ! skip map[2] and n[3]
+    add     #8, r5              ! skip map[2]
     ftrv    xmtrx, fv0
     dt      r6
     fmov.s  fr3, @-r7

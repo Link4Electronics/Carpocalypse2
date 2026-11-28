@@ -255,7 +255,7 @@ int C2_NAKED C2_HOOK_FASTCALL CreateTintedPoly(int x0, int y0, int width, int he
     int brightest_colour;
     br_uint_32 colour;
     br_scalar colour_scale;
-    br_uint_32* pTint;
+    tTint_value* pTint;
 
     tintedIndex = -1;
     for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gTintedPolys); i++) {

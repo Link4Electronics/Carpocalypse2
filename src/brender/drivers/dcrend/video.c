@@ -9,18 +9,19 @@
  * frame, so opaque, punch-through and translucent polygons can be submitted
  * in whatever order the scene produces them.
  *
- * ponytail: sizes are a first guess. KOS splits each buffer in two (one half
- * per frame in flight); triangles are sent unstripped at 96 bytes each, so the
- * opaque list holds about 5400 per frame. Geometry beyond that is dropped.
- * Stripify models at load (a third of the bytes) before growing these.
+ * shortcut: sizes are kept small so the menu fits in RAM and video memory.
+ * KOS splits each buffer in two (one half per frame in flight); triangles are
+ * sent unstripped at 96 bytes each, so the opaque list holds about 2700 per
+ * frame. Geometry beyond that is dropped: if a race loses polygons, stripify
+ * models at load (a third of the bytes) before growing these.
  */
 static const struct {
     pvr_list_t list;
     size_t size;
 } gLists[] = {
-    { PVR_LIST_OP_POLY, 1024 * 1024 },
-    { PVR_LIST_TR_POLY, 512 * 1024 },
-    { PVR_LIST_PT_POLY, 512 * 1024 },
+    { PVR_LIST_OP_POLY, 512 * 1024 },
+    { PVR_LIST_TR_POLY, 256 * 1024 },
+    { PVR_LIST_PT_POLY, 256 * 1024 },
 };
 
 static void* gListBuffers[BR_ASIZE(gLists)];
@@ -28,7 +29,7 @@ static void* gListBuffers[BR_ASIZE(gLists)];
 HVIDEO DCVideoOpen(HVIDEO hVideo) {
     static pvr_init_params_t params = {
         .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16 },
-        .vertex_buf_size = 1024 * 1024,
+        .vertex_buf_size = 512 * 1024,
         .dma_enabled = 1,
     };
     size_t i;
@@ -36,6 +37,7 @@ HVIDEO DCVideoOpen(HVIDEO hVideo) {
     if (pvr_init(&params) < 0) {
         return NULL;
     }
+    pvr_set_pal_format(PVR_PAL_ARGB4444); /* font pages, see sbuffer.c */
     for (i = 0; i < BR_ASIZE(gLists); i++) {
         gListBuffers[i] = memalign(32, gLists[i].size);
         if (gListBuffers[i] == NULL) {
@@ -43,7 +45,8 @@ HVIDEO DCVideoOpen(HVIDEO hVideo) {
             return NULL;
         }
         pvr_set_vertbuf(gLists[i].list, gListBuffers[i], gLists[i].size);
-        hVideo->listSize[gLists[i].list] = gLists[i].size / 2;
+        /* pvr_scene_finish() appends up to a blank header and an end marker */
+        hVideo->listSize[gLists[i].list] = gLists[i].size / 2 - 96;
     }
     hVideo->overlayTexture = pvr_mem_malloc(DC_OVERLAY_TEX_W * DC_OVERLAY_TEX_H * 2);
     if (hVideo->overlayTexture == NULL) {

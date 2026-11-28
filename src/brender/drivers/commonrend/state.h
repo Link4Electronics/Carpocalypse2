@@ -4,7 +4,13 @@
 #include "drv.h"
 
 #define MAX_STATE_STACK 64
+#ifdef __DREAMCAST__
+/* Every material stores a whole state stack: 48 lights cost 2 MB of RAM.
+ * The DC renderer is unlit, one slot is enough. */
+#define MAX_STATE_LIGHTS 1
+#else
 #define MAX_STATE_LIGHTS BR_MAX_LIGHTS
+#endif
 #define MAX_STATE_CLIP_PLANES BR_MAX_CLIP_PLANES
 
 /*

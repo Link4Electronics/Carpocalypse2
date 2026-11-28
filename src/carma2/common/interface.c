@@ -2478,6 +2478,9 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_CreateMenu(tFrontend_spec* pFrontend_spec
         pFrontend_spec->create(pFrontend_spec);
     }
     name = pFrontend_spec->backdrop_name;
+#ifdef __DREAMCAST__
+    name = NULL; // shortcut: no RAM for the 1.8 MB backdrop pack, menus are drawn over black
+#endif
     gFrontend_count_brender_items = 0;
     count_items = pFrontend_spec->count_items;
     if (name != NULL && strlen(name) != 0) {
@@ -2560,7 +2563,7 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_CreateMenu(tFrontend_spec* pFrontend_spec
         NULL,
         "");
     if (gMouse_in_use) {
-        gFrontend_selected_item_index = 99;
+        gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
     } else {
         gFrontend_selected_item_index = 0;
     }
@@ -5560,6 +5563,11 @@ int C2_HOOK_FASTCALL FrontEndProcessMenus(tFrontendMenuType pFrontendType) {
             FRONTEND_Redraw(gBack_screen, 0, 0,
                 gFrontend_backdrop, 0, 0, gFrontend_backdrop->width, gFrontend_backdrop->height);
         }
+#ifdef __DREAMCAST__
+        if (gFrontend_backdrop == NULL) {
+            BrPixelmapFill(gBack_screen, 0);
+        }
+#endif
         if (gCurrent_frontend_spec != &gFrontend_LOAD_GAME &&
               gCurrent_frontend_spec != &gFrontend_NETSYNC &&
               gCurrent_frontend_spec != &gFrontend_NETWORK_SUMMARY &&
@@ -5747,7 +5755,7 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_GenericMenuHandler(tFrontend_spec* pFront
             if (item_under_mouse != -1) {
                 gFrontend_selected_item_index = item_under_mouse;
             } else {
-                gFrontend_selected_item_index = 99;
+                gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
             }
         }
 
@@ -7094,10 +7102,10 @@ int C2_NAKED C2_HOOK_FASTCALL Generic_MenuHandler(tFrontend_spec* pFrontend) {
                 button_down = EitherMouseButtonDown();
                 gFrontend_selected_item_index = Ians_GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
                 if (gFrontend_selected_item_index == -1) {
-                    gFrontend_selected_item_index = 99;
+                    gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
                 }
                 item = GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
-                selected_item = 99;
+                selected_item = C2_FRONTEND_LAST_ITEM;
                 item_mouse = button_down != 0;
                 if (item != -1) {
                     selected_item = item;
@@ -7121,10 +7129,10 @@ int C2_NAKED C2_HOOK_FASTCALL Generic_MenuHandler(tFrontend_spec* pFrontend) {
             }
             gFrontend_selected_item_index = Ians_GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
             if (gFrontend_selected_item_index == -1) {
-                gFrontend_selected_item_index = 99;
+                gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
             }
             item = GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
-            selected_item = 99;
+            selected_item = C2_FRONTEND_LAST_ITEM;
             item_mouse = button_down != 0;
             if (item != -1) {
                 selected_item = item;

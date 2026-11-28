@@ -661,6 +661,11 @@ int C2_HOOK_FASTCALL DRPixelmapHasZeros(br_pixelmap* pm) {
     if (pm->flags & BR_PMF_NO_ACCESS) {
         return 1;
     }
+#ifdef __DREAMCAST__
+    if (pm->pixels == NULL) { /* released after upload: assume transparency */
+        return 1;
+    }
+#endif
     row_ptr = (tU8*)pm->pixels + pm->base_y * pm->row_bytes;
     row_ptr += pm->base_x;
     for (y = 0; y < pm->height; y++) {

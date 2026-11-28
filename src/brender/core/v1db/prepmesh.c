@@ -105,6 +105,18 @@ void C2_HOOK_STDCALL prepareEdges(v11group* group, br_model* model) {
     v11face* fp;
     int f;
 
+#ifdef __DREAMCAST__
+    group->nedges = 0; /* nothing draws edges; collision only needs the hidden ones */
+    fp = group->faces;
+    for (f = 0; f < group->nfaces; f++, fp++) {
+        int e;
+
+        mfp = &model->faces[group->face_user[f]];
+        for (e = 0; e < 3; e++) {
+            fp->packed_n[e] = (br_int_16)((fp->packed_n[e] & ~1) | ((mfp->flags & (BR_FACEF_COPLANAR_0 << e)) != 0));
+        }
+    }
+#else
     C2_HOOK_BUG_ON(sizeof(*pm_edge_table) != 12);
     C2_HOOK_BUG_ON(sizeof(*pm_edge_hash) != 4);
 
@@ -144,6 +156,7 @@ void C2_HOOK_STDCALL prepareEdges(v11group* group, br_model* model) {
     group->nedges = num_edges + 1;
 
     BrScratchFree(pm_edge_hash);
+#endif
 }
 
 void C2_HOOK_STDCALL BrPrepareEdges(br_model* model) {
@@ -552,10 +565,14 @@ void C2_NAKED C2_HOOK_STDCALL CopyVertex(v11group* group, int v, prep_vertex* sr
 
     group->vertices[v].map = srcv->map;
 
+#ifndef __DREAMCAST__
     /* FIXME: use inlined function */
     BrVector3Normalise(&group->vertices[v].n, &src->n);
+#endif
 
-    group->vertex_colours[v] = BR_COLOUR_RGBA(srcv->red, srcv->grn, srcv->blu, srcv->index);
+    if (group->vertex_colours != NULL) {
+        group->vertex_colours[v] = BR_COLOUR_RGBA(srcv->red, srcv->grn, srcv->blu, srcv->index);
+    }
     group->vertex_user[v] = src->v;
 #else
     __asm {
@@ -678,11 +695,15 @@ void C2_NAKED C2_HOOK_STDCALL CopyFace(v11group* group, int f, br_face* src, br_
     group->faces[f].vertices[0] = src->vertices[0];
     group->faces[f].vertices[1] = src->vertices[1];
     group->faces[f].vertices[2] = src->vertices[2];
+#ifndef __DREAMCAST__
     group->face_colours.colours[f] = BR_COLOUR_RGBA(src->red, src->grn, src->blu, src->index);
     group->faces[f].eqn.v[0] = src->n.v[0];
     group->faces[f].eqn.v[1] = src->n.v[1];
     group->faces[f].eqn.v[2] = src->n.v[2];
     group->faces[f].eqn.v[3] = src->d;
+#else
+    V11FaceSetPlane(&group->faces[f], src->n.v[0], src->n.v[1], src->n.v[2], src->d);
+#endif
     group->face_user[f] = src - model->faces;
 #else
     __asm {
@@ -765,6 +786,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     int count;
     int nf;
     int nv;
+    int nvc;
     int ng;
     int old_count;
     br_scalar crease_limit;
@@ -851,13 +873,33 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
 
     nf = model->nfaces;
 
+    nvc = nv;
+#ifdef __DREAMCAST__
+    /* shortcut: a static model whose vertex colours are all black gets none (prelit
+     * rendering of it falls back to the flat colour): 4 bytes per vertex */
+    if (!(model->flags & BR_MODF_UPDATEABLE)) {
+        nvc = 0;
+        for (i = 0; i < model->nvertices; i++) {
+            if (model->vertices[i].red || model->vertices[i].grn || model->vertices[i].blu) {
+                nvc = nv;
+                break;
+            }
+        }
+    }
+#endif
+
     block_size = 0
         + PREP_ALIGN(sizeof(v11model))
         + PREP_ALIGN(ng * sizeof(v11group))
         + PREP_ALIGN(nf * sizeof(v11face))
         + PREP_ALIGN(nv * sizeof(*v11g->vertices))
-        + PREP_ALIGN(nv * sizeof(br_colour))
+        + PREP_ALIGN(nvc * sizeof(br_colour))
+#ifdef __DREAMCAST__
+        /* one slot per group: the game keeps the group's material pointer there */
+        + PREP_ALIGN(ng * sizeof(br_colour))
+#else
         + PREP_ALIGN(nf * sizeof(br_colour))
+#endif
         + nv * sizeof(br_int_16)
         + nf * sizeof(br_int_16);
 
@@ -879,8 +921,13 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
 
     v11v = (void*)cp; cp += PREP_ALIGN(nv * sizeof(*v11g->vertices));
 
-    v11vcolours = (void*)cp; cp += PREP_ALIGN(nv * sizeof(br_colour));
+    v11vcolours = (void*)cp; cp += PREP_ALIGN(nvc * sizeof(br_colour));
+#ifdef __DREAMCAST__
+    v11fcolours = (void*)cp; cp += PREP_ALIGN(ng * sizeof(br_colour));
+    BrMemSet(v11fcolours, 0, ng * sizeof(br_colour));
+#else
     v11fcolours = (void*)cp; cp += PREP_ALIGN(nf * sizeof(br_colour));
+#endif
 
     v11vuser = (void*)cp; cp += nv * sizeof(br_uint_16);
     v11fuser = (void*)cp; cp += nf * sizeof(br_uint_16);
@@ -894,7 +941,11 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
         v11group* gp = &v11g[g];
 
         gp->faces = &v11f[f];
+#ifdef __DREAMCAST__
+        gp->face_colours.colours = &v11fcolours[g];
+#else
         gp->face_colours.colours = &v11fcolours[f];
+#endif
         gp->face_user = &v11fuser[f];
         if (sorted_faces[f]->material == NULL) {
             gp->stored = NULL;
@@ -917,7 +968,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     }
 
     v11g[0].vertices = v11v;
-    v11g[0].vertex_colours = v11vcolours;
+    v11g[0].vertex_colours = nvc != 0 ? v11vcolours : NULL;
     v11g[0].vertex_user = v11vuser;
     v11g[0].nvertices = 1;
 
@@ -928,7 +979,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
         if (model->faces[sorted_vertices[v]->f].material != model->faces[sorted_vertices[v + 1]->f].material) {
             g++;
             v11g[g].vertices = &v11v[count + 1];
-            v11g[g].vertex_colours = &v11vcolours[count + 1];
+            v11g[g].vertex_colours = nvc != 0 ? &v11vcolours[count + 1] : NULL;
             v11g[g].vertex_user = &v11vuser[count + 1];
             v11g[g].nvertices = 0;
         }
@@ -1111,10 +1162,20 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateFaceNormals(v11model* v11m) {
     for (g = 0; g < v11m->ngroups; g++) {
         for (f = 0; f < v11m->groups[g].nfaces; f++) {
             fp = &v11m->groups[g].faces[f];
+#ifdef __DREAMCAST__
+            br_vector4 eqn;
+
+            BrPlaneEquation(&eqn,
+                &v11m->groups[g].vertices[fp->vertices[0]].p,
+                &v11m->groups[g].vertices[fp->vertices[1]].p,
+                &v11m->groups[g].vertices[fp->vertices[2]].p);
+            V11FaceSetPlane(fp, eqn.v[0], eqn.v[1], eqn.v[2], eqn.v[3]);
+#else
             BrPlaneEquation(&fp->eqn,
                 &v11m->groups[g].vertices[fp->vertices[0]].p,
                 &v11m->groups[g].vertices[fp->vertices[1]].p,
                 &v11m->groups[g].vertices[fp->vertices[2]].p);
+#endif
         }
     }
 #else
@@ -1203,6 +1264,7 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
     fmt_vertex* vp;
     br_vector3* normals;
 
+#ifndef __DREAMCAST__
     for (g = 0; g < v11m->ngroups; g++) {
         normals = BrScratchAllocate(v11m->groups[g].nvertices * sizeof(br_vector3));
         BrMemSet(normals, 0, v11m->groups[g].nvertices * sizeof(br_vector3));
@@ -1226,6 +1288,7 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
 
         BrScratchFree(normals);
     }
+#endif
 #else
     __asm {
             push ecx
@@ -1485,7 +1548,7 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
                         fvp->p.v[2] = vp->p.v[2] - model->pivot.v[2];
                     }
 
-                    if (flags & BR_MODU_VERTEX_COLOURS) {
+                    if ((flags & BR_MODU_VERTEX_COLOURS) && v11m->groups[g].vertex_colours != NULL) {
                         v11m->groups[g].vertex_colours[v] = BR_COLOUR_RGBA(vp->red, vp->grn, vp->blu, vp->index);
                     }
 
@@ -1494,11 +1557,13 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
                         fvp->map.v[1] = vp->map.v[1];
                     }
 
+#ifndef __DREAMCAST__
                     if ((flags & BR_MODU_VERTEX_NORMALS) && (model->flags & BR_MODF_CUSTOM_NORMALS)) {
                         fvp->n.v[0] = vp->n.v[0];
                         fvp->n.v[1] = vp->n.v[1];
                         fvp->n.v[2] = vp->n.v[2];
                     }
+#endif
                 }
             }
         }
@@ -1510,9 +1575,11 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
 
                     fp = model->faces + v11m->groups[g].face_user[f];
 
+#ifndef __DREAMCAST__
                     if (flags & BR_MODU_FACE_COLOURS) {
                         v11m->groups[g].face_colours.colours[f] = BR_COLOUR_RGBA(fp->red, fp->grn, fp->blu, fp->index);
                     }
+#endif
                 }
             }
         }

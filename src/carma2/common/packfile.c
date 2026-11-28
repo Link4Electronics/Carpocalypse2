@@ -23,6 +23,96 @@ int gDisableTiffConversionStack[2];
 // GLOBAL: CARMA2_HW 0x0068c724
 int gDisableTiffConversion;
 
+#ifdef __DREAMCAST__
+/* A whole pack does not fit in RAM: only its header is kept, and each member is
+ * read into its own buffer while it is open. */
+static tPath_name gPackFilePaths[5];
+
+/* Members above this size are streamed through a FILE limited to the member
+ * instead of buffered. */
+#define PACK_BUFFER_MAX (256 * 1024)
+
+typedef struct {
+    FILE* pack;
+    long base;
+    long size;
+    long pos;
+} tPackStream;
+
+static int PackStreamRead(void* cookie, char* buf, int n) {
+    tPackStream* s = cookie;
+
+    if (n > s->size - s->pos) {
+        n = s->size - s->pos;
+    }
+    if (n <= 0) {
+        return 0;
+    }
+    if (fseek(s->pack, s->base + s->pos, SEEK_SET) != 0) {
+        return -1;
+    }
+    n = fread(buf, 1, n, s->pack);
+    s->pos += n;
+    return n;
+}
+
+static fpos_t PackStreamSeek(void* cookie, fpos_t offset, int whence) {
+    tPackStream* s = cookie;
+
+    if (whence == SEEK_CUR) {
+        offset += s->pos;
+    } else if (whence == SEEK_END) {
+        offset += s->size;
+    }
+    if (offset < 0 || offset > s->size) {
+        return -1;
+    }
+    s->pos = offset;
+    return offset;
+}
+
+static int PackStreamClose(void* cookie) {
+    tPackStream* s = cookie;
+
+    fclose(s->pack);
+    BrMemFree(s);
+    return 0;
+}
+
+static FILE* PackStreamOpen(const char* pack_path, long base, long size) {
+    tPackStream* s = BrMemAllocate(sizeof(*s), kMem_packed_file);
+    FILE* f = NULL;
+
+    s->base = base;
+    s->size = size;
+    s->pos = 0;
+    s->pack = fopen(pack_path, "rb");
+    if (s->pack != NULL) {
+        f = funopen(s, PackStreamRead, NULL, PackStreamSeek, PackStreamClose);
+        if (f == NULL) {
+            fclose(s->pack);
+        }
+    }
+    if (f == NULL) {
+        BrMemFree(s);
+    }
+    return f;
+}
+
+/* The last closed buffered member is kept: the font loader reopens the same
+ * 200 KB pixelmap file once per glyph. A key is pack slot and member index. */
+static int gSlotKey[51];
+static int gCacheKey;
+static tU8* gCacheData;
+
+static void DropPackCache(void) {
+    if (gCacheData != NULL) {
+        BrMemFree(gCacheData);
+        gCacheData = NULL;
+    }
+}
+#endif
+
 #ifdef CARPOCALYPSE2_MATCHING
 #endif
 #ifdef CARPOCALYPSE2_MATCHING
@@ -137,6 +227,11 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
         }
         strcpy(gTwatVfsMountPoints[twt].path, path);
         fileSize = ReadU32(f);
+#ifdef __DREAMCAST__
+        DropPackCache();
+        strcpy(gPackFilePaths[twt], twatFilePath);
+        fileSize = sizeof(tTwatHeader) + ReadU32(f) * sizeof(tTwatFileHeader);
+#endif
         rewind(f);
 
         gTwatVfsMountPoints[twt].header = BrMemAllocate(fileSize, kMem_packed_file);
@@ -307,6 +402,9 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
 // FUNCTION: CARMA2_HW 0x004b4730
 void C2_HOOK_FASTCALL ClosePackFile(tTWTVFS twt) {
     if (twt >= 0) {
+#ifdef __DREAMCAST__
+        DropPackCache();
+#endif
         BrMemFree(gTwatVfsMountPoints[twt].header);
         gTwatVfsMountPoints[twt].header = NULL;
     }
@@ -317,6 +415,13 @@ int C2_HOOK_FASTCALL PFfclose(FILE* pFile) {
     if ((uintptr_t)pFile >= CARPOCALYPSE2_ASIZE(gTwatVfsFiles)) {
         fclose(pFile);
     } else {
+#ifdef __DREAMCAST__
+        if (gTwatVfsFiles[(uintptr_t)pFile].start != NULL) {
+            DropPackCache();
+            gCacheData = gTwatVfsFiles[(uintptr_t)pFile].start;
+            gCacheKey = gSlotKey[(uintptr_t)pFile];
+        }
+#endif
         gTwatVfsFiles[(uintptr_t)pFile].start = NULL;
     }
 }
@@ -406,6 +511,10 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
     int i;
     int file_index;
     size_t twt_path_len;
+#ifdef __DREAMCAST__
+    FILE* pack;
+    tU32 size;
+#endif
 
     for (twt = 0; twt < (int)CARPOCALYPSE2_ASIZE(gTwatVfsMountPoints); twt++) {
         if (gTwatVfsMountPoints[twt].header != NULL && strstr(pPath, gTwatVfsMountPoints[twt].path) == pPath) {
@@ -417,6 +526,31 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
                         if (gTwatVfsFiles[file_index].start != NULL) {
                             continue;
                         }
+#ifdef __DREAMCAST__
+                        size = gTwatVfsMountPoints[twt].header->fileHeaders[i].fileSize;
+                        if (size > PACK_BUFFER_MAX) {
+                            return PackStreamOpen(gPackFilePaths[twt], gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, size);
+                        }
+                        gSlotKey[file_index] = twt * 0x10000 + i;
+                        if (gCacheData != NULL && gCacheKey == gSlotKey[file_index]) {
+                            data = gCacheData;
+                            gCacheData = NULL;
+                        } else {
+                            data = BrMemAllocate(size + 1, kMem_packed_file);
+                            data[size] = 0;
+                            pack = fopen(gPackFilePaths[twt], "rb");
+                            if (pack == NULL
+                                || fseek(pack, gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, SEEK_SET) != 0
+                                || fread(data, 1, size, pack) != size) {
+                                if (pack != NULL) {
+                                    fclose(pack);
+                                }
+                                BrMemFree(data);
+                                return NULL;
+                            }
+                            fclose(pack);
+                        }
+#endif
                         gTwatVfsFiles[file_index].start = data;
                         gTwatVfsFiles[file_index].pos = data;
                         gTwatVfsFiles[file_index].end = data + gTwatVfsMountPoints[twt].header->fileHeaders[i].fileSize;

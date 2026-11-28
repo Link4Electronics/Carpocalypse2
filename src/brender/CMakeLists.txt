@@ -287,7 +287,11 @@ target_compile_definitions(brender_softrendr_float
         BrDrv1Begin=BrDrv1SoftRendBegin
         BASED_FLOAT
 )
-target_link_libraries(brender-static PRIVATE brender_softrendr_float)
+if(NOT DREAMCAST) # dcrend replaces it there
+    target_link_libraries(brender-static PRIVATE brender_softrendr_float)
+else()
+    set_target_properties(brender_softrendr_float PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
 
 if(NOT DREAMCAST) # Windows import libraries
 add_library(brender-brcore1-imp SHARED IMPORTED)

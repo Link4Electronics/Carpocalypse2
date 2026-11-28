@@ -337,6 +337,11 @@ extern char gMatchString_0066104c[];
 extern char gMatchString_00661050[];
 extern char gMatchString_0066105c[];
 #endif
+#ifdef __DREAMCAST__
+/* dcrend/sbuffer.c */
+extern void BufferStoredDCCompressTexture(br_pixelmap* pm);
+#endif
+
 // FUNCTION: CARMA2_HW 0x00504b30
 void C2_HOOK_FASTCALL InitTreeSurgery(void) {
     tPath_name the_path;
@@ -457,6 +462,19 @@ void C2_HOOK_FASTCALL MungeTrackModel(br_model* pModel) {
     pModel->flags |= BR_MODF_UPDATEABLE;
     BrModelUpdate(pModel, BR_MODU_FACES);
 }
+
+#ifdef __DREAMCAST__
+/* platform/dreamcast/dc_vram.c */
+extern void DCPixelsToVRAM(br_pixelmap* pMap);
+/* only the software renderer reads shade tables */
+static br_uint_32 C2_HOOK_CDECL DCTableToVRAM(br_pixelmap* pTable, void* pArg) {
+    (void)pArg;
+    if (pTable->height * pTable->row_bytes >= 0x8000) {
+        DCPixelsToVRAM(pTable);
+    }
+    return 0;
+}
+#endif
 
 // FUNCTION: CARMA2_HW 0x00504bf0
 void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pTrack_spec, tRace_info* pRace_info) {
@@ -785,6 +803,22 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
         }
     }
     BRPM_convert(pRace_info->map_image, gBack_screen->type);
+#ifdef __DREAMCAST__
+    /* some tracks ship the 600 KB map twice (names differ in case): keep the one in use */
+    for (i = 0; i < gTrack_storage_space.pixelmaps_count; i++) {
+        br_pixelmap* other = gTrack_storage_space.pixelmaps[i];
+
+        if (other != pRace_info->map_image && other->width == 640 && other->height == 480 && other->pixels != NULL) {
+            BrResFree(other->pixels);
+            other->pixels = NULL;
+        }
+    }
+    /* read-only from here on: the race map, the loading screens and the large tables */
+    DCPixelsToVRAM(pRace_info->map_image);
+    DCPixelsToVRAM(BrMapFind("loadsclo"));
+    DCPixelsToVRAM(BrMapFind("sentience"));
+    BrTableEnum("*", DCTableToVRAM, NULL);
+#endif
     PrintMemoryDump(0, "JUST LOADING SKY/SPEC VOLS/SCREENS/MAP");
     /* World->map transformation matrix */
     for (i = 0; i < 4; ++i) {
@@ -3942,6 +3976,9 @@ int C2_HOOK_FASTCALL AddPixelmaps(tBrender_storage* pStorage_space, const char* 
             switch (AddPixelmapToStorage(pStorage_space, temp_array[i])) {
             case eStorage_allocated:
                 BrMapAdd(temp_array[i]);
+#ifdef __DREAMCAST__
+                BufferStoredDCCompressTexture(temp_array[i]);
+#endif
                 total += 1;
                 break;
             case eStorage_duplicate:
@@ -3974,6 +4011,9 @@ br_pixelmap* C2_HOOK_FASTCALL LoadSinglePixelmap(tBrender_storage* pStorage, con
     switch (addResult) {
     case eStorage_allocated:
         BrMapAdd(map);
+#ifdef __DREAMCAST__
+        BufferStoredDCCompressTexture(map);
+#endif
         return map;
     case eStorage_duplicate:
         if (gDisallow_duplicates) {
@@ -4129,6 +4169,9 @@ process_pixelmap_result:
                             break;
                         case eStorage_allocated:
                             BrMapAdd(*pixelmap_cursor);
+#ifdef __DREAMCAST__
+                            BufferStoredDCCompressTexture(*pixelmap_cursor);
+#endif
                             total += 1;
                             break;
                         }

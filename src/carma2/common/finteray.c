@@ -1243,7 +1243,10 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_materi
     t_far += 1e-5f;
     for (group = 0; group < V11MODEL(model)->ngroups; group++) {
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++) {
+            br_vector4 plane;
+
             fp = &V11MODEL(model)->groups[group].faces[f];
+            plane = V11FacePlane(fp);
 #ifdef CARPOCALYPSE2_FIX_BUGS
             this_material = DrGroupMaterial(model, &V11MODEL(model)->groups[group], material);
 #else
@@ -1253,7 +1256,7 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_materi
                 this_material = material;
             }
 #endif
-            d = BrVector3Dot(&fp->eqn, ray_dir);
+            d = BrVector3Dot(&plane, ray_dir);
             if (fabsf(d) < 2.3841858e-7f) {
                 continue;
             }
@@ -1263,7 +1266,7 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_materi
             if (this_material != NULL && (this_material->flags & (BR_MATF_ALWAYS_VISIBLE | BR_MATF_TWO_SIDED)) == 0 && d > 0.f) {
                 continue;
             }
-            numerator = BrVector3Dot(&fp->eqn, ray_pos) - fp->eqn.v[3];
+            numerator = BrVector3Dot(&plane, ray_pos) - plane.v[3];
             if (BadDiv__finteray(numerator, d)) {
                 continue;
             }
@@ -1273,8 +1276,8 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_materi
             }
             BrVector3Scale(&p, ray_dir, t);
             BrVector3Accumulate(&p, ray_pos);
-            axis_m = fabsf(fp->eqn.v[0]) < fabsf(fp->eqn.v[1]);
-            if (fabsf(fp->eqn.v[2]) > fabsf(fp->eqn.v[axis_m])) {
+            axis_m = fabsf(plane.v[0]) < fabsf(plane.v[1]);
+            if (fabsf(plane.v[2]) > fabsf(plane.v[axis_m])) {
                 axis_m = 2;
             }
             if (axis_m == 0) {
@@ -1990,7 +1993,9 @@ void C2_HOOK_FASTCALL ActorFindFace(br_vector3* pPosition, br_vector3* pDir, br_
     *t = gNearest_T;
     if (gNearest_T < 100.0f) {
         group = gNearest_face_group;
-        BrVector3Copy(nor, &V11MODEL(gNearest_model)->groups[group].faces[gNearest_face].eqn);
+        br_vector4 plane = V11FacePlane(&V11MODEL(gNearest_model)->groups[group].faces[gNearest_face]);
+
+        BrVector3Copy(nor, &plane);
 #ifdef CARPOCALYPSE2_FIX_BUGS
         *material = DrGroupMaterial(gNearest_model, &V11MODEL(gNearest_model)->groups[group], NULL);
 #else
@@ -2889,11 +2894,13 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
         v11g = &prepared->groups[group];
         for (f = 0; f < v11g->nfaces; f++) {
             v11face* v11f;
+            br_vector4 plane;
 
             v11f = &v11g->faces[f];
+            plane = V11FacePlane(v11f);
             v1 = v11f->vertices[0];
             BrVector3Sub(&a, &v11g->vertices[v1].p, &bnds->box_centre);
-            t = BrVector3Dot(&v11f->eqn, &a);
+            t = BrVector3Dot(&plane, &a);
             if (fabsf(t) > bnds->radius) {
                 continue;
             }
@@ -2958,13 +2965,13 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
                     BrMatrix34ApplyP(&face_list->v[0], &v11g->vertices[v1].p, pMat);
                     BrMatrix34ApplyP(&face_list->v[1], &v11g->vertices[v2].p, pMat);
                     BrMatrix34ApplyP(&face_list->v[2], &v11g->vertices[v3].p, pMat);
-                    BrVector3Copy(&tv, &v11f->eqn);
+                    BrVector3Copy(&tv, &plane);
                     BrMatrix34ApplyV(&face_list->normal, &tv, pMat);
                 } else {
                     BrVector3Copy(&face_list->v[0], &v11g->vertices[v1].p);
                     BrVector3Copy(&face_list->v[1], &v11g->vertices[v2].p);
                     BrVector3Copy(&face_list->v[2], &v11g->vertices[v3].p);
-                    BrVector3Copy(&face_list->normal, &v11f->eqn);
+                    BrVector3Copy(&face_list->normal, &plane);
                 }
 #ifdef CARPOCALYPSE2_FIX_BUGS
                 face_list->material = DrGroupMaterial(model, v11g, model_material);
@@ -2978,7 +2985,7 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
                 if (pMat != NULL) {
                     face_list->d = BrVector3Dot(&face_list->v[0], &face_list->normal);
                 } else {
-                    face_list->d = v11f->eqn.v[3];
+                    face_list->d = plane.v[3];
                 }
                 face_list->a = actor;
                 if (model->flags & BR_MODF_UPDATEABLE) {
@@ -2995,13 +3002,13 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
                     face_list->g = group;
                     face_list->f = f;
                     face_list->flags = 0;
-                    if (v11f->edges[0] == 0) {
+                    if (V11FACE_EDGE_HIDDEN(v11f, 0)) {
                         face_list->flags |= 0x1;
                     }
-                    if (v11f->edges[1] == 0) {
+                    if (V11FACE_EDGE_HIDDEN(v11f, 1)) {
                         face_list->flags |= 0x2;
                     }
-                    if (v11f->edges[2] == 0) {
+                    if (V11FACE_EDGE_HIDDEN(v11f, 2)) {
                         face_list->flags |= 0x4;
                     }
                     face_list->map[0] = &v11g->vertices[v1].map;

@@ -2133,6 +2133,19 @@ void C2_NAKED C2_HOOK_FASTCALL ProcessShadow(tCar_spec* pCar, br_actor* pWorld, 
                     BrVector2Copy(&verts[3 * f_num + 1].map, list_ptr->map[1]);
                     BrVector3Copy(&verts[3 * f_num + 2].p, &list_ptr->v[2]);
                     BrVector2Copy(&verts[3 * f_num + 2].map, list_ptr->map[2]);
+#ifdef __DREAMCAST__
+                    {
+                        /* the PVR depth is 1/w and ignores BrSetScreenZOffset: lift the
+                         * shadow off the ground so it does not flicker */
+                        int k;
+
+                        for (k = 0; k < 3; k++) {
+                            verts[3 * f_num + k].p.v[0] += list_ptr->normal.v[0] * 0.005f;
+                            verts[3 * f_num + k].p.v[1] += list_ptr->normal.v[1] * 0.005f;
+                            verts[3 * f_num + k].p.v[2] += list_ptr->normal.v[2] * 0.005f;
+                        }
+                    }
+#endif
                     faces[f_num].vertices[0] = 3 * f_num + 0;
                     faces[f_num].vertices[1] = 3 * f_num + 1;
                     faces[f_num].vertices[2] = 3 * f_num + 2;

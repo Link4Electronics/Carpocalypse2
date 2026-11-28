@@ -7744,7 +7744,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
         *pOutput_b = puVar8[3];
         if ((char)puVar8[4] != '\0') {
             uVar7 = (tU32)pVertex_b;
-            pfVar2 = gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * 10;
+            pfVar2 = gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * (sizeof(br_vertex) / sizeof(float));
             fVar11 = SRandomBetween(-0.028985507786273956f, 0.028985507786273956f);
             fVar11 = fabs((pDistances[uVar7] + fVar11) / (pDistances[(tU32)pVertex_a] - pDistances[uVar7]));
             if (gCrushZero < fVar11) {
@@ -7754,10 +7754,10 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
             } else {
                 fVar11 = gFLOAT_00589a98;
             }
-            iVar9 = uVar7 * 0x28;
+            iVar9 = uVar7 * sizeof(br_vertex);
             fVar12 = gFLOAT_00589a54 - fVar11;
             fVar3 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + 8 + iVar9);
-            iVar10 = (tU32)pVertex_a * 0x28;
+            iVar10 = (tU32)pVertex_a * sizeof(br_vertex);
             fVar4 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + 8 + iVar10);
             fVar5 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + iVar10);
             fVar6 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + iVar9);
@@ -7770,16 +7770,16 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
             pfVar2[4] = (float)(*(float*)((tU8*)gSplit_polyhedron_source_vertices + 0x10 + iVar9) * fVar12
                     + (float)(*(float*)((tU8*)gSplit_polyhedron_source_vertices + 0x10 + iVar10) * fVar11));
             pfVar2[3] = (float)(fVar4 * fVar11 + fVar3 * fVar12);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 4 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 4 + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 8 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 8 + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0xc + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0xc + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0x10 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0x10 + (tU32)*pOutput_a * 0x28);
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 4 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 4 + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 8 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 8 + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0xc + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0xc + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0x10 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0x10 + (tU32)*pOutput_a * sizeof(br_vertex));
             ((tU8*)puVar8)[8] = 0;
         }
     }
