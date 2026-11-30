@@ -10577,44 +10577,6 @@ tPhysics_object* C2_HOOK_FASTCALL PHILGetNextObject(tPhysics_object* pCollision_
 }
 
 #ifndef CARPOCALYPSE2_MATCHING
-static void IntegrateObjectTree(tPhysics_object* pObject, float pDelta_time) {
-    tPhysics_object* pChild;
-
-    if (pDelta_time != 0.f) {
-        pObject->actor->t.t.mat.m[3][0] += pObject->v.v[0] * pDelta_time;
-        pObject->actor->t.t.mat.m[3][1] += pObject->v.v[1] * pDelta_time;
-        pObject->actor->t.t.mat.m[3][2] += pObject->v.v[2] * pDelta_time;
-
-        /* 0x4c1be0: rotate about the centre of mass by omega * pDt */
-        {
-            br_matrix34 rot;
-            br_vector3 axis;
-            br_scalar len2;
-
-            len2 = pObject->omega.v[0] * pObject->omega.v[0]
-                 + pObject->omega.v[1] * pObject->omega.v[1]
-                 + pObject->omega.v[2] * pObject->omega.v[2];
-            if (len2 > 1.e-7f) {
-                br_scalar len;
-
-                len = sqrtf(len2);
-                axis.v[0] = pObject->omega.v[0] / len;
-                axis.v[1] = pObject->omega.v[1] / len;
-                axis.v[2] = pObject->omega.v[2] / len;
-                BrMatrix34Rotate(&rot, BR_ANGLE_RAD(len * pDelta_time), &axis);
-                BrMatrix34PreTranslate(&rot,
-                    -pObject->cmpos.v[0], -pObject->cmpos.v[1], -pObject->cmpos.v[2]);
-                BrMatrix34PostTranslate(&rot,
-                    pObject->cmpos.v[0], pObject->cmpos.v[1], pObject->cmpos.v[2]);
-                BrMatrix34Pre(&pObject->actor->t.t.mat, &rot);
-            }
-        }
-    }
-    for (pChild = pObject->child; pChild != NULL; pChild = pChild->next) {
-        IntegrateObjectTree(pChild, pDelta_time);
-    }
-}
-
 /* The link is normally made by MoveJointedObject; a piece that comes loose
  * mid-step is asked for before that has run. */
 static tPhysics_object* JointBase(tPhysics_object* pObject) {
@@ -10633,18 +10595,54 @@ static tPhysics_object* JointBase(tPhysics_object* pObject) {
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x004b7510
-/* Non-matching body of MoveJointedObject (0x4b7510).
- * Retail entry does `xor edx, edx` immediately, so pArg2 is unused.
- * The leaf path (0x4b7743) does actor->t.t.mat.m[3] += v * pDt then calls the
- * omega integrator at 0x4c1be0; objects with children go through 0x4b8ee0,
- * which we approximate by applying the same integration to the whole subtree. */
 void C2_NAKED C2_HOOK_FAKE_THISCALL MoveJointedObject(tPhysics_object* pObject, undefined4 pArg2, float pDelta_time) {
 #ifndef CARPOCALYPSE2_MATCHING
+    tPhysics_group_data* group;
+    tCollision_contact* rows[40];
+    float rhs[100];
+    float impulses[100];
+    int joint_rows;
+    int count;
+    int size;
+    int i;
+
     (void)pArg2;
-    /* links each jointed child to its parent (field_0x230), once for the whole tree:
-     * doing it again from a child would clear that child's link */
-    FUN_004b9650(pObject, NULL);
-    IntegrateObjectTree(pObject, pDelta_time);
+    joint_rows = FUN_004b9650(pObject, NULL);
+    if (joint_rows == 0) {
+        if (pObject->child != NULL) {
+            FUN_004b8ee0(pObject CARPOCALYPSE2_THISCALL_EDX, pDelta_time);
+        } else {
+            pObject->actor->t.t.mat.m[3][0] += pObject->v.v[0] * pDelta_time;
+            pObject->actor->t.t.mat.m[3][1] += pObject->v.v[1] * pDelta_time;
+            pObject->actor->t.t.mat.m[3][2] += pObject->v.v[2] * pDelta_time;
+            RotateObject(pObject CARPOCALYPSE2_THISCALL_EDX, pDelta_time);
+        }
+        return;
+    }
+    /* header, the joint rows, then two joint_rows x joint_rows matrices */
+    size = joint_rows * (joint_rows + 12) * 8 + sizeof(tPhysics_group_data);
+    group = (tPhysics_group_data*)GetPhysicsScratchPointer(size);
+    IncreasePhysicsScratchPointer(size);
+    group->count = joint_rows;
+    group->data = (tCollision_contact*)(group + 1);
+    group->field_0x14 = (br_scalar*)(group->data + joint_rows);
+    group->field_0x18 = group->field_0x14 + joint_rows * joint_rows;
+    count = FUN_004b8350(pObject, group->data);
+    pObject->field_0x218 = (int)(uintptr_t)group;
+    for (i = 0; i < count; i++) {
+        rows[i] = group->data + i;
+    }
+    FUN_004bf490((int*)group->field_0x18, count, (int*)rows, count);
+    FUN_004b77b0((int*)rhs, (int*)rows, count);
+    FUN_004c53b0(group->field_0x18, group->field_0x14, rhs, impulses, count);
+    if (pDelta_time != 0.f) {
+        for (i = 0; i < count; i++) {
+            FUN_004b7960((tPhysics_joint_data*)rows[i], impulses[i]);
+        }
+        if (pDelta_time > 0.f) {
+            FUN_004b8ee0(pObject CARPOCALYPSE2_THISCALL_EDX, pDelta_time);
+        }
+    }
 #else
     __asm {
             sub esp, 0x3c8
@@ -13167,7 +13165,8 @@ void C2_HOOK_FASTCALL MakeObjectDoSomething(tPhysics_object* pObject, tPhysics_o
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tPhysics_object, parent, 0x228);
 
     if (pObject->disable_move_rotate) {
-        while (pObject->parent != NULL && pObject->parent->physics_joint1 != NULL && pObject->parent->physics_joint1->type != eJoint_none) {
+        /* retail 0x4b98a7: the object's own joint, not its parent's */
+        while (pObject->parent != NULL && pObject->physics_joint1 != NULL && pObject->physics_joint1->type != eJoint_none) {
             pObject = pObject->parent;
         }
         pObject->box_face_ref = gFace_num__car - 2;
@@ -19884,7 +19883,7 @@ tPhysics_object** C2_HOOK_FASTCALL AppendOverlappingObjects(tPhysics_object* pOb
     return pLink;
 }
 
-static void WakeObjectOwner(tPhysics_object* pObject, tWorld_callbacks* pCallbacks) {
+static void WakeObjectOwner(tPhysics_object* pObject, tPhysics_object* pActivator, tWorld_callbacks* pCallbacks) {
     tPhysics_object* owner;
     tPhysics_object* child;
 
@@ -19897,7 +19896,7 @@ static void WakeObjectOwner(tPhysics_object* pObject, tWorld_callbacks* pCallbac
         SetFieldF0Tree(child, 0);
     }
     if (pCallbacks != NULL && pCallbacks->activate_passive != NULL) {
-        pCallbacks->activate_passive(owner, pObject);
+        pCallbacks->activate_passive(owner, pActivator);
     }
     if ((owner->child != NULL || owner->physics_joint2 != NULL) && owner->field_0x218 == 0) {
         MoveJointedObject(owner, 0, 0.f);
@@ -20287,146 +20286,6 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004bddd0(tPhysics_object* pArg1, tPhysics_obj
 #endif
 }
 
-// APPROXIMATION: stands in for the object-vs-object contact generator at
-// 0x425ca0 (the retail AddObjectObjectForce dispatch over the sphere/edge/
-// corner helpers GetSphereSphereForceInfo / GetNonSphereNonSphereForceInfo /
-// ...). Oriented-box SAT over the two objects' bb1 bounds; emits at most one
-// contact on the minimum-overlap axis with the partner support point towards
-// pObject as the contact position. `normal`/`field_0x38` are the same world
-// direction (partner -> pObject) expressed in each object's transform space.
-static int C2_HOOK_FASTCALL GenerateObjectObjectContacts(tPhysics_object* pObject, tPhysics_object* pPartner, tCollision_contact* pContacts, int pCount) {
-    br_matrix34 inv1;
-    br_matrix34 inv2;
-    br_matrix34 to1;
-    br_vector3 row2[3];
-    br_vector3 e1;
-    br_vector3 center1;
-    br_vector3 center2;
-    br_vector3 delta;
-    br_vector3 normal;
-    br_vector3 axis;
-    br_vector3 world_normal;
-    br_vector3 dir2;
-    br_vector3 point1;
-    br_vector3 point2;
-    tCollision_contact* contact;
-    float ext1[3];
-    float ext2[3];
-    float distance;
-    float radius;
-    float overlap;
-    float best;
-    float len;
-    int i;
-    int j;
-    int a;
-    int b;
-
-    if (pCount > 0x24) {
-        return 0;
-    }
-    if (!BoundsOverlapTest__finteray(&pObject->field_0xf4, &pPartner->field_0xf4)) {
-        return 0;
-    }
-    for (i = 0; i < 3; i++) {
-        ext1[i] = (pObject->bb1.max.v[i] - pObject->bb1.min.v[i]) * 0.5f;
-        ext2[i] = (pPartner->bb1.max.v[i] - pPartner->bb1.min.v[i]) * 0.5f;
-        center1.v[i] = (pObject->bb1.max.v[i] + pObject->bb1.min.v[i]) * 0.5f;
-        center2.v[i] = (pPartner->bb1.max.v[i] + pPartner->bb1.min.v[i]) * 0.5f;
-        if (ext1[i] <= 0.f || ext2[i] <= 0.f) {
-            return 0;
-        }
-    }
-    BrMatrix34LPInverse(&inv1, &pObject->transform_matrix);
-    BrMatrix34LPInverse(&inv2, &pPartner->transform_matrix);
-    /* BRender is row-vector: local1 = local2 * M2 * inv(M1); basis images are
-       the matrix ROWS. */
-    BrMatrix34Mul(&to1, &pPartner->transform_matrix, &inv1);
-    BrMatrix34ApplyP(&delta, &center2, &to1);
-    BrVector3Sub(&delta, &delta, &center1);
-    for (i = 0; i < 3; i++) {
-        row2[i].v[0] = to1.m[i][0];
-        row2[i].v[1] = to1.m[i][1];
-        row2[i].v[2] = to1.m[i][2];
-    }
-    best = 1.e30f;
-    BrVector3SetFloat(&normal, 1.f, 0.f, 0.f);
-    for (i = 0; i < 15; i++) {
-        if (i < 3) {
-            BrVector3SetFloat(&axis, 0.f, 0.f, 0.f);
-            axis.v[i] = 1.f;
-        } else if (i < 6) {
-            BrVector3Copy(&axis, &row2[i - 3]);
-        } else {
-            a = (i - 6) / 3;
-            b = (i - 6) % 3;
-            BrVector3SetFloat(&e1, 0.f, 0.f, 0.f);
-            e1.v[a] = 1.f;
-            BrVector3Cross(&axis, &e1, &row2[b]);
-        }
-        len = axis.v[0] * axis.v[0] + axis.v[1] * axis.v[1] + axis.v[2] * axis.v[2];
-        if (len < 1.e-12f) {
-            continue;
-        }
-        len = 1.0f / sqrtf(len);
-        axis.v[0] *= len;
-        axis.v[1] *= len;
-        axis.v[2] *= len;
-        distance = axis.v[0] * delta.v[0] + axis.v[1] * delta.v[1] + axis.v[2] * delta.v[2];
-        if (distance < 0.f) {
-            distance = -distance;
-        }
-        radius = ext1[0] * fabsf(axis.v[0]) + ext1[1] * fabsf(axis.v[1]) + ext1[2] * fabsf(axis.v[2]);
-        for (j = 0; j < 3; j++) {
-            radius += ext2[j] * fabsf(axis.v[0] * row2[j].v[0] + axis.v[1] * row2[j].v[1] + axis.v[2] * row2[j].v[2]);
-        }
-        overlap = radius - distance;
-        if (overlap < 0.f) {
-            return 0;
-        }
-        if (overlap < best) {
-            best = overlap;
-            BrVector3Copy(&normal, &axis);
-        }
-    }
-    if (best == 1.e30f) {
-        return 0;
-    }
-    if (0.f < normal.v[0] * delta.v[0] + normal.v[1] * delta.v[1] + normal.v[2] * delta.v[2]) {
-        BrVector3Negate(&normal, &normal);
-    }
-    BrMatrix34ApplyV(&world_normal, &normal, &pObject->transform_matrix);
-    len = world_normal.v[0] * world_normal.v[0] + world_normal.v[1] * world_normal.v[1] + world_normal.v[2] * world_normal.v[2];
-    if (len < 1.e-12f) {
-        return 0;
-    }
-    len = 1.0f / sqrtf(len);
-    world_normal.v[0] *= len;
-    world_normal.v[1] *= len;
-    world_normal.v[2] *= len;
-    BrMatrix34ApplyV(&dir2, &world_normal, &inv2);
-    for (i = 0; i < 3; i++) {
-        point2.v[i] = center2.v[i] + (dir2.v[i] >= 0.f ? ext2[i] : -ext2[i]);
-    }
-    BrMatrix34ApplyP(&point1, &point2, &to1);
-    contact = &pContacts[pCount];
-    contact->impulse = 0.f;
-    contact->object1 = pObject;
-    contact->object2 = pPartner;
-    contact->field_0xc = NULL;
-    contact->field_0x10 = 0.f;
-    BrVector3Sub(&contact->r1, &point1, &pObject->cmpos);
-    BrVector3Sub(&contact->r2, &point2, &pPartner->cmpos);
-    BrVector3Copy(&contact->normal, &normal);
-    BrVector3Copy(&contact->field_0x38, &dir2);
-    BrVector3SetFloat(&contact->impulse1, 0.f, 0.f, 0.f);
-    BrVector3SetFloat(&contact->impulse2, 0.f, 0.f, 0.f);
-    contact->type = 0;
-    BrVector3Copy(&pObject->omega, &pObject->rotate_omega);
-    BrVector3Copy(&pPartner->omega, &pPartner->rotate_omega);
-    return 1;
-}
-
 // Contact-generation glue for one object: refreshes the faces in its box,
 // appends track-face contacts (0x4228b0), then walks the overlap list built by
 // QuickHingeCollect, appending object-object contacts (0x425ca0) and waking the
@@ -20461,7 +20320,7 @@ static int C2_NAKED C2_HOOK_FASTCALL QuickHingeGen(tPhysics_object* pObject, tPh
 #endif
     if (added != 0) {
         if (pObject->field_0xf0 == 2) {
-            WakeObjectOwner(pObject, pCallbacks);
+            WakeObjectOwner(pObject, NULL, pCallbacks);
         }
         pCount += added;
     }
@@ -20481,20 +20340,19 @@ static int C2_NAKED C2_HOOK_FASTCALL QuickHingeGen(tPhysics_object* pObject, tPh
             || (partner->flags & 4) != 0) {
             continue;
         }
-        /* APPROXIMATION: stands in for the 0x425ca0 object-vs-object contact
-         * generator (retail AddObjectObjectForce dispatch). */
-        added = GenerateObjectObjectContacts(pObject, partner, pContacts, pCount);
+        added = FUN_00425ca0(pObject, partner, pContacts, pCount);
         if (added != 0) {
             if (pObject->field_0xf0 == 2) {
-                WakeObjectOwner(pObject, pCallbacks);
+                WakeObjectOwner(pObject, partner, pCallbacks);
             }
             if (partner->field_0xf0 == 2) {
-                WakeObjectOwner(partner, pCallbacks);
+                WakeObjectOwner(partner, pObject, pCallbacks);
             }
-            /* NOT_IMPLEMENTED: CARMA2_HW 0x004be0e0: if (partner->field_0xec != 0)
-             *   WakeAttachedObject(partner, pHead); */
-            /* NOT_IMPLEMENTED: CARMA2_HW 0x004bddd0:
-             *   RegisterCollisionPair(pObject, partner); */
+            if (partner->disable_move_rotate != 0) {
+                FUN_004be0e0(partner, pHead);
+            }
+            /* joins both into one group, which the solver treats as a whole */
+            FUN_004bddd0(pObject, partner);
             pCount += added;
         }
     }
@@ -36236,7 +36094,8 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004b77b0(int* pDestination, int* pJoint_data,
     do {
         joint_data = (tPhysics_joint_data*)(uintptr_t)*pJoint_data;
         object1 = joint_data->object1;
-        destination = (br_scalar*)((char*)joint_data + destination_offset);
+        /* retail: the slot, not the row it points to, indexes the result vector */
+        destination = (br_scalar*)((char*)pJoint_data + destination_offset);
         if (joint_data->field_0x5c == eJoint_limit_11) {
             *destination = -(object1->omega.v[0] * joint_data->axis1.v[0]
                 + joint_data->axis1.v[2] * object1->omega.v[2]

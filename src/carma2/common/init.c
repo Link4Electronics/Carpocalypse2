@@ -4661,6 +4661,15 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
 
 // CheckTimedDemo
 
+#ifdef __DREAMCAST__
+/* the start-up load takes several seconds on a black screen */
+#define BOOT_CLEAR() (BrPixelmapFill(gBack_screen, 0), DrawLoadingBar(0))
+#define BOOT_PROGRESS(pPercent) DrawLoadingBar(pPercent)
+#else
+#define BOOT_CLEAR()
+#define BOOT_PROGRESS(pPercent)
+#endif
+
 // void InitialiseApplication(int argc, char **argv);
 #define InitialiseApplication(pArgc, pArgv) \
     do { \
@@ -4700,6 +4709,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         PDSaveOriginalPalette(); \
         PDInitScreen(); \
         InitializeBRenderEnvironment(); \
+        BOOT_CLEAR(); \
         PrintMemoryDump(0, "AFTER INITIALISING BRENDER"); \
         CheckTimedDemo(); \
         InitDRFonts(); \
@@ -4707,6 +4717,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         gFont_7 = LoadBRFont("FONT7.FNT"); \
         gHeadup_font = LoadBRFont("HEADUP.FNT"); \
         PrintMemoryDump(0, "AFTER LOADING FONTS"); \
+        BOOT_PROGRESS(15); \
         InitExplosions(); \
         PrintMemoryDump(0, "AFTER INITIALISING EXPLOSIONS"); \
         LoadMiscStrings(); \
@@ -4718,8 +4729,10 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         Init2DStuffForPolyFonts(); \
         InitLineStuff(); \
         InitSmokeStuff(); \
+        BOOT_PROGRESS(25); \
         PrintMemoryDump(0, "AFTER INITING LINE AND SMOKE STUFF"); \
         Init2DStuff(); \
+        BOOT_PROGRESS(35); \
         InitTintedPolyStuff(); \
         gHud_tinted1 = CreateTintedPoly(0, 0, 640, 480, 2, 0, 0, 0); \
         gHud_tinted2 = CreateTintedPoly(0, 0, 640, 480, 3, 2, 0, 0); \
@@ -4738,8 +4751,10 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         InitTransientBitmaps(); \
         PrintMemoryDump(0, "AFTER INITING OTHER INTERFACE STUFF"); \
         InitSound(); \
+        BOOT_PROGRESS(55); \
         PrintMemoryDump(0, "AFTER INITING SOUND"); \
         InitHeadups(); \
+        BOOT_PROGRESS(70); \
         PrintMemoryDump(0, "AFTER INITING HEADUPS"); \
         gDefault_track_material = BrMaterialAllocate("gDefault_track_material"); \
         gDefault_track_material->index_base = 227; \
@@ -4750,6 +4765,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         gDefault_track_material->ks = 0.0f; \
         BrMaterialAdd(gDefault_track_material); \
         InitPowerups(); \
+        BOOT_PROGRESS(78); \
         PrintMemoryDump(0, "AFTER INITING POWERUPS"); \
         InitShadow(); \
         PrintMemoryDump(0, "AFTER INITING SHADOW"); \
@@ -4760,6 +4776,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         LoadPowerups(); \
         PrintMemoryDump(0, "AFTER LOADING POWERUPS"); \
         LoadRaces(gRace_list, &gNumber_of_races, -1); \
+        BOOT_PROGRESS(85); \
         PrintMemoryDump(0, "AFTER LOADING RACES"); \
         InitPaletteAnimate(); \
         InitRayCasting(); \
@@ -4787,9 +4804,11 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         InitSkids(); \
         PrintMemoryDump(0, "AFTER INITING SPILLS AND SKIDS"); \
         InitPolyPedSystem(); \
+        BOOT_PROGRESS(92); \
         gProgram_state.track_spec.the_actor = NULL; \
         gCD_is_in_drive = TestForOriginalCarmaCDinDrive(); \
         LoadHeadupImages(); \
+        BOOT_PROGRESS(100); \
         InitGame(gDev_initial_race); \
         BrMatrix34Identity(&gCamera_to_world); \
         BrMatrix34Identity(&gRearview_camera_to_world); \

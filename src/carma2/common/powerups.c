@@ -4767,15 +4767,23 @@ int C2_HOOK_FASTCALL SetMutantCorpses(tPowerup* powerup, tCar_spec* car) {
 // FUNCTION: CARMA2_HW 0x004dd700
 int C2_NAKED C2_HOOK_FASTCALL ShitMine(tPowerup* powerup, tCar_spec* car) {
 #ifndef CARPOCALYPSE2_MATCHING
-    int i;
     tShit_mine* mine = NULL;
-    br_vector3 drop_pos;
-    br_vector3* car_pos;
-    br_vector3* rear_dir;
-    int mortar;
+    br_vector3 car_pos;
+    br_vector3 mine_pos;
+    br_vector3 ray;
+    br_vector3 normal;
+    br_vector3 hit;
+    br_vector3 away;
+    br_scalar distance;
+    br_scalar length;
+    br_scalar scale;
+    tU32 now;
+    tU32 oldest;
+    int best;
+    int i;
 
-    if (car == NULL || car->car_master_actor == NULL) {
-        return -1;
+    if (gNet_mode == 3) {
+        return powerup - gPowerup_array;
     }
     for (i = 0; i < CARPOCALYPSE2_ASIZE(gShit_mines); i++) {
         if (!(gShit_mines[i].flags & 0x1)) {
@@ -4784,44 +4792,59 @@ int C2_NAKED C2_HOOK_FASTCALL ShitMine(tPowerup* powerup, tCar_spec* car) {
         }
     }
     if (mine == NULL) {
-        return -1;
+        /* all in use: take over the one that has been armed the longest */
+        now = GetTotalTime();
+        oldest = (tU32)(powerup->float_params[0] * gDOUBLE_0058ac78);
+        best = -1;
+        for (i = 0; i < CARPOCALYPSE2_ASIZE(gShit_mines); i++) {
+            if ((gShit_mines[i].flags & 0x4) && !(gShit_mines[i].flags & 0x2) && gShit_mines[i].next_think_time - now < oldest) {
+                oldest = gShit_mines[i].next_think_time - now;
+                best = i;
+            }
+        }
+        if (best == -1) {
+            return powerup - gPowerup_array;
+        }
+        mine = &gShit_mines[best];
     }
-    mortar = powerup->number_of_integer_params > 0 ? powerup->integer_params[0] : 0;
-    /* +m[2] points rearward (car faces -m[2]). */
-    car_pos = (br_vector3*)car->car_master_actor->t.t.mat.m[3];
-    rear_dir = (br_vector3*)car->car_master_actor->t.t.mat.m[2];
-    BrVector3Copy(&drop_pos, car_pos);
-    if (mortar) {
-        BrVector3Scale(&drop_pos, rear_dir, -3.0f);
-        BrVector3Accumulate(&drop_pos, car_pos);
-        drop_pos.v[1] += 1.0f;
-    } else {
-        BrVector3Scale(&drop_pos, rear_dir, 2.5f);
-        BrVector3Accumulate(&drop_pos, car_pos);
-    }
-    BrVector3Copy((br_vector3*)&mine->collision_info->transform_matrix.m[3], &drop_pos);
-    BrVector3Copy(&mine->collision_info->actor->t.t.translate.t, &drop_pos);
-    BrVector3Copy(&mine->collision_info->v, &car->collision_info->v);
-    if (mortar) {
-        mine->collision_info->v.v[1] += powerup->float_params[6];
-        BrVector3Scale(&drop_pos, rear_dir, -powerup->float_params[7]);
-        BrVector3Accumulate(&mine->collision_info->v, &drop_pos);
-    }
-    mine->collision_info->disable_move_rotate = 0;
-    mine->field3_0xc = powerup->float_params[1];
-    mine->initial_y_speed_factor = powerup->float_params[2];
-    mine->initial_z_omega_factor = powerup->float_params[3];
-    mine->initial_x_omega_factor = powerup->float_params[4];
-    mine->max_damage = 1.0f;
+    ConfigureShitMine(mine, powerup, car);
+    mine->field_0x35++;
     mine->field_0x30 = car;
-    mine->car = NULL;
-    mine->flags = 0x1 | 0x4;
-    mine->next_think_time = GetTotalTime() + (tU32)(powerup->float_params[0] * 1000.f);
-    mine->collision_info->actor->render_style = BR_RSTYLE_FACES;
-    if (mine->collision_info->actor->parent == NULL) {
-        BrActorAdd(gUniverse_actor, mine->collision_info->actor);
+    InitializeMineMotion(mine, car);
+    if (gNet_mode == eNet_mode_none) {
+        PipeSingleMatrix34Type66(mine->collision_info->actor);
     }
-    PHILAddObject(mine->collision_info);
+    DRS3StartSound3D(gXXX_outlet, (mine->flags & 0x40) ? 0x151d : 0x151c, &mine->collision_info->actor->t.t.translate.t,
+        &gZero_v__car, 1, 255, BR_FIXED_INT(1), BR_FIXED_INT(1));
+    if (mine->field_0x30 != NULL && mine->field_0x30->driver == eDriver_local_human) {
+        PlayExclusiveFFBEffect("Mine_Shit", 0);
+    }
+
+    /* the mine must not start inside something, or on the far side of a wall */
+    BrMatrix34ApplyP(&car_pos, &car->collision_info->cmpos, &car->collision_info->transform_matrix);
+    BrMatrix34ApplyP(&mine_pos, &mine->collision_info->cmpos, &mine->collision_info->transform_matrix);
+    BrVector3Sub(&ray, &mine_pos, &car_pos);
+    length = BrVector3Length(&ray);
+    if (length > gFLOAT_0058ac10) {
+        BrVector3Scale(&away, &ray, 1.0f / length);
+    } else {
+        BrVector3Set(&away, 1.f, 0.f, 0.f);
+    }
+    ray.v[0] += away.v[0] * 0.15f;
+    ray.v[1] += away.v[1] * 0.15f;
+    ray.v[2] += away.v[2] * 0.15f;
+    if (!TestForObjectInSensiblePlace(mine->collision_info, gList_collision_infos, &ray, &gWorld_callbacks)) {
+        CollideShitMine(mine->collision_info, gSensible_place_blocker, 1.0f);
+    } else if (FUN_004226d0(&car_pos, &ray, &normal, &distance, &hit,
+                   &gFace_list__car[car->collision_info->box_face_start], car->collision_info->box_face_end - car->collision_info->box_face_start) != NULL
+        || FUN_004226d0(&car_pos, &ray, &normal, &distance, &hit,
+               &gFace_list__car[mine->collision_info->box_face_start], mine->collision_info->box_face_end - mine->collision_info->box_face_start) != NULL) {
+        scale = -(1.0f - distance) - 0.1f;
+        mine->collision_info->transform_matrix.m[3][0] += ray.v[0] * scale;
+        mine->collision_info->transform_matrix.m[3][1] += ray.v[1] * scale;
+        mine->collision_info->transform_matrix.m[3][2] += ray.v[2] * scale;
+        CollideShitMine(mine->collision_info, car->collision_info, 1.0f);
+    }
     return powerup - gPowerup_array;
 #else
     __asm {

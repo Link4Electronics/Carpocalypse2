@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "sbuffer_dc.h"
+#include "vq.h"
 
 void BufferStoredDCInitFields(struct br_buffer_stored* self) {
     self->txr = NULL;
@@ -17,8 +18,40 @@ void BufferStoredDCInitFields(struct br_buffer_stored* self) {
     self->palette_pointer = NULL;
 }
 
+#define PVR_MIN_SIDE 8
+#define PVR_MAX_SIDE 1024
+/* shortcut: odd-sized pictures above this (screens, icon strips) are only drawn
+ * in 2D and stay without a texture; raise it if a level texture shows up plain. */
+#define ODD_MAX_SIDE 256
+
 static int IsPow2InRange(int v) {
-    return v >= 8 && v <= 1024 && (v & (v - 1)) == 0;
+    return v >= PVR_MIN_SIDE && v <= PVR_MAX_SIDE && (v & (v - 1)) == 0;
+}
+
+/* The texture side for a picture side, or 0 if it gets no texture: the hardware
+ * takes powers of two from 8, so the game's 4x4 and odd-sized ones are stretched. */
+static int TextureSide(int v) {
+    int side = PVR_MIN_SIDE;
+
+    if (v < 1 || v > PVR_MAX_SIDE || (v > ODD_MAX_SIDE && (v & (v - 1)) != 0)) {
+        return 0;
+    }
+    while (side < v) {
+        side <<= 1;
+    }
+    return side;
+}
+
+/* Stretches a w x h image to uw x uh (uw >= w, uh >= h) in place by repeating
+ * texels, backwards so that no texel is overwritten before it is read. */
+static void Enlarge16(br_uint_16* p, int w, int h, int uw, int uh) {
+    int x, y;
+
+    for (y = uh - 1; y >= 0; y--) {
+        for (x = uw - 1; x >= 0; x--) {
+            p[y * uw + x] = p[(y * h / uh) * w + x * w / uw];
+        }
+    }
 }
 
 /* 8-bit-per-channel colour to ARGB1555. Pure black is the game's colour key
@@ -87,7 +120,24 @@ static int ConvertPixels(struct br_buffer_stored* self, const br_pixelmap* pm, b
     return 1;
 }
 
-/* FNV-1a over the visible texels: tells a real change from a repeated BrMapUpdate. */
+/* Fletcher over a row of aligned words (sh4/scan.S): a += word, b += a, from
+ * a = sum, b = 0; returns a ^ b with its halves swapped. A multiply per word
+ * (FNV) took twice as long on this every-frame check. */
+br_uint_32 DCSumWords(const br_uint_32* p, int words, br_uint_32 sum);
+
+#ifndef C2_ASM_DCSumWords
+br_uint_32 DCSumWords(const br_uint_32* p, int words, br_uint_32 sum) {
+    br_uint_32 b = 0;
+
+    for (; words > 0; words--) {
+        sum += *p++;
+        b += sum;
+    }
+    return sum ^ (b << 16 | b >> 16);
+}
+#endif
+
+/* A checksum of the visible texels: tells a real change from a repeated BrMapUpdate. */
 static br_uint_32 SourceSum(const br_pixelmap* pm) {
     int bpp = pm->type == BR_PMT_INDEX_8 ? 1 : pm->type == BR_PMT_RGB_888 ? 3
         : (pm->type == BR_PMT_RGBX_888 || pm->type == BR_PMT_RGBA_8888) ? 4 : 2;
@@ -96,12 +146,97 @@ static br_uint_32 SourceSum(const br_pixelmap* pm) {
     int x, y, bytes = pm->width * bpp; /* a multiple of 4: width is at least 8 */
 
     for (y = 0; y < pm->height; y++, row += pm->row_bytes) {
-        for (x = 0; x < bytes; x += 4) {
-            memcpy(&v, row + x, 4);
-            sum = (sum ^ v) * 16777619u;
+        /* this runs on HUD textures every frame */
+        if (((uintptr_t)row & 3) == 0) {
+            sum = DCSumWords((const br_uint_32*)row, (bytes + 3) / 4, sum);
+        } else {
+            for (x = 0; x < bytes; x += 4) {
+                memcpy(&v, row + x, 4);
+                sum = (sum ^ v) * 16777619u;
+            }
         }
     }
     return sum;
+}
+
+/* LOAD-TWIDDLE: the same layout as pvr_txr_load_ex(), which spends most of its
+ * time dividing and spreading bits for every texel. Sides are powers of two. */
+static void Twiddle16(const br_uint_16* src, br_uint_32* dst, int w, int h) {
+    int min = w < h ? w : h, mask = min - 1, x, y;
+
+    SpreadInit();
+    for (y = 0; y < h; y += 2, src += 2 * w) {
+        for (x = 0; x < w; x++) {
+            /* two texels of a column are neighbours: one 32-bit write */
+            unsigned i = (gSpread[y & mask] | (gSpread[x & mask] << 1)) + ((x & ~mask) + (y & ~mask)) * min;
+
+            dst[i >> 1] = src[x] | ((br_uint_32)src[x + w] << 16);
+        }
+    }
+}
+
+static void Twiddle4(const br_uint_8* src, br_uint_16* dst, int w, int h) {
+    int min = w < h ? w : h, mask = min - 1, x, y;
+
+    SpreadInit();
+    for (y = 0; y < h; y += 2, src += w) {
+        for (x = 0; x < w; x += 2) {
+            unsigned p = src[x >> 1], q = src[(x + w) >> 1];
+            unsigned i = (gSpread[(y & mask) >> 1] | (gSpread[(x & mask) >> 1] << 1))
+                + (((x & ~mask) + (y & ~mask)) * min >> 2);
+
+            dst[i] = (p & 15) | ((q & 15) << 4) | ((p >> 4) << 8) | ((q >> 4) << 12);
+        }
+    }
+}
+/* END-TWIDDLE */
+
+/* n columns of two RGB565 rows to ARGB1555 (0 stays transparent), each pair
+ * written where Twiddle16() would put it (sh4/texture.S) */
+void DCTwiddle565Block(const br_uint_16* top, const br_uint_16* bottom, br_uint_8* dst, const br_uint_32* spread, int n);
+
+#ifndef C2_ASM_DCTwiddle565Block
+static inline br_uint_32 From565(br_uint_32 p) {
+    return p == 0 ? 0 : (0x8000 | ((p >> 1) & 0x7FE0) | (p & 0x001F));
+}
+
+void DCTwiddle565Block(const br_uint_16* top, const br_uint_16* bottom, br_uint_8* dst, const br_uint_32* spread, int n) {
+    int x;
+
+    for (x = 0; x < n; x++) {
+        *(br_uint_32*)(dst + 4 * spread[x]) = From565(top[x]) | (From565(bottom[x]) << 16);
+    }
+}
+#endif
+
+/* the same for texels that need no conversion (RGBA4444) */
+void DCTwiddle16Block(const br_uint_16* top, const br_uint_16* bottom, br_uint_8* dst, const br_uint_32* spread, int n);
+
+#ifndef C2_ASM_DCTwiddle16Block
+void DCTwiddle16Block(const br_uint_16* top, const br_uint_16* bottom, br_uint_8* dst, const br_uint_32* spread, int n) {
+    int x;
+
+    for (x = 0; x < n; x++) {
+        *(br_uint_32*)(dst + 4 * spread[x]) = top[x] | ((br_uint_32)bottom[x] << 16);
+    }
+}
+#endif
+
+/* ConvertPixels() and Twiddle16() in one pass, for the 16-bit HUD maps the game
+ * redraws during a race (RGB565 or RGBA4444) */
+static void TwiddleDirect(const br_pixelmap* pm, br_uint_32* dst, int w, int h) {
+    const br_uint_8* row = (const br_uint_8*)pm->pixels + pm->base_y * pm->row_bytes + pm->base_x * 2;
+    int min = w < h ? w : h, mask = min - 1, x, y;
+
+    SpreadInit();
+    for (y = 0; y < h; y += 2, row += 2 * pm->row_bytes) {
+        for (x = 0; x < w; x += min) {
+            unsigned i = gSpread[y & mask] + (x + (y & ~mask)) * min;
+
+            (pm->type == BR_PMT_RGB_565 ? DCTwiddle565Block : DCTwiddle16Block)((const br_uint_16*)row + x,
+                (const br_uint_16*)(row + pm->row_bytes) + x, (br_uint_8*)dst + 2 * i, gSpread, min);
+        }
+    }
 }
 
 /*
@@ -112,50 +247,104 @@ static br_uint_32 SourceSum(const br_pixelmap* pm) {
  * shortcut: no mipmaps. When PVR memory runs out the texture stays NULL and
  * its polygons are drawn untextured.
  */
+/* The VQ data of a world texture that pretex compressed when the disc was
+ * built, or NULL for ordinary pixels. */
+static const br_uint_8* Precompressed(const br_pixelmap* pm, br_uint_32* size) {
+    const br_uint_8* p = pm->pixels;
+
+    if ((pm->type != BR_PMT_RGB_565 && pm->type != BR_PMT_RGBA_4444) || pm->width * pm->height < VQ_MIN_TEXELS
+            || memcmp(p, "DCVQ", 4) != 0) {
+        return NULL;
+    }
+    memcpy(size, p + 4, 4);
+    return *size == (br_uint_32)(VQ_CODES * 8 + pm->width * pm->height / 4) ? p + 8 : NULL;
+}
+
+static br_error UploadPrecompressed(struct br_buffer_stored* self, const br_uint_8* data, br_uint_32 size) {
+    br_pixelmap* pm = self->source;
+    br_uint_8* aligned = memalign(32, (size + 31) & ~31);
+
+    if (self->txr != NULL) {
+        pvr_mem_free(self->txr);
+    }
+    self->txr = aligned != NULL ? pvr_mem_malloc((size + 31) & ~31) : NULL;
+    if (self->txr == NULL) {
+        free(aligned);
+        return BRE_FAIL;
+    }
+    memcpy(aligned, data, size);
+    pvr_txr_load(aligned, self->txr, (size + 31) & ~31);
+    free(aligned);
+    self->width = pm->width;
+    self->height = pm->height;
+    self->blended = pm->type == BR_PMT_RGBA_4444;
+    self->txr_fmt = (self->blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555) | PVR_TXRFMT_VQ_ENABLE;
+    self->palette_pointer = NULL;
+    self->paletted_source_dirty = BR_FALSE;
+    return BRE_OK;
+}
+
 br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     br_pixelmap* pm = self->source;
     br_uint_16* tmp;
     br_uint_32 sum;
-    int w, h;
+    int w, h, uw, uh;
 
     if (pm == NULL || pm->pixels == NULL) {
         return BRE_FAIL;
     }
     w = pm->width;
     h = pm->height;
-    if (!IsPow2InRange(w) || !IsPow2InRange(h)) {
+    uw = TextureSide(w);
+    uh = TextureSide(h);
+    if (uw == 0 || uh == 0) {
         return BRE_FAIL;
+    }
+    {
+        br_uint_32 size;
+        const br_uint_8* data = Precompressed(pm, &size);
+
+        if (data != NULL) {
+            return UploadPrecompressed(self, data, size);
+        }
     }
     sum = SourceSum(pm);
     /* the game updates some HUD maps every frame without changing them */
-    if (self->txr != NULL && self->width == w && self->height == h && self->source_sum == sum
+    if (self->txr != NULL && self->width == uw && self->height == uh && self->source_sum == sum
             && (pm->type != BR_PMT_INDEX_8
                 || (self->palette_pointer == self->device->clut && self->palette_revision == self->device->clut->revision))) {
         self->paletted_source_dirty = BR_FALSE;
         return BRE_OK;
     }
-    if (self->txr != NULL && (self->width != w || self->height != h)) {
+    if (self->txr != NULL && (self->width != uw || self->height != uh)) {
         pvr_mem_free(self->txr);
         self->txr = NULL;
     }
-    if (self->txr == NULL && (self->txr = pvr_mem_malloc(w * h * 2)) == NULL) {
+    if (self->txr == NULL && (self->txr = pvr_mem_malloc(uw * uh * 2)) == NULL) {
         return BRE_FAIL;
     }
-    self->width = w;
-    self->height = h;
+    self->width = uw;
+    self->height = uh;
     self->source_sum = sum;
     self->blended = pm->type == BR_PMT_RGBA_4444;
     self->txr_fmt = self->blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555;
 
-    tmp = BrScratchAllocate(w * h * 2);
-    if (!ConvertPixels(self, pm, tmp)) {
+    if ((pm->type == BR_PMT_RGB_565 || pm->type == BR_PMT_RGBA_4444) && uw == w && uh == h) {
+        TwiddleDirect(pm, (br_uint_32*)self->txr, w, h);
+    } else {
+        tmp = BrScratchAllocate(uw * uh * 2);
+        if (!ConvertPixels(self, pm, tmp)) {
+            BrScratchFree(tmp);
+            pvr_mem_free(self->txr);
+            self->txr = NULL;
+            return BRE_FAIL;
+        }
+        if (uw != w || uh != h) {
+            Enlarge16(tmp, w, h, uw, uh);
+        }
+        Twiddle16(tmp, (br_uint_32*)self->txr, uw, uh);
         BrScratchFree(tmp);
-        pvr_mem_free(self->txr);
-        self->txr = NULL;
-        return BRE_FAIL;
     }
-    pvr_txr_load_ex(tmp, self->txr, w, h, PVR_TXRLOAD_16BPP);
-    BrScratchFree(tmp);
 
     /* 8-bit textures follow the device palette: remember which revision this
      * conversion used (StateDCFillModelTexture reports when it is stale). */
@@ -205,13 +394,14 @@ static void FontPaletteExtend(int bank, const br_pixelmap* pm) {
     int x, y, dist;
 
     while (gFontPaletteUsed[bank] < 16) {
-        br_uint_16 furthest = 0;
+        br_uint_16 furthest = 0, previous = 0;
         int worst = 2;
 
         for (y = 0; y < pm->height; y++) {
             const br_uint_16* row = (const br_uint_16*)((const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes) + pm->base_x;
             for (x = 0; x < pm->width; x++) {
-                if (row[x] >> 12) {
+                if ((row[x] >> 12) && row[x] != previous) { /* runs of one colour are common */
+                    previous = row[x];
                     FontPaletteNearest(bank, row[x], &dist);
                     if (dist > worst) {
                         worst = dist;
@@ -236,7 +426,8 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     struct br_buffer_stored* self;
     pvr_ptr_t small;
     br_uint_8* tmp;
-    int x, y, w, h, dist;
+    int x, y, w, h, dist, nearest = 0;
+    br_uint_16 previous = 0;
 
     if (pm == NULL || pm->pixels == NULL || pm->type != BR_PMT_RGBA_4444) {
         return;
@@ -247,6 +438,9 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     }
     w = pm->width;
     h = pm->height;
+    if (w != self->width || h != self->height) {
+        return; /* a stretched page: the 16-bit copy stays in use */
+    }
     small = pvr_mem_malloc(w * h / 2);
     if (small != NULL) { /* else the 16-bit copy stays in use */
         FontPaletteExtend(bank, pm);
@@ -257,11 +451,15 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
             for (x = 0; x < w; x++) {
                 if (row[x] >> 12) {
                     /* even x is the low nibble */
-                    tmp[(y * w + x) >> 1] |= FontPaletteNearest(bank, row[x], &dist) << ((x & 1) * 4);
+                    if (row[x] != previous) {
+                        previous = row[x];
+                        nearest = FontPaletteNearest(bank, row[x], &dist);
+                    }
+                    tmp[(y * w + x) >> 1] |= nearest << ((x & 1) * 4);
                 }
             }
         }
-        pvr_txr_load_ex(tmp, small, w, h, PVR_TXRLOAD_4BPP);
+        Twiddle4(tmp, (br_uint_16*)small, w, h);
         BrScratchFree(tmp);
         pvr_mem_free(self->txr);
         self->txr = small;
@@ -269,230 +467,6 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     }
     BrResFree(pm->pixels);
     pm->pixels = NULL;
-}
-
-/* VQ compression of world textures at load: a 2 KiB codebook of 256 blocks of
- * 2x2 texels and a byte per block, about 1/7 of the 16-bit size. */
-#define VQ_CODES 256
-#define VQ_ITERATIONS 2
-#define VQ_TRAIN_BLOCKS 2048
-#define VQ_MIN_TEXELS (64 * 64) /* the codebook does not pay off below this */
-
-typedef struct {
-    br_uint_8 c[16]; /* alpha, red, green, blue of 4 texels */
-} tVQBlock;
-
-static void VQUnpack(tVQBlock* out, int texel, br_uint_16 p, int blended) {
-    br_uint_8* c = &out->c[texel * 4];
-
-    if (blended) {
-        c[0] = (p >> 12) * 2;
-        c[1] = ((p >> 8) & 15) * 2;
-        c[2] = ((p >> 4) & 15) * 2;
-        c[3] = (p & 15) * 2;
-    } else { /* alpha weighs double: a moved cut-out edge shows */
-        c[0] = (p >> 15) * 62;
-        c[1] = (p >> 10) & 31;
-        c[2] = (p >> 5) & 31;
-        c[3] = p & 31;
-    }
-}
-
-static br_uint_16 VQPack(const tVQBlock* b, int texel, int blended) {
-    const br_uint_8* c = &b->c[texel * 4];
-
-    if (blended) {
-        return ((c[0] / 2) << 12) | ((c[1] / 2) << 8) | ((c[2] / 2) << 4) | (c[3] / 2);
-    }
-    return c[0] > 31 ? (0x8000 | (c[1] << 10) | (c[2] << 5) | c[3]) : 0;
-}
-
-/* Reads block number index in codebook texel order: (0,0), (0,1), (1,0), (1,1). */
-static void VQBlockAt(tVQBlock* b, const br_uint_16* src, int w, int index, int blended) {
-    const br_uint_16* p = src + (index / (w / 2)) * 2 * w + (index % (w / 2)) * 2;
-
-    VQUnpack(b, 0, p[0], blended);
-    VQUnpack(b, 1, p[w], blended);
-    VQUnpack(b, 2, p[1], blended);
-    VQUnpack(b, 3, p[w + 1], blended);
-}
-
-static int VQSum(const tVQBlock* b) {
-    int j, sum = 0;
-
-    for (j = 0; j < 16; j++) {
-        sum += b->c[j];
-    }
-    return sum;
-}
-
-/* Orders the codebook by block sum, as VQNearest needs. Training moves codes
- * little, so after the first pass the insertion sort is nearly linear. */
-static void VQSort(tVQBlock* codes, int* sums) {
-    int i, j;
-
-    for (i = 0; i < VQ_CODES; i++) {
-        tVQBlock code = codes[i];
-        int sum = VQSum(&code);
-
-        for (j = i; j > 0 && sums[j - 1] > sum; j--) {
-            codes[j] = codes[j - 1];
-            sums[j] = sums[j - 1];
-        }
-        codes[j] = code;
-        sums[j] = sum;
-    }
-}
-
-/* Squared distance, abandoned once it reaches limit. */
-static inline int VQDistance(const tVQBlock* x, const tVQBlock* y, int limit) {
-    int j, dist = 0;
-
-    for (j = 0; j < 16 && dist < limit; j += 4) {
-        int a = x->c[j] - y->c[j];
-        int r = x->c[j + 1] - y->c[j + 1];
-        int g = x->c[j + 2] - y->c[j + 2];
-        int u = x->c[j + 3] - y->c[j + 3];
-
-        dist += a * a + r * r + g * g + u * u;
-    }
-    return dist;
-}
-
-/* Nearest code. (difference of sums)^2 <= 16 * distance, so a walk outwards
- * from the codes with the closest sum stops as soon as that bound passes the
- * best found, usually after a small part of the codebook. */
-static int VQNearest(const tVQBlock* codes, const int* sums, const tVQBlock* b) {
-    int sum = VQSum(b), best = 0, best_dist = 1 << 26;
-    int low = 0, high = VQ_CODES, side;
-    int next[2];
-
-    while (low < high) { /* first code with at least this sum */
-        int mid = (low + high) / 2;
-
-        if (sums[mid] < sum) {
-            low = mid + 1;
-        } else {
-            high = mid;
-        }
-    }
-    next[0] = low - 1;
-    next[1] = low;
-    while (next[0] >= 0 || next[1] < VQ_CODES) {
-        for (side = 0; side < 2; side++) {
-            int i = next[side], d, dist;
-
-            if (i < 0 || i >= VQ_CODES) {
-                continue;
-            }
-            d = sums[i] - sum;
-            if (d * d >= 16 * best_dist) {
-                next[side] = side ? VQ_CODES : -1;
-                continue;
-            }
-            dist = VQDistance(&codes[i], b, best_dist);
-            if (dist < best_dist) {
-                best_dist = dist;
-                best = i;
-            }
-            next[side] = i + (side ? 1 : -1);
-        }
-    }
-    return best;
-}
-
-/* The bits of v spread to the even positions, for twiddled addresses. */
-static unsigned Spread(unsigned v) {
-    unsigned out = 0, bit;
-
-    for (bit = 0; bit < 10; bit++) {
-        out |= (v & (1u << bit)) << bit;
-    }
-    return out;
-}
-
-/* Writes the codebook and twiddled indices of a w x h 16-bit texture to out
- * (2048 + w * h / 4 bytes). */
-static int VQEncode(br_uint_8* out, const br_uint_16* src, int w, int h, int blended) {
-    int bw = w / 2, bh = h / 2, n = bw * bh, min = bw < bh ? bw : bh;
-    int step = n > VQ_TRAIN_BLOCKS ? n / VQ_TRAIN_BLOCKS : 1;
-    int i, j, it;
-    tVQBlock* codes = malloc(VQ_CODES * sizeof(tVQBlock));
-    unsigned(*sum)[17] = malloc(VQ_CODES * sizeof(*sum));
-    int* sorted = malloc(n * sizeof(int));
-    br_uint_16* keys = malloc(n * sizeof(br_uint_16));
-    int count[1024];
-    br_uint_16* book = (br_uint_16*)out;
-    br_uint_8* indices = out + VQ_CODES * 8;
-    int sums[VQ_CODES];
-    tVQBlock b;
-    int ok = codes != NULL && sum != NULL && sorted != NULL && keys != NULL;
-
-    if (ok) {
-        /* initial codes: blocks spread evenly over the brightness order */
-        memset(count, 0, sizeof(count));
-        for (i = 0; i < n; i++) {
-            int key = 0;
-
-            VQBlockAt(&b, src, w, i, blended);
-            for (j = 0; j < 16; j++) {
-                key += b.c[j];
-            }
-            keys[i] = key; /* at most 4 * (62 + 3 * 31) = 620 */
-            count[key]++;
-        }
-        for (i = 0, j = 0; i < 1024; i++) {
-            int c = count[i];
-
-            count[i] = j;
-            j += c;
-        }
-        for (i = 0; i < n; i++) {
-            sorted[count[keys[i]]++] = i;
-        }
-        for (i = 0; i < VQ_CODES; i++) {
-            VQBlockAt(&codes[i], src, w, sorted[(i * n + n / 2) / VQ_CODES], blended);
-        }
-        for (it = 0; it < VQ_ITERATIONS; it++) {
-            VQSort(codes, sums);
-            memset(sum, 0, VQ_CODES * sizeof(*sum));
-            for (i = 0; i < n; i += step) {
-                int k;
-
-                VQBlockAt(&b, src, w, i, blended);
-                k = VQNearest(codes, sums, &b);
-                for (j = 0; j < 16; j++) {
-                    sum[k][j] += b.c[j];
-                }
-                sum[k][16]++;
-            }
-            for (i = 0; i < VQ_CODES; i++) {
-                if (sum[i][16] != 0) {
-                    for (j = 0; j < 16; j++) {
-                        codes[i].c[j] = (sum[i][j] + sum[i][16] / 2) / sum[i][16];
-                    }
-                }
-            }
-        }
-        VQSort(codes, sums);
-        for (i = 0; i < VQ_CODES; i++) {
-            for (j = 0; j < 4; j++) {
-                book[i * 4 + j] = VQPack(&codes[i], j, blended);
-            }
-        }
-        for (i = 0; i < n; i++) {
-            int x = i % bw, y = i / bw;
-
-            VQBlockAt(&b, src, w, i, blended);
-            indices[(Spread(y & (min - 1)) | (Spread(x & (min - 1)) << 1)) + (x / min + y / min) * min * min]
-                = VQNearest(codes, sums, &b);
-        }
-    }
-    free(codes);
-    free(sum);
-    free(sorted);
-    free(keys);
-    return ok;
 }
 
 /* For a loaded world texture the game only draws: replaces its video copy with
@@ -513,7 +487,7 @@ void BufferStoredDCCompressTexture(br_pixelmap* pm) {
     h = pm->height;
     size = (VQ_CODES * 8 + w * h / 4 + 31) & ~31;
     blended = pm->type == BR_PMT_RGBA_4444;
-    if (w * h >= VQ_MIN_TEXELS) {
+    if (w * h >= VQ_MIN_TEXELS && IsPow2InRange(w) && IsPow2InRange(h) && !(self->txr_fmt & PVR_TXRFMT_VQ_ENABLE)) {
         br_uint_16* texels = malloc(w * h * 2);
         br_uint_8* vq = memalign(32, size);
 

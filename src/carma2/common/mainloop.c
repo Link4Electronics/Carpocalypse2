@@ -3062,11 +3062,13 @@ tU32 C2_HOOK_FASTCALL GetLastTickCount(void) {
 tRace_result C2_HOOK_FASTCALL DoRace(void) {
     tRace_result result;
 
+#ifndef __DREAMCAST__ /* picked when the load starts, in DoGame */
     if (PercentageChance(50)) {
         StartMusicTrack(9998);
     } else {
         StartMusicTrack(9997);
     }
+#endif
     gRace_start = PDGetTotalTime();
     result = MainGameLoop();
     return result;

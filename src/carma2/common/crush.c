@@ -11301,12 +11301,16 @@ int C2_NAKED C2_HOOK_FASTCALL SwapShapesIfPossible(tCar_spec *pCar_spec) {
             poly = shape->field_0x0;
             shape->field_0x0 = shape->field_0x4;
             shape->field_0x4 = poly;
+            /* every point's new fallback position, not only the first one's */
             for (j = 0; j < shape->count_points; j++) {
-                BrVector3Copy(&shape->field_0x18->field_0xc,
-                    &shape->field_0x18->field_0x18);
+                BrVector3Copy(&shape->field_0x18[j].field_0xc,
+                    &shape->field_0x18[j].field_0x18);
             }
         }
     }
+    /* retail 0x434f3c */
+    car_crush->field_0x28 = 1;
+    SetCollisionInfoChildsDoNothing(pCar_spec->collision_info, 0);
     return 0;
 #else
     __asm {
@@ -25031,7 +25035,8 @@ intptr_t C2_NAKED C2_HOOK_FASTCALL CrushCarActorCbfn(br_actor* pActor, br_matrix
         (br_vector3*)((tU8*)context[1] + 0x44), pMat);
 
     force = entry->softness_factor * ((float*)context)[2];
-    if (TooFarToCrush(pActor->model, ((tCar_crush*)context[1])->count, local_30, gMax_crush_dist_sq) != 0) {
+    /* retail bends detail level 0 here (0x431f21, 0x43200d), not the level on screen */
+    if (TooFarToCrush(actor_user->models[0], ((tCar_crush*)context[1])->count, local_30, gMax_crush_dist_sq) != 0) {
         return 0;
     }
 
@@ -25059,7 +25064,7 @@ intptr_t C2_NAKED C2_HOOK_FASTCALL CrushCarActorCbfn(br_actor* pActor, br_matrix
         }
     }
 
-    FUN_00432b80(pActor->model, ((tCar_crush*)context[1])->count, (float*)local_30,
+    FUN_00432b80(actor_user->models[0], ((tCar_crush*)context[1])->count, (float*)local_30,
         (br_vector3*)(local_48 + 3), force, (const float*)&crush_spec->limits, axis, found,
         &max_bend, &max_distance, (tU16*)&max_vertex);
 
@@ -27813,8 +27818,8 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
     struct {
         tCar_spec* car;
         tCar_crush* crush;
+        float force; /* read by the actor callbacks: it was missing, so they got stack garbage */
     } context;
-    float rate;
     float crush_len;
     br_vector3 crush;
     int axis;
@@ -27848,7 +27853,7 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
         if (x > gMax_crush_force) {
             x = gMax_crush_force;
         }
-        rate = (float)(x / (double)pCrush->count);
+        context.force = (float)(x / (double)pCrush->count);
     }
 
     if (spec->field_0x144 != 0) {
@@ -27862,12 +27867,12 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
         goto tail;
     }
 
-    crush.v[0] = pCrush->field_0x44.v[0] * rate;
-    crush.v[1] = pCrush->field_0x44.v[1] * rate;
+    crush.v[0] = pCrush->field_0x44.v[0] * context.force;
+    crush.v[1] = pCrush->field_0x44.v[1] * context.force;
     if (crush.v[1] > gCrushZero) {
         crush.v[1] = 0.0f;
     }
-    crush.v[2] = pCrush->field_0x44.v[2] * rate;
+    crush.v[2] = pCrush->field_0x44.v[2] * context.force;
     crush.v[0] = gCrushZero;
     crush_len = (float)sqrt((double)(crush.v[1] * crush.v[1] + crush.v[2] * crush.v[2]));
     if (crush_len < gCrushEps) {
@@ -27878,14 +27883,7 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
     crush.v[1] = crush.v[1] / crush_len;
     crush.v[2] = crush.v[2] / crush_len;
 
-    if (fabsf(crush.v[0]) > gCrushSqrtHalf) {
-        axis = 0;
-    } else {
-        axis = 1;
-        if (fabsf(crush.v[1]) > gCrushSqrtHalf) {
-            axis = 2;
-        }
-    }
+    axis = CrushShapeFindAxis(&crush); /* the inline copy here had Y and Z swapped */
 
     flip = (crush.v[axis] > gCrushZero) ? 1 : 0;
     limit_count = spec->field_0xa4.counts[axis][flip];
@@ -27905,6 +27903,18 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
         }
     }
 
+#ifdef __DREAMCAST__
+    /* shortcut: crashes deform the visible mesh only. With the collision shape
+     * deforming too, the car sank into the ground; enable once that path
+     * (morph, hull rebuild, shape swap) is checked against the retail code. */
+    (void)shape_index;
+    (void)vertex_count;
+    (void)val;
+    (void)bend;
+    (void)aux;
+    (void)new_axis;
+    goto tail;
+#endif
     for (shape_index = 0; shape_index < spec->count_shapes; shape_index++) {
         tCar_crush_shape_info* shape = &spec->field_0x4[shape_index];
         if (shape->field_0x8 != 0 || shape->count_points <= 0) {
@@ -27916,11 +27926,11 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
 
             val = vertex_info->field_0x24 * crush_len;
             bend = CrushShapeBendFactor(&vertex_info->field_0x18, pCrush->count, pCrush->vectors, gMax_crush_dist_sq);
-            if (bend == gCrushZero) {
+            if (bend != gCrushZero) {
                 aux = gForce_to_movement_factor * val * bend;
                 new_axis = CrushShapeFindAxis(&crush);
-                CrushShapeMorphVertex(&aux, new_axis, vertex_info->field_0x18.v[new_axis], crush.v[new_axis + 1], (tU32)vertex_info->field_0x28, crush_limits, found);
-                if (aux == gCrushZero) {
+                CrushShapeMorphVertex(&aux, new_axis, vertex_info->field_0x18.v[new_axis], crush.v[new_axis], (tU32)vertex_info->field_0x28, crush_limits, found);
+                if (aux != gCrushZero) {
                     vertex_info->field_0x18.v[1] += crush.v[1] * aux;
                     vertex_info->field_0x18.v[2] += crush.v[2] * aux;
                     vertex_info->field_0x18.v[0] += crush.v[0] * aux;
@@ -28614,7 +28624,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0042d400(tCar_spec* pCar, int pPoint_count, c
         }
     }
 
-    SetCrush((int*)&gCrush_lists[list_i].items[crush_i], unique_count, (int*)unique_points, (int*)&average, (int*)&scaled_force, force_magnitude_arg.i, pArg5);
+    SetCrush(&gCrush_lists[list_i].items[crush_i], unique_count, unique_points, &average, &scaled_force, force_magnitude_arg.f, pArg5);
 #else
     __asm {
             sub esp, 0x50
@@ -29025,19 +29035,20 @@ void C2_NAKED C2_HOOK_FASTCALL CrushBendFlapRend(void) {
                     bend_factor = bend_factor * gDOUBLE_00589b20;
                     amount *= gDOUBLE_00589a60 - bend_factor;
                 }
+                /* as retail (0x436213): hard hits may bend a part, the rest crush */
                 if (amount > gMin_bend_force) {
                     if (PercentageChance((int)gChance_of_bending)) {
                         crush->field_0x40 = -crush->field_0x40;
-                    } else {
-                        if (gNet_mode != eNet_mode_none) {
-                            tCompressed_car_crush compressed_crush;
-
-                            CompressCrush(&compressed_crush, crush);
-                            SendCrush(car, &compressed_crush);
-                            ExpandCrush(crush, &compressed_crush);
-                        }
-                        CrushCar(car, car->car_master_actor, crush);
                     }
+                } else {
+                    if (gNet_mode != eNet_mode_none) {
+                        tCompressed_car_crush compressed_crush;
+
+                        CompressCrush(&compressed_crush, crush);
+                        SendCrush(car, &compressed_crush);
+                        ExpandCrush(crush, &compressed_crush);
+                    }
+                    CrushCar(car, car->car_master_actor, crush);
                 }
             }
         }
@@ -31952,7 +31963,12 @@ float C2_NAKED C2_HOOK_FASTCALL DoCrushNetwork(tCar_spec* pCar, int pAmount, flo
     int i;
     tCar_crush_spec* pCrush;
     float* pCrush_data;
-    br_matrix34 matrix;
+    /* the context FUN_00434f60 reads: matrix at +4, crush values pointer at +0x34 */
+    struct {
+        float unused;
+        br_matrix34 mat;
+        float* values;
+    } bend;
 
     pCrush = pCar->car_crush_spec;
     pCrush_data = (float*)((tU8*)pCrush + 0x154);
@@ -32010,25 +32026,26 @@ float C2_NAKED C2_HOOK_FASTCALL DoCrushNetwork(tCar_spec* pCar, int pAmount, flo
     *pOut = total + total;
     FUN_0043a150(pCar->car_master_actor, pCrush_data, (short)delta_x, (short)delta_y, (short)delta_z, pCar);
 
-    BrMatrix34Translate(&matrix, -pCrush_data[6], -pCrush_data[7], -pCrush_data[8]);
+    bend.values = pCrush_data;
+    BrMatrix34Translate(&bend.mat, -pCrush_data[6], -pCrush_data[7], -pCrush_data[8]);
     if (pCrush->field_0x192 != 0) {
-        BrMatrix34PostRotateY(&matrix, pCrush->field_0x192);
+        BrMatrix34PostRotateY(&bend.mat, pCrush->field_0x192);
     }
     if (pCrush->field_0x190 != 0) {
-        BrMatrix34PostRotateX(&matrix, pCrush->field_0x190);
+        BrMatrix34PostRotateX(&bend.mat, pCrush->field_0x190);
     }
     if (pCrush->field_0x194 != 0) {
-        BrMatrix34PostRotateZ(&matrix, pCrush->field_0x194);
+        BrMatrix34PostRotateZ(&bend.mat, pCrush->field_0x194);
     }
-    BrMatrix34PostTranslate(&matrix, pCrush_data[6], pCrush_data[7], pCrush_data[8]);
+    BrMatrix34PostTranslate(&bend.mat, pCrush_data[6], pCrush_data[7], pCrush_data[8]);
 
     for (i = 0; i < pCrush->count_shapes; i++) {
-        FUN_0043aa20(&pCrush->field_0x4[i], &matrix);
+        FUN_0043aa20(&pCrush->field_0x4[i], &bend);
     }
     pCrush->expand_bounding_box = 3;
-    FUN_0043aa80(pCar, &matrix);
+    FUN_0043aa80(pCar, &bend);
     BrVector3Copy(&pCar->collision_info->cmpos, &pCrush->field_0x264);
-    FUN_00434f60(&pCar->collision_info->cmpos, &matrix);
+    FUN_00434f60(&pCar->collision_info->cmpos, &bend);
 
     if (pCrush->field_0x190 == 0 && pCrush->field_0x192 == 0 && pCrush->field_0x194 == 0) {
         pCrush->field_0x144 = 0;

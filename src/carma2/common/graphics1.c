@@ -586,7 +586,9 @@ void C2_HOOK_FASTCALL StopRenderingHeadups(void) {
     gHud_actor_storage_size = 0;
     CleanPolyFontDangler();
     gRender_poly_text = 1;
-#ifndef CARPOCALYPSE2_MATCHING
+/* Dreamcast: the 2D layer is composited above the 3D HUD, so nothing needs
+ * drawing again (the second pass rendered every string's glyphs once more). */
+#if !defined(CARPOCALYPSE2_MATCHING) && !defined(__DREAMCAST__)
     RedrawHeadupTexts(GetTotalTime());
 #endif
 }

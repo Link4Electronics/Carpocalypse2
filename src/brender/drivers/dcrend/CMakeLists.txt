@@ -59,5 +59,18 @@ set_target_properties(dcrend PROPERTIES
 
 # C/asm pairs, see cmake/DreamcastAsm.cmake
 c2_dc_asm(dcrend DCTransformVertices sh4/transform.S)
+c2_dc_asm(dcrend DCProjectVertices sh4/project.S)
+c2_dc_asm(dcrend DCCopy32 sh4/copy.S)
+c2_dc_asm(dcrend DCEmitFaces sh4/emit.S)
+c2_dc_asm(dcrend DCMatrix4Mul sh4/emit.S)
+c2_dc_asm(dcrend DCScanClear sh4/scan.S)
+c2_dc_asm(dcrend DCFillKeyLines sh4/scan.S)
+c2_dc_asm(dcrend DCSumWords sh4/scan.S)
+c2_dc_asm(dcrend DCTwiddle565Block sh4/texture.S)
+c2_dc_asm(dcrend DCTwiddle16Block sh4/texture.S)
+c2_dc_asm(dcrend DCMatrix4Mul34 sh4/emit.S)
+c2_dc_asm(dcrend DCFrustumTest sh4/bounds.S)
+c2_dc_asm(dcrend DCMatrix34Mul sh4/emit.S)
+c2_dc_asm(dcrend DCFillKeyBlocks sh4/scan.S)
 
 add_library(BRender::Drivers::DCRend ALIAS dcrend)

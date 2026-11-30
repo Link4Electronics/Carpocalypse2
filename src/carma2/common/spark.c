@@ -32,6 +32,12 @@
 
 #include "funks.h"
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 extern tCar_spec* gRecalc_mass_car;
 
 void C2_HOOK_FASTCALL SingleSplash(tPhysics_object* pObject, const br_matrix34* pMatrix, const br_vector3* pVelocity, const br_vector3* pNormal_velocity, const br_vector3* pOmega, const br_vector3* pPoint, const br_vector3* pNormal, tU32 pTime);
@@ -7417,6 +7423,8 @@ int C2_NAKED C2_HOOK_FASTCALL DrawLine3DThroughBRender(br_vector3* start, br_vec
     x_direction = xe - xs < 0 ? -1 : 1;
     y_direction = ye - ys < 0 ? -1 : 1;
 
+    DCHudDirty(screen_ptr + (ys < ye ? ys : ye) * pScreen->row_bytes + (xs < xe ? xs : xe),
+        abs(xe - xs) / 2 + 2, abs(ye - ys) + 1);
     screen_ptr += ys * pScreen->row_bytes + xs;
     z_ptr = zp + (pDepth_buffer->row_bytes / 2) * ys + xs;
     shade_scale = (int)((scale - 0.001f) * shade_table->height);
@@ -10365,9 +10373,6 @@ intptr_t C2_HOOK_CDECL ActorFunks(br_actor* pActor, void* pCallback);
 // FUNCTION: CARMA2_HW 0x004f8ca0
 void C2_NAKED C2_HOOK_FASTCALL MasterDisableCarFunks(tCar_spec* pCar) {
 #ifndef CARPOCALYPSE2_MATCHING
-#ifndef CARPOCALYPSE2_MATCHING
-    /* stub: no-op for Linux boot */
-#else
     int i;
     int j;
     tCar_crush_spec* spec = pCar->car_crush_spec;
@@ -10416,7 +10421,6 @@ void C2_NAKED C2_HOOK_FASTCALL MasterDisableCarFunks(tCar_spec* pCar) {
             }
         }
     }
-#endif
 #else
     __asm {
             sub esp, 8
@@ -10543,9 +10547,6 @@ void C2_NAKED C2_HOOK_FASTCALL MasterDisableCarFunks(tCar_spec* pCar) {
 // FUNCTION: CARMA2_HW 0x004f8e10
 void C2_NAKED C2_HOOK_FASTCALL MasterEnableCarFunks(tCar_spec* pCar) {
 #ifndef CARPOCALYPSE2_MATCHING
-#ifndef CARPOCALYPSE2_MATCHING
-    /* stub: no-op for Linux boot */
-#else
     int i;
     int j;
     tCar_crush_spec* spec = pCar->car_crush_spec;
@@ -10595,7 +10596,6 @@ void C2_NAKED C2_HOOK_FASTCALL MasterEnableCarFunks(tCar_spec* pCar) {
             }
         }
     }
-#endif
 #else
     __asm {
             sub esp, 8

@@ -8,6 +8,10 @@
 /* Overlay texture: smallest power-of-two size that holds a 640x480 screen. */
 #define DC_OVERLAY_TEX_W 1024
 #define DC_OVERLAY_TEX_H 512
+/* texels stored per row and rows stored: a stride texture, so only the screen's
+ * 640x480 takes video memory (600 KB instead of 1 MB) */
+#define DC_OVERLAY_STRIDE 640
+#define DC_OVERLAY_ROWS 480
 
 /* The game's "transparent" colour in the 2D back buffer (RGB565 magenta):
  * where it is set, the 3D scene shows through the overlay. */
@@ -30,6 +34,7 @@ typedef struct _VIDEO {
 
     pvr_ptr_t overlayTexture;
     int sceneCount; /* 3D scenes begun since the last present */
+    int hudSkip;    /* race frames: this one keeps the previous frame's overlay */
     int frameOpen;  /* pvr_scene_begin() done for this frame */
 
     /* Bytes written this frame to each list's vertex buffer (indexed by
@@ -48,6 +53,7 @@ void DCVideoSceneBegin(HVIDEO hVideo, int x, int y, int w, int h);
 
 /* Returns room for `bytes` of polygon data in a list, or NULL when the list
  * is full for this frame. Follow with DCVideoListCommit(). */
+size_t DCVideoListRoom(HVIDEO hVideo, pvr_list_t list); /* bytes left this frame */
 void* DCVideoListReserve(HVIDEO hVideo, pvr_list_t list, size_t bytes);
 void DCVideoListCommit(HVIDEO hVideo, pvr_list_t list, size_t bytes);
 

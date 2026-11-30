@@ -46,6 +46,12 @@
 #include <float.h>
 #include "c2_math.h"
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 #define SHADOW_D_IGNORE_FLAG 10000.f
 #define SHADOW_MAX_RENDER_DISTANCE 36.0f
 // GLOBAL: CARMA2_HW 0x006a22b8
@@ -508,6 +514,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0047c670(br_pixelmap* pDest, br_pixelmap* pSr
     dest_top = (tU8*)((pDest_y - 1 + pHeight * 2) * dest_width + (int)pDest->pixels + pWidth * 2);
     dest_bottom = dest_top - dest_width;
     src_pixels_per_row = pWidth / 2;
+    DCHudDirty((br_uint_8*)pDest->pixels + pDest_y * dest_width, pDest->width, pHeight * 2);
     if (pHeight > 0) {
         pWidth = pHeight;
         do {
@@ -1063,6 +1070,13 @@ void C2_NAKED C2_HOOK_FASTCALL RenderAFrame(int pDepth_mask_on) {
         PipeSingleFrameFinish();
     }
     gRender_screen->pixels = old_pixels;
+#ifdef __DREAMCAST__
+    {
+        extern void DCRaceFrame(br_pixelmap * pScreen, const float* pPos, int pWheels); /* dc_stats.c */
+        DCRaceFrame(gBack_screen, gProgram_state.current_car.car_master_actor->t.t.translate.t.v,
+            gProgram_state.current_car.number_of_wheels_on_ground);
+    }
+#endif
     if (!gPalette_fade_time || GetRaceTime() > gPalette_fade_time + 500u) {
         PDScreenBufferSwap(0);
     }
@@ -4808,12 +4822,38 @@ void C2_HOOK_FASTCALL CopyMapToScreen(void) {
             DRPixelmapCopy(gBack_screen, gCurrent_race.map_image);
         }
     }
+#ifdef __DREAMCAST__
+    /* DimRectangle renders a 3D quad over the whole screen, and the first scene
+     * of a frame makes its whole target transparent on the PVR: the map picture
+     * vanished. Darken the frame of the 3D window in the 2D buffer instead. */
+    {
+        int left = gMap_render_x_i - gCurrent_graf_data->map_render_x_marg;
+        int top = gMap_render_y_i - gCurrent_graf_data->map_render_y_marg;
+        int right = gMap_render_width_i + gMap_render_x_i + gCurrent_graf_data->map_render_x_marg;
+        int bottom = gMap_render_height_i + gMap_render_y_i + gCurrent_graf_data->map_render_y_marg;
+        int x;
+        int y;
+
+        left = left < 0 ? 0 : left;
+        top = top < 0 ? 0 : top;
+        right = right > gBack_screen->width ? gBack_screen->width : right;
+        bottom = bottom > gBack_screen->height ? gBack_screen->height : bottom;
+        DCHudDirty((br_uint_8*)gBack_screen->pixels + top * gBack_screen->row_bytes + left * 2, right - left, bottom - top);
+        for (y = top; y < bottom; y++) {
+            br_uint_16* row = (br_uint_16*)((br_uint_8*)gBack_screen->pixels + y * gBack_screen->row_bytes);
+            for (x = left; x < right; x++) {
+                row[x] = (row[x] >> 1) & 0x7bef;
+            }
+        }
+    }
+#else
     DimRectangleClipped(gBack_screen,
         gMap_render_x_i - gCurrent_graf_data->map_render_x_marg,
         gMap_render_y_i - gCurrent_graf_data->map_render_y_marg,
         gMap_render_width_i + gMap_render_x_i + gCurrent_graf_data->map_render_x_marg,
         gMap_render_height_i + gMap_render_y_i + gCurrent_graf_data->map_render_y_marg,
         1);
+#endif
 }
 
 #pragma auto_inline(off)
@@ -4950,6 +4990,34 @@ void C2_NAKED C2_HOOK_FASTCALL MapStuffBeforeRender(void) {
 }
 #pragma auto_inline(on)
 
+#ifdef __DREAMCAST__
+void DCFogWorldBegin(int pColour, float pStart, float pEnd); /* dc_fog.c */
+void DCFogWorldEnd(void);
+
+/* The depth cue the retail game puts on its materials (FogAccordingToGPSCDE),
+ * given to the PVR as one fog for the whole world pass. */
+static void DCStartWorldFog(void) {
+    int colour;
+
+    switch (gProgram_state.current_depth_effect.type) {
+    case eDepth_effect_darkness:
+        colour = 0;
+        break;
+    case eDepth_effect_fog:
+        colour = BR_COLOUR_RGB(0xf8, 0xf8, 0xf8);
+        break;
+    case eDepth_effect_colour:
+        colour = BR_COLOUR_RGB(gProgram_state.current_depth_effect.colour.red,
+            gProgram_state.current_depth_effect.colour.green, gProgram_state.current_depth_effect.colour.blue);
+        break;
+    default:
+        return;
+    }
+    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start),
+        DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end));
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x004e5680
 void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCamera, br_pixelmap* pColour, br_pixelmap* pDepth, float pYon_factor, int pShadows, int pEffects, int pEffects_extra) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -5052,6 +5120,9 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
         RenderShadows(gUniverse_actor, &gProgram_state.track_spec, pCamera, pMat34);
     }
     FixificateClipulatingPlaneyThings();
+#ifdef __DREAMCAST__
+    DCStartWorldFog();
+#endif
     BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);
     for (i = CARPOCALYPSE2_ASIZE(gOther_selfs); i > 0; i--) {
         if (i != 2) {
@@ -5071,6 +5142,9 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
         RenderElectroBastardRays(pColour, pDepth, pCamera, pMat34, gFrame_period);
     }
     BrZbsSceneRenderEnd();
+#ifdef __DREAMCAST__
+    DCFogWorldEnd();
+#endif
     CancelificateClipulatingPlaneyThings();
     camera_data->yon_z = original_yon;
 #else
@@ -5710,6 +5784,12 @@ void C2_NAKED C2_HOOK_FASTCALL DrawMapSmallBlip(br_pixelmap* pScreen, tU32 pTime
 #ifndef CARPOCALYPSE2_MATCHING
     br_vector3 map_pos;
 
+#ifdef __DREAMCAST__
+    extern int gDCHudHidden;
+    if (gDCHudHidden) {
+        return;
+    }
+#endif
     if (pTime & 0x100) {
         pColour = 0;
     }
@@ -5720,6 +5800,7 @@ void C2_NAKED C2_HOOK_FASTCALL DrawMapSmallBlip(br_pixelmap* pScreen, tU32 pTime
         if (gMap_view == 2) {
             PossibleLock(1);
         }
+        DCHudDirty((br_uint_16*)pScreen->pixels + (int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0], 1, 1);
         if (gBack_screen->type == BR_PMT_INDEX_8) {
             ((br_uint_8*)pScreen->pixels)[(int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0]] = pColour;
         } else {
@@ -5876,6 +5957,12 @@ void C2_NAKED C2_HOOK_FASTCALL DrawArrow(br_pixelmap* pScreen, br_uint_32 pArrow
     int i;
     int j;
 
+#ifdef __DREAMCAST__
+    extern int gDCHudHidden;
+    if (gDCHudHidden) {
+        return;
+    }
+#endif
     if (pColour == 0xffffffff) {
         colours[0] = 0;
         colours[1] = 0x84;
@@ -5919,6 +6006,22 @@ void C2_NAKED C2_HOOK_FASTCALL DrawArrow(br_pixelmap* pScreen, br_uint_32 pArrow
                 x = -y;
                 y = temp;
             }
+#ifdef __DREAMCAST__
+            if (pScreen->type == BR_PMT_RGB_565) {
+                /* what BrPixelmapPixelSet does (core/pixelmap/pmmem.c), inline */
+                int px = (int)(pPos->v[0] + x) + pScreen->origin_x;
+                int py = (int)(pPos->v[1] + y) + pScreen->origin_y;
+
+                if (px >= 0 && px < pScreen->width && py >= 0 && py < pScreen->height) {
+                    br_uint_16* p = (br_uint_16*)((br_uint_8*)pScreen->pixels + (pScreen->base_y + py) * pScreen->row_bytes)
+                        + pScreen->base_x + px;
+
+                    *p = (br_uint_16)colour;
+                    DCHudDirty(p, 1, 1);
+                }
+                continue;
+            }
+#endif
             BrPixelmapPixelSet(pScreen, (int)(pPos->v[0] + x), (int)(pPos->v[1] + y), colour);
         }
     }
@@ -6845,6 +6948,40 @@ void C2_NAKED C2_HOOK_FASTCALL FancyDrawLine(br_pixelmap *pMap, int pX1, int pY1
 #endif
 }
 
+#ifdef __DREAMCAST__
+/* the HUD's per-pixel loops (sh4/hud.S) */
+typedef struct {
+    float x, y, dx, dy;
+    int row_bytes, n;
+} tDC_rotate_row;
+
+void DCRotateRow(br_uint_16* dst, const br_uint_16* src, const tDC_rotate_row* r);
+void DCMaskedRow16(br_uint_16* dst, const br_uint_16* src, int n);
+
+#ifndef C2_ASM_DCRotateRow
+void DCRotateRow(br_uint_16* dst, const br_uint_16* src, const tDC_rotate_row* r) {
+    float x = r->x, y = r->y;
+    int n;
+
+    for (n = r->n; n > 0; n--) {
+        *dst++ = *((const br_uint_16*)((const br_uint_8*)src + (int)y * r->row_bytes) + (int)x);
+        x += r->dx;
+        y -= r->dy;
+    }
+}
+#endif
+
+#ifndef C2_ASM_DCMaskedRow16
+void DCMaskedRow16(br_uint_16* dst, const br_uint_16* src, int n) {
+    for (; n > 0; n--, dst++, src++) {
+        if (*src != 0) {
+            *dst = *src;
+        }
+    }
+}
+#endif
+#endif
+
 // FUNCTION: CARMA2_HW 0x0047d0d0
 void C2_NAKED C2_HOOK_FASTCALL DR16BitPixelmapRotatedAndFeatheredCopy(br_matrix23* pMat, br_pixelmap* pDest, tS16 pDest_x, tS16 pDest_y, br_pixelmap* pSrc, tS16 pSrc_x, tS16 pSrc_y, tS16 pSrc_width, tS16 pSrc_height) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6868,16 +7005,25 @@ void C2_NAKED C2_HOOK_FASTCALL DR16BitPixelmapRotatedAndFeatheredCopy(br_matrix2
     height_half = (float)pSrc_height * 0.5;
     base_x = -(pMat->m[0][0] * (float)width_div_2);
     base_y = -(pMat->m[1][0] * (float)width_div_2);
+    DCHudDirty((tU8*)pDest->pixels + pDest_y * pDest->row_bytes + pDest_x * 2, 2 * width_div_2, 2 * height_div_2);
     for (dy = -height_div_2; dy < height_div_2; dy++) {
         float dyf = (float)dy;
         src_f_x = base_x - pMat->m[0][1] * dyf + src_x0;
         ptr_write = (tU16*)((tU8*)pDest->pixels + (pDest_y + dy + height_div_2) * pDest->row_bytes) + pDest_x;
         src_f_y = pMat->m[1][1] * dyf - base_y + height_half + src_y0;
+#ifdef __DREAMCAST__
+        if (width_div_2 > 0) {
+            tDC_rotate_row r = { src_f_x, src_f_y, pMat->m[0][0], pMat->m[1][0], pSrc->row_bytes, 2 * width_div_2 };
+
+            DCRotateRow(ptr_write, (const br_uint_16*)pSrc->pixels + width_div_2, &r);
+        }
+#else
         for (dx = -width_div_2; dx < width_div_2; dx++, ptr_write++) {
             *ptr_write = *((tU16*)((tU8*)pSrc->pixels + ((int)src_f_y * pSrc->row_bytes)) + width_div_2 + (int)src_f_x);
             src_f_x += pMat->m[0][0];
             src_f_y -= pMat->m[1][0];
         }
+#endif
     }
 #else
     __asm {

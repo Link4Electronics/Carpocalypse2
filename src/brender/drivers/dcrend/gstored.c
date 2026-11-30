@@ -15,8 +15,11 @@
 #include "brassert.h"
 #include "formats.h"
 #include "sbuffer_dc.h"
+#include "strip.h"
 
 static const struct br_geometry_stored_dispatch geometryStoredDispatch;
+
+extern int gDCFogOn; /* video.c */
 
 #define F(f) offsetof(br_geometry_stored, f)
 static struct br_tv_template_entry templateEntries[] = {
@@ -47,7 +50,8 @@ br_geometry_stored* GeometryStoredDCAllocate(br_geometry_v1_model* gv1model, con
  * Model space -> clip space for a run of vertices: dst[i] = (p, 1) * mvp.
  * BRender matrices are row-major with row vectors, which is the memory order
  * the SH4 FTRV instruction wants, so the assembly version (sh4/transform.S)
- * loads the 16 floats straight into XMTRX.
+ * loads the 16 floats straight into XMTRX. dst is 32-byte aligned and owns
+ * whole cache lines (the assembly allocates them without reading).
  */
 void DCTransformVertices(const br_matrix4* mvp, const fmt_vertex* src, int n, br_vector4* dst);
 
@@ -81,6 +85,90 @@ typedef struct dc_view {
     float near_w; /* near clip distance */
     float fixed_z; /* > 0: depth forced for the whole group */
 } dc_view;
+
+/* What a vertex needs to become a screen vertex; sh4/project.S reads it in
+ * this order. */
+typedef struct dc_projection {
+    float near_w, hw, mhh, cx, cy; /* mhh: minus half the height, screen y grows down */
+    float mu, mv, mtu, nu, nv, mtv;
+    float fixed_z; /* > 0: depth forced for the whole group */
+    br_uint_32 argb;
+} dc_projection;
+
+/* Each vertex of a group once, instead of once per face that uses it. A vertex
+ * behind the near plane only gets flags = 0. */
+void DCProjectVertices(pvr_vertex_t* out, const br_vector4* clip, const fmt_vertex* src, int n,
+    const dc_projection* p);
+
+#ifndef C2_ASM_DCProjectVertices
+void DCProjectVertices(pvr_vertex_t* out, const br_vector4* clip, const fmt_vertex* src, int n,
+    const dc_projection* p) {
+    int i;
+
+    for (i = 0; i < n; i++, out++) {
+        float w = clip[i].v[3], invw;
+
+        if (p->near_w > w) {
+            out->flags = 0;
+            continue;
+        }
+        invw = 1.0f / w;
+        out->flags = PVR_CMD_VERTEX;
+        out->x = p->cx + clip[i].v[0] * invw * p->hw;
+        out->y = p->cy + clip[i].v[1] * invw * p->mhh;
+        out->z = p->fixed_z > 0.0f ? p->fixed_z : invw;
+        out->u = src[i].map.v[0] * p->mu + src[i].map.v[1] * p->mv + p->mtu;
+        out->v = src[i].map.v[0] * p->nu + src[i].map.v[1] * p->nv + p->mtv;
+        out->argb = p->argb;
+        out->oargb = 0;
+    }
+}
+#endif
+
+/* The faces that need no clipping, in one run; sh4/emit.S reads this struct in
+ * this order. */
+typedef struct dc_run {
+    const pvr_vertex_t* proj; /* the group's vertices, 32-byte aligned */
+    const v11face* face;      /* the next face */
+    int left;                 /* faces from `face` to the end of the group */
+    pvr_vertex_t* out;
+    pvr_vertex_t* limit; /* last `out` that still has room for a face */
+    float facing;
+    int one_sided;
+    dc_strip strip;
+} dc_run;
+
+/* Stops with faces left when the list is full or the next one needs clipping. */
+void DCEmitFaces(dc_run* run);
+
+#ifndef C2_ASM_DCEmitFaces
+void DCEmitFaces(dc_run* run) {
+    for (; run->left > 0 && run->out <= run->limit; run->face++, run->left--) {
+        const uint16_t* v = run->face->vertices;
+        const pvr_vertex_t* a = &run->proj[v[0]];
+        const pvr_vertex_t* b = &run->proj[v[1]];
+        const pvr_vertex_t* c = &run->proj[v[2]];
+        int order[3], n, k;
+
+        if (!(a->flags && b->flags && c->flags)) {
+            return;
+        }
+        /* the sign of the homogeneous test below, in screen space */
+        if (run->one_sided
+            && !(((b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y)) * run->facing > 0.0f)) {
+            continue;
+        }
+        n = DCStripAdd(&run->strip, v, run->left > 1 ? run->face[1].vertices : NULL, order);
+        if (n == 1) {
+            run->out[-1].flags = PVR_CMD_VERTEX;
+        }
+        for (k = 0; k < n; k++) {
+            *run->out++ = run->proj[order[k]];
+        }
+        run->out[-1].flags = PVR_CMD_VERTEX_EOL;
+    }
+}
+#endif
 
 static void Emit(pvr_vertex_t* out, const dc_vertex* v, const dc_view* view, int last) {
     float invw = 1.0f / v->w;
@@ -213,11 +301,51 @@ static br_uint_32 PackColour(float a, float r, float g, float b) {
 #undef CH
 }
 
+/* The polygon header of a group. Building one costs more than the few
+ * different ones a frame needs, so they are kept, keyed on every input. */
+static void PolyHeader(pvr_poly_hdr_t* hdr, pvr_list_t list, const br_buffer_stored* tex, int filter_linear,
+    int fog, int depth_off) {
+    static struct {
+        br_uint_32 key[4];
+        pvr_poly_hdr_t hdr;
+    } cache[256]; /* a race draws a few hundred textures; 64 slots kept missing */
+    br_uint_32 key[4] = { 0, 0, 0, 0x80000000u | list | (fog << 8) | (depth_off << 9) };
+    unsigned slot;
+    pvr_poly_cxt_t cxt;
+
+    if (tex != NULL) {
+        key[0] = (br_uint_32)(uintptr_t)tex->txr;
+        key[1] = tex->txr_fmt;
+        key[2] = ((br_uint_32)tex->width << 16) | tex->height;
+        key[3] |= 0x400 | (filter_linear ? 0x800 : 0);
+    }
+    slot = (((key[0] >> 5) ^ key[3] ^ (key[3] >> 8)) * 2654435761u) >> 24;
+    if (memcmp(cache[slot].key, key, sizeof(key)) != 0) {
+        if (tex != NULL) {
+            pvr_poly_cxt_txr(&cxt, list, tex->txr_fmt, tex->width, tex->height, tex->txr,
+                filter_linear ? PVR_FILTER_BILINEAR : PVR_FILTER_NONE);
+            cxt.txr.env = PVR_TXRENV_MODULATEALPHA;
+        } else {
+            pvr_poly_cxt_col(&cxt, list);
+        }
+        cxt.gen.culling = PVR_CULLING_NONE; /* back faces are rejected by the caller, from the face plane */
+        if (fog) {
+            cxt.gen.fog_type = PVR_FOG_TABLE;
+        }
+        if (depth_off) {
+            cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+            cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
+        }
+        pvr_poly_compile(&cache[slot].hdr, &cxt);
+        memcpy(cache[slot].key, key, sizeof(key));
+    }
+    *hdr = cache[slot].hdr;
+}
+
 /*
- * ponytail: the per-face loop below (cull, gather, clip, perspective divide)
- * is still C; only the vertex transform is assembly. It is the next routine
- * to move to SH4 assembly once this output is validated on screen.
- * Not handled yet: environment-mapped UVs (geometry UVs are used), fog, and
+ * The vertex transform, the projection and the loop over the faces that need no
+ * clipping are SH4 assembly; clipped faces take the C path below.
+ * Not handled yet: environment-mapped UVs (geometry UVs are used) and
  * clipping to sub-rectangle targets (mirror, map).
  */
 void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_groupinfo* groupinfo) {
@@ -227,19 +355,23 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     struct v11group* group = groupinfo->group;
     br_renderer_state_stored* stored = groupinfo->stored;
     br_device_pixelmap* target;
-    shader_data_model model = { 0 };
+    shader_data_model model;
     br_buffer_stored* tex;
     br_boolean filter_linear, palette_dirty, blended, keyed, depth_off, one_sided, prelit;
     const br_uint_32* palette_entries;
     br_vector4* clip;
-    pvr_poly_cxt_t cxt;
+    void* scratch;
     pvr_list_t list;
     dc_view view;
     br_uint_32 argb, alpha_bits;
     float r, g, b, mu, mv, mtu, nu, nv, mtv;
     br_uint_8* base;
     pvr_vertex_t* out;
-    size_t max_bytes;
+    pvr_vertex_t* end;
+    pvr_vertex_t* proj = NULL;
+    dc_run emit;
+    size_t room, tri_bytes;
+    int tri_max;
     float facing;
     const br_vector4* planes[BR_MAX_CLIP_PLANES];
     int nplanes;
@@ -250,8 +382,8 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         return;
     }
 
-    /* Matrices and material, as commonrend/modelrender.c sets them up. */
-    StateDCUpdateModel(cache, &state->matrix);
+    /* Material, as commonrend/modelrender.c sets it up. The caller has run
+     * StateDCUpdateModel(): the groups of a model share it. */
     if (stored != NULL) {
         StateDCCopy(state, &stored->state, MASK_STATE_SURFACE | MASK_STATE_PRIMITIVE | MASK_STATE_CULL);
     } else if (groupinfo->default_state != NULL) {
@@ -259,6 +391,14 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         state->prim = groupinfo->default_state->state.prim;
         state->cull = groupinfo->default_state->state.cull;
     }
+    /* Only what is read below starts at zero (an invalid state part is not
+     * filled): zeroing the whole block, matrices included, showed in profiles. */
+    model.surface_colour.v[0] = model.surface_colour.v[1] = model.surface_colour.v[2] = 0.0f;
+    model.map_transform.m[0][0] = model.map_transform.m[0][1] = 0.0f;
+    model.map_transform.m[1][0] = model.map_transform.m[1][1] = 0.0f;
+    model.map_transform.m[2][0] = model.map_transform.m[2][1] = 0.0f;
+    model.ka = 0.0f;
+    model.prelit = model.lighting = 0;
     StateDCFillModel(state, MASK_STATE_PRIMITIVE | MASK_STATE_SURFACE, &model);
     StateDCFillModelTexture(state, MASK_STATE_PRIMITIVE | MASK_STATE_SURFACE, &model, &tex, &filter_linear,
         &palette_dirty, &palette_entries);
@@ -278,19 +418,6 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     depth_off = state->surface.force_front || state->surface.force_back
         || ((state->valid & BR_STATE_OUTPUT) && state->output.depth == NULL);
     one_sided = (state->valid & MASK_STATE_CULL) && state->cull.type == BRT_ONE_SIDED;
-
-    if (tex != NULL) {
-        pvr_poly_cxt_txr(&cxt, list, tex->txr_fmt, tex->width, tex->height, tex->txr,
-            filter_linear ? PVR_FILTER_BILINEAR : PVR_FILTER_NONE);
-        cxt.txr.env = PVR_TXRENV_MODULATEALPHA;
-    } else {
-        pvr_poly_cxt_col(&cxt, list);
-    }
-    cxt.gen.culling = PVR_CULLING_NONE; /* back faces are rejected below, from the face plane */
-    if (depth_off) {
-        cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-        cxt.depth.write = PVR_DEPTHWRITE_DISABLE;
-    }
 
     /* Group colour, following fragmain() and main() of the shaders. */
     prelit = model.prelit && group->vertex_colours != NULL;
@@ -341,15 +468,21 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         }
     }
 
-    /* Worst case: every triangle is clipped into a 4-vertex strip; each user
-     * plane can add one more such triangle. */
-    max_bytes = sizeof(pvr_poly_hdr_t) + (size_t)group->nfaces * (1 + nplanes) * 4 * sizeof(pvr_vertex_t);
-    base = DCVideoListReserve(hVideo, list, max_bytes);
-    if (base == NULL) {
-        return; /* list full for this frame: the group is dropped */
+    /* Worst case of one triangle: clipped into a 4-vertex strip, and each user
+     * plane can add one more such triangle. The group is written face by face
+     * until the list is full: asking for the worst case of all its faces up
+     * front dropped whole road sections and cars with the list far from full. */
+    tri_max = (1 + nplanes) * 4;
+    tri_bytes = (size_t)tri_max * sizeof(pvr_vertex_t);
+    room = DCVideoListRoom(hVideo, list);
+    if (room < sizeof(pvr_poly_hdr_t) + tri_bytes) {
+        return; /* list full for this frame */
     }
-    pvr_poly_compile((pvr_poly_hdr_t*)base, &cxt);
+    base = DCVideoListReserve(hVideo, list, room);
+    PolyHeader((pvr_poly_hdr_t*)base, list, tex, tex != NULL && filter_linear,
+        gDCFogOn && !depth_off && !state->surface.force_front && !state->surface.force_back, depth_off);
     out = (pvr_vertex_t*)(base + sizeof(pvr_poly_hdr_t));
+    end = out + (room - sizeof(pvr_poly_hdr_t)) / sizeof(pvr_vertex_t);
 
     /* Back-face test in homogeneous screen space, valid for vertices behind the
      * eye too. The sign flips when the transform mirrors the model. */
@@ -357,13 +490,49 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         cache->model.mvp.m[1][0], cache->model.mvp.m[1][1], cache->model.mvp.m[1][3],
         cache->model.mvp.m[2][0], cache->model.mvp.m[2][1], cache->model.mvp.m[2][3]);
 
-    clip = BrScratchAllocate(group->nvertices * sizeof(br_vector4));
+    scratch = BrScratchAllocate(group->nvertices * (sizeof(br_vector4) + sizeof(pvr_vertex_t)) + 64);
+    clip = (br_vector4*)(((uintptr_t)scratch + 31) & ~(uintptr_t)31);
     DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
+    if (nplanes == 0) {
+        dc_projection p = { view.near_w, view.hw, -view.hh, view.cx, view.cy,
+            mu, mv, mtu, nu, nv, mtv, view.fixed_z, argb };
+        int i;
 
+        proj = (pvr_vertex_t*)(((uintptr_t)(clip + group->nvertices) + 31) & ~(uintptr_t)31);
+        DCProjectVertices(proj, clip, group->vertices, group->nvertices, &p);
+        if (prelit) {
+            for (i = 0; i < group->nvertices; i++) {
+                proj[i].argb = alpha_bits | (group->vertex_colours[i] & 0x00ffffff);
+            }
+        }
+    }
+
+    emit.proj = proj;
+    emit.facing = facing;
+    emit.one_sided = one_sided;
+    emit.strip.a = emit.strip.b = -1;
     for (f = 0; f < group->nfaces; f++) {
-        const v11face* face = &group->faces[f];
+        const v11face* face;
         dc_vertex tri[3];
         int k;
+
+        if (out + tri_max > end) {
+            break; /* list full for this frame */
+        }
+        if (proj != NULL) {
+            emit.face = &group->faces[f];
+            emit.left = group->nfaces - f;
+            emit.out = out;
+            emit.limit = end - tri_max;
+            DCEmitFaces(&emit);
+            out = emit.out;
+            f = group->nfaces - emit.left;
+            if (f >= group->nfaces || out + tri_max > end) {
+                break;
+            }
+            emit.strip.a = -1; /* the clipped triangle below ends the strip */
+        }
+        face = &group->faces[f];
 
         if (one_sided) {
             const br_vector4* a = &clip[face->vertices[0]];
@@ -389,7 +558,7 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         out += nplanes == 0 ? EmitTriangle(out, tri, &view)
                             : EmitClippedTriangle(out, tri, planes, nplanes, &view);
     }
-    BrScratchFree(clip);
+    BrScratchFree(scratch);
 
     /* A header with no vertices after it would corrupt the list. */
     if ((br_uint_8*)out > base + sizeof(pvr_poly_hdr_t)) {
@@ -448,6 +617,7 @@ static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_store
     struct br_renderer_state_stored* default_state) {
     int i;
 
+    StateDCUpdateModel(&renderer->state.cache, &renderer->state.current->matrix);
     for (i = 0; i < self->model->ngroups; ++i) {
         dc_groupinfo groupinfo;
 
@@ -458,6 +628,25 @@ static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_store
     }
     renderer->frame_stats.model_count++;
     return BRE_OK;
+}
+
+static const struct br_geometry_stored_dispatch geometryStoredDispatch;
+
+/* A model drawn straight from its prepared data (HUD letters, crushed cars,
+ * people: dozens per frame). The temporary stored geometry lives on the stack:
+ * allocating it, listing it in the facility and freeing it cost more than the
+ * drawing of a letter. render() keeps no pointer to it. */
+br_error GeometryStoredDCRenderImmediate(br_geometry_v1_model* gv1model, br_renderer* r, struct v11model* model,
+    struct br_renderer_state_stored* default_state) {
+    br_geometry_stored self;
+
+    self.dispatch = &geometryStoredDispatch;
+    self.identifier = "IMMEDIATE";
+    self.device = gv1model->device;
+    self.gv1model = gv1model;
+    self.model = model;
+    self.shared = BR_TRUE;
+    return BR_CMETHOD_REF(br_geometry_stored_dc, render)(&self, r, default_state);
 }
 
 static const struct br_geometry_stored_dispatch geometryStoredDispatch = {

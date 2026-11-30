@@ -255,6 +255,9 @@ typedef struct {
 typedef struct state_all {
     state_stack default_;
     state_stack* current;
+#ifdef __DREAMCAST__
+    __attribute__((aligned(32))) /* for the block copy in StatePush */
+#endif
     state_stack stack[MAX_STATE_STACK];
     int top;
 

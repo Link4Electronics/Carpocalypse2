@@ -99,7 +99,10 @@ elseif(CARPOCALYPSE2_PLATFORM_DREAMCAST)
         dreamcast/dc_main.c
         dreamcast/dc_sys.c
         dreamcast/dc_input.c
+        dreamcast/dc_stats.c
+        dreamcast/dc_fog.c
         dreamcast/dc_audio.c
+        dreamcast/dc_music.c
         dreamcast/dc_stubs.c
         dreamcast/dc_vram.c
     )

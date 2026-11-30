@@ -10353,8 +10353,8 @@ pair_path:
 
 smash_path:
         velocity.v[0] = object->omega.v[1] * contact_offset.v[2] - object->omega.v[2] * contact_offset.v[1];
-        velocity.v[1] = object->omega.v[2] * point.v[0] - object->omega.v[0] * point.v[2];
-        velocity.v[2] = object->omega.v[0] * point.v[1] - object->omega.v[1] * point.v[0];
+        velocity.v[1] = object->omega.v[2] * contact_offset.v[0] - object->omega.v[0] * contact_offset.v[2];
+        velocity.v[2] = object->omega.v[0] * contact_offset.v[1] - object->omega.v[1] * contact_offset.v[0];
         BrVector3Add(&velocity, &velocity, &object->velocity_car_space);
         BrMatrix34ApplyV(&world_velocity, &velocity, &object->transform_matrix);
         BrMatrix34ApplyV(&world_normal, &scaled_normal, &object->transform_matrix);
@@ -22957,6 +22957,7 @@ void C2_NAKED C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt) {
     br_scalar friction_number;
     br_scalar deltaomega;
     br_scalar lateral_speed;
+    br_scalar direction; /* +1 forwards, -1 backwards (esp+0x24) */
     br_scalar yaw_inertia;
     br_vector3 velocity_car_space_ws;
     br_scalar v98;
@@ -23211,10 +23212,10 @@ void C2_NAKED C2_HOOK_FASTCALL CalcForce(tCar_spec* pCar, br_scalar pDt) {
             continue;
         }
         objs[i]->disable_move_rotate = 0;
-        ts = pCar->collision_info->M * pDt / (force[i] / 6.9);
-        tmp.v[0] = ts * b.v[0];
-        tmp.v[1] = ts * b.v[1];
-        tmp.v[2] = ts * b.v[2];
+        /* retail 0x4192d4..0x4192f8: the wheel's impulse, divided by the mass of the
+         * object it stands on for the velocity (not for the torque below) */
+        ts = force[i] * (1.0 / 6.9) * pDt;
+        BrVector3Scale(&tmp, &b, ts / objs[i]->M);
         objs[i]->v.v[0] = tmp.v[0] + objs[i]->v.v[0];
         objs[i]->v.v[1] = tmp.v[1] + objs[i]->v.v[1];
         objs[i]->v.v[2] = tmp.v[2] + objs[i]->v.v[2];
@@ -23299,9 +23300,9 @@ steer_centre:
                         + pCar->collision_info->omega.v[0] * pCar->road_normal.v[0])
                 * (pDt / (pCar->wpos[0].v[2] - pCar->wpos[2].v[2])));
             ts2 = -(pCar->curvature * pDt);
-            /* retail 0x4197c0..0x4197f4: the curvature decay ts2 is used only when it is at least as
-             * large as the yaw-based correction ts and has the same sign */
-            if (fabs(ts2) >= fabs(ts) && ts * ts2 >= 0.f) {
+            /* retail 0x4197c0..0x4197f4: the yaw-based correction ts is kept only when it is at
+             * least as large as the curvature decay ts2 and has the same sign */
+            if (fabs(ts) < fabs(ts2) || ts * ts2 < 0.f) {
                 ts = ts2;
             }
             if (gKey_mapping[47] < 143 || gKey_mapping[48] < 143) {
@@ -23423,6 +23424,7 @@ steer_centre:
             ts = -1.f;
         }
         ts2 = BrVector3Length(&vplane);
+        direction = ts;
         deltaomega = ts2 * pCar->curvature * ts;
         deltaomega = deltaomega - BrVector3Dot(&pCar->collision_info->omega, &pCar->road_normal);
         BrVector3Set(&v103, pCar->road_normal.v[1], -pCar->road_normal.v[0], 0.f);
@@ -23508,7 +23510,7 @@ steer_centre:
         if (pCar != NULL && pCar->driver >= eDriver_net_human
             && (((pCar->keys.left || pCar->joystick.left > 0x8000) && pCar->curvature > 0.f && deltaomega > 0.1 && a.v[0] > 0.f)
                 || ((pCar->keys.right || pCar->joystick.right > 0x8000) && pCar->curvature < 0.f && deltaomega < 0.1 && a.v[0] < 0.f))
-            && ts > 0.f) {
+            && direction > 0.f) {
             friction_number = pCar->mu.v[0];
         } else {
             friction_number = pCar->mu.v[2];
@@ -23534,9 +23536,11 @@ steer_centre:
             if (pCar->max_force_rear <= v87) {
                 pCar->torque = -(pCar->revs * pCar->revs / 100000000.f) - 0.1f;
             } else {
-                float v177 = sqrt(pCar->max_force_rear * pCar->max_force_rear - v87 * v87);
+                /* retail: the 0.99 factor goes on the grip limit, not on the result */
+                float grip = pCar->max_force_rear * 0.99f;
+                float v177 = grip > v87 ? sqrt(grip * grip - v87 * v87) : 0.f;
                 ts3 = ts2 < 0.f ? -1.f : 1.f;
-                ts4 = (ts2 - ts3 * v177) * 0.99f;
+                ts4 = ts2 - ts3 * v177;
                 if (fabs(ts2) > fabs(ts4)) {
                     ts2 = ts4;
                 }
@@ -23664,6 +23668,14 @@ steer_centre:
                 pCar->wheel_slip |= 2;
             }
             break;
+        }
+        /* retail 0x41af3a..0x41af97: counter-steering in a skid stops the wheel turning on */
+        if (pCar->wheel_slip != 0
+                && pCar->turn_speed * pCar->curvature > 0.f
+                && fabs(v109) > 0.01f
+                && pCar->curvature * v109 < 0.f
+                && !pCar->keys.brake && !pCar->keys.change_down) {
+            pCar->turn_speed = 0.f;
         }
         v135 = sqrt(v108 * v108 + v98 * v98) / 2.0;
         if (v135 > 0.0001f) {
@@ -27952,7 +27964,6 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0041deb0(tCar_spec* pCar, const br_vector3* p
         br_matrix34 matrix;
     } local;
 
-    (void)pArg5;
     (void)pArg7;
 
     C2_HOOK_STATIC_ASSERT_STRUCT_OFFSET(tCar_spec, field_0xc8, 0xc8);
@@ -28071,9 +28082,10 @@ after_link:
     if (gNet_mode != 3 || pOtherCar == NULL) {
         DamageCarInDirection(pCar, (float*)pPosition, &local.impulse[0], pOtherCar != NULL);
     }
-    FUN_0042d400(pCar, *(int*)&fVar1, pPoints, (br_vector3*)&local.force[0], gPHIL_last_physics_tick);
+    /* retail passes the contact count here (0x41e240), not the squared force */
+    FUN_0042d400(pCar, (int)pArg5, pPoints, (br_vector3*)&local.force[0], gPHIL_last_physics_tick);
     if (pOtherCar != NULL && pOtherCar->driver == five && fVar1 > gDouble_00589888) {
-        PipeSingleCarIncident(pCar, (br_vector3*)pPosition, *(int*)&fVar1);
+        PipeSingleCarIncident(pCar, (br_vector3*)pPosition, fVar1);
     }
     if (pOtherCar == NULL && pCar->driver == five && fVar1 > gDouble_00589888) {
         BrMatrix34Copy(&local.matrix, &pCar->car_master_actor->t.t.mat);

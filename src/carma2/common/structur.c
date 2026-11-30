@@ -153,6 +153,10 @@ extern tRace_result C2_HOOK_FASTCALL DoRace(void);
 extern void C2_HOOK_FASTCALL DoSCILogo(void);
 extern void C2_HOOK_FASTCALL DoSaveGame(void);
 extern void C2_HOOK_FASTCALL DoStainlessLogo(void);
+#ifdef __DREAMCAST__
+extern int C2_HOOK_FASTCALL PercentageChance(int pC);
+extern void C2_HOOK_FASTCALL StartMusicTrack(int pMusic_track);
+#endif
 extern void C2_HOOK_FASTCALL EnableAutoFogification(void);
 extern void C2_HOOK_FASTCALL FillInRaceInfo(tRace_info* pThe_race);
 extern void C2_HOOK_FASTCALL FogificateMaterials(tRendererShadingType pShading_type);
@@ -578,6 +582,10 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
         gProgram_state.prog_status = eProg_idling;
         return;
     }
+#ifdef __DREAMCAST__
+    /* the race's tune, picked now (retail: in DoRace) so that it plays through the load */
+    StartMusicTrack(PercentageChance(50) ? 9998 : 9997);
+#endif
     PrintMemoryDump(0, "BEFORE START RACE SCREEN");
     LoadRaceInfo(gProgram_state.current_race_index, &gCurrent_race);
     SelectOpponents(&gCurrent_race);

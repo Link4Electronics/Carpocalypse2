@@ -698,16 +698,21 @@ void C2_HOOK_FASTCALL DRVector2AccumulateScale_raycast(br_vector2* a, br_vector2
 }
 
 #ifdef CARPOCALYPSE2_FIX_BUGS
-/* The faces are kept (see DodgyModelUpdate), so ask them. The face_colours slot
- * is filled two different ways (pointer or through pointer), and reading it gave
- * the fallback: water and smashable materials went unrecognised. */
+/* Ask the faces while the model has them; static track models freed them and
+ * left the material in the group's slot (see DodgyModelUpdate). */
 static br_material* DrGroupMaterial(br_model* model, v11group* group, br_material* fallback) {
     br_material* face_material;
 
-    if (model == NULL || model->faces == NULL || group->face_user == NULL) {
+    if (model == NULL || group->face_user == NULL) {
         return fallback;
     }
-    face_material = model->faces[group->face_user[0]].material;
+    if (model->faces != NULL) {
+        face_material = model->faces[group->face_user[0]].material;
+    } else if (sizeof(br_material*) <= sizeof(br_colour) && group->face_colours.materials != NULL) {
+        face_material = *group->face_colours.materials;
+    } else {
+        return fallback;
+    }
     return face_material != NULL ? face_material : fallback;
 }
 #endif

@@ -37,11 +37,21 @@ static void EncodeADPCM(const int16_t* pSrc, int pCount, uint8_t* pDst) {
 
     for (i = 0; i < pCount; i++) {
         int delta = pSrc[i] - history;
-        int code = (abs(delta) * 4) / step;
+        /* min(7, |delta| * 4 / step) without the division, which is a call here */
+        int rest = abs(delta) * 4;
+        int code = 0;
         int diff;
 
-        if (code > 7) {
-            code = 7;
+        if (rest >= step * 4) {
+            code = 4;
+            rest -= step * 4;
+        }
+        if (rest >= step * 2) {
+            code |= 2;
+            rest -= step * 2;
+        }
+        if (rest >= step) {
+            code |= 1;
         }
         diff = (step * (code * 2 + 1)) / 8;
         history += delta < 0 ? -diff : diff;
@@ -59,6 +69,8 @@ static void EncodeADPCM(const int16_t* pSrc, int pCount, uint8_t* pDst) {
     }
 }
 
+void DCMusicInit(void); /* dc_music.c */
+
 int C2_HOOK_FASTCALL PDS3Init(void) {
     if (snd_init() < 0) {
         return 0;
@@ -66,6 +78,7 @@ int C2_HOOK_FASTCALL PDS3Init(void) {
     strcpy(gS3_path_separator, "/");
     strcpy(gS3_sound_folder_name, "SOUND");
     S3Enable();
+    DCMusicInit();
     return 1;
 }
 

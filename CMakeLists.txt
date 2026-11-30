@@ -76,6 +76,9 @@ if(DREAMCAST)
     set(CARPOCALYPSE2_PLATFORM_CHOICES "DREAMCAST")
     set(CARPOCALYPSE2_PLATFORM_DEFAULT "DREAMCAST")
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/DreamcastAsm.cmake")
+    # Nothing reads errno after a math call: sqrtf becomes one fsqrt instead of
+    # a library call with NaN checks in software.
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-fno-math-errno>)
 endif()
 set(CARPOCALYPSE2_PLATFORM "${CARPOCALYPSE2_PLATFORM_DEFAULT}" CACHE STRING "carpocalypse2 platform")
 set_property(CACHE CARPOCALYPSE2_PLATFORM PROPERTY STRINGS "${CARPOCALYPSE2_PLATFORM_CHOICES}")

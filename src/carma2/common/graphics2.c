@@ -178,6 +178,12 @@ void C2_HOOK_FASTCALL RemoveTransientBitmaps(int pGraphically_remove_them) {
 #include "platform.h"
 #include "carpocalypse2_types.h"
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 
 void C2_HOOK_FASTCALL Darken(tU8* pPtr, tU32 pDarken_amount) {
     *pPtr = (pDarken_amount * *pPtr) / 256;
@@ -575,6 +581,12 @@ int C2_NAKED C2_HOOK_FASTCALL DoMouseCursor(void) {
     static int draw_cursor = 1;
 
     (void)button_was_down;
+#ifdef __DREAMCAST__
+    {
+        extern void DCCursorDrawn(void);
+        DCCursorDrawn();
+    }
+#endif
 
     do {
         time_now = PDGetTotalTime();
@@ -1260,7 +1272,17 @@ void C2_NAKED C2_HOOK_FASTCALL DRPixelmapRectangleMaskedCopy(br_pixelmap* pDest,
                 source_row_wrap += x_delta;
                 dest_row_wrap += x_delta;
             }
+            DCHudDirty(dest_ptr, pWidth, pHeight);
             for (y = 0; y < pHeight; y++) {
+#ifdef __DREAMCAST__
+                extern void DCMaskedRow16(br_uint_16* dst, const br_uint_16* src, int n); /* graphics.c */
+
+                if (pWidth > 0) {
+                    DCMaskedRow16(dest_ptr, source_ptr, pWidth);
+                    source_ptr += pWidth;
+                    dest_ptr += pWidth;
+                }
+#else
                 for (x = 0; x < pWidth; x++) {
                     the_byte = *source_ptr;
                     if (the_byte != 0) {
@@ -1269,6 +1291,7 @@ void C2_NAKED C2_HOOK_FASTCALL DRPixelmapRectangleMaskedCopy(br_pixelmap* pDest,
                     source_ptr++;
                     dest_ptr++;
                 }
+#endif
                 source_ptr += source_row_wrap;
                 dest_ptr += dest_row_wrap;
             }
@@ -1467,6 +1490,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0047bc80(br_pixelmap* pDest, br_int_16 pDest_
     source_row_wrap = ((br_int_16)pSource->row_bytes) / 2 - pWidth;
     dest_row_wrap = ((br_int_16)pDest->row_bytes) / 2 - pWidth;
 
+    DCHudDirty(dest_ptr, pWidth, pHeight);
     for (y = 0; y < pHeight; y++) {
         for (x = 0; x < pWidth; x++) {
             pixel = *source_ptr++;
@@ -2559,6 +2583,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0047d700(br_pixelmap* pDest, const br_pixelma
         pDest_y &= 0xffff;
         pWidth &= 0xffff;
         pHeight &= 0xffff;
+        DCHudDirty((tU8*)pDest->pixels + pDest_y * pDest->row_bytes, pWidth, pHeight);
         do {
             source_ptr = (const tU16*)((const tU8*)pSource->pixels + y * pSource->row_bytes);
             dest_ptr = (tU16*)((tU8*)pDest->pixels + pDest_y * pDest->row_bytes);
@@ -2654,6 +2679,7 @@ void C2_NAKED C2_HOOK_FASTCALL DRPixelmapBlend75Copy(br_pixelmap* pDest, br_int_
     int y;
     tU8* dest_ptr;
 
+    DCHudDirty((tU8*)pDest->pixels + pDest_y * pDest->row_bytes + pDest_x, pSource->width / 2 + 2, pSource->height);
     for (y = 0; y < pSource->height; y++) {
         dest_ptr = (tU8*)pDest->pixels + (pDest_y + y) * pDest->row_bytes + pDest_x;
         for (x = 0; x < pSource->width; x++) {

@@ -295,12 +295,20 @@ if(CARPOCALYPSE2_PLATFORM_WIN32)
 endif()
 
 if(NOT MSVC)
-    target_compile_options(c2_common PRIVATE -fpermissive -w)
+    # the decompiled code reads floats through int pointers: no aliasing assumptions
+    target_compile_options(c2_common PRIVATE -fpermissive -w -fno-strict-aliasing)
 endif()
 
 if(DREAMCAST)
-    # 16 MB of RAM: size over speed, except the code that runs for every car and pedestrian each frame
+    # 16 MB of RAM: size over speed, except the code that runs every race frame
     target_compile_options(c2_common PRIVATE -Os)
     set_source_files_properties(car.c crush.c finteray.c physics.c pedestrn.c raycast.c brucetrk.c world.c
+        font.c graphics.c graphics2.c world3.c drone.c utility.c opponent.c controls.c displays.c depth.c input.c spark.c skidmark.c flap.c
         PROPERTIES COMPILE_OPTIONS -O2)
+endif()
+
+if(DREAMCAST)
+    c2_dc_asm(c2_common DCRotateRow sh4/hud.S)
+    c2_dc_asm(c2_common DCMaskedRow16 sh4/hud.S)
+    c2_dc_asm(c2_common DCBoxPickScan sh4/pick.S)
 endif()

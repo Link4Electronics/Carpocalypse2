@@ -15,6 +15,9 @@
 #include "core/std/brstdlib.h"
 
 #include <assert.h>
+#ifdef __DREAMCAST__
+#include <stdio.h>
+#endif
 
 #define MODU_FACE_COPY_FLAGS ( 0 \
     | BR_MODU_FACE_COLOURS       \
@@ -702,7 +705,10 @@ void C2_NAKED C2_HOOK_STDCALL CopyFace(v11group* group, int f, br_face* src, br_
     group->faces[f].eqn.v[2] = src->n.v[2];
     group->faces[f].eqn.v[3] = src->d;
 #else
-    V11FaceSetPlane(&group->faces[f], src->n.v[0], src->n.v[1], src->n.v[2], src->d);
+    br_vector3 corner;
+
+    BrVector3Sub(&corner, &model->vertices[src->vertices[0]].p, &model->pivot); /* as in CopyVertex */
+    V11FaceSetPlane(&group->faces[f], &src->n, &corner);
 #endif
     group->face_user[f] = src - model->faces;
 #else
@@ -1169,7 +1175,7 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateFaceNormals(v11model* v11m) {
                 &v11m->groups[g].vertices[fp->vertices[0]].p,
                 &v11m->groups[g].vertices[fp->vertices[1]].p,
                 &v11m->groups[g].vertices[fp->vertices[2]].p);
-            V11FaceSetPlane(fp, eqn.v[0], eqn.v[1], eqn.v[2], eqn.v[3]);
+            V11FaceSetPlane(fp, (const br_vector3*)&eqn, &v11m->groups[g].vertices[fp->vertices[0]].p);
 #else
             BrPlaneEquation(&fp->eqn,
                 &v11m->groups[g].vertices[fp->vertices[0]].p,
@@ -1609,7 +1615,15 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
 
             for (v = 0; v < 3; v++) {
                 if (fp->vertices[v] >= model->nvertices) {
+#ifdef __DREAMCAST__
+                    /* shortcut: seen when level objects are smashed, cause not found;
+                     * collapse the face and report it instead of ending the race */
+                    printf("BADFACE %s f=%d v=%d index=%u of %u, %u faces\n", model->identifier ? model->identifier : "?",
+                        f, v, (unsigned)fp->vertices[v], (unsigned)model->nvertices, (unsigned)model->nfaces);
+                    fp->vertices[v] = 0;
+#else
                     BrFailure("face references invalid vertex f=%d v=%d", f, v);
+#endif
                 }
             }
         }

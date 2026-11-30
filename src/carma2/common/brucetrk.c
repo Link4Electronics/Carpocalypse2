@@ -155,7 +155,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungeFaces(br_actor* pActor, br_model* pModel) {
                 }
             }
             if (i < pModel->nfaces - 1) {
-                memmove(&pModel->faces[i], &pModel->faces[i + 1], (pModel->nfaces - (i + 1)) * sizeof(br_vertex));
+                /* br_face, not br_vertex: same size on PC (0x28), not on the Dreamcast */
+                memmove(&pModel->faces[i], &pModel->faces[i + 1], (pModel->nfaces - (i + 1)) * sizeof(br_face));
             }
             pModel->nfaces -= 1;
             i -= 1;

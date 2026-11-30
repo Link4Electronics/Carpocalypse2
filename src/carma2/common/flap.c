@@ -6226,9 +6226,9 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     FUN_00435550(pCar, pCar->car_master_actor, pAngle_x, pAngle_y, pAngle_z, pArg5, pArg6,
             (float*)&crush_spec->field_0x154[0]);
     crush_values = (float*)&crush_spec->field_0x154[0];
-    /* Retail keeps crush_values in the local right after the matrix (0x433d93); FUN_00435110
-     * reads it back as *(matrix + 0x34) to get the pivot z (crush_values[8]). */
-    *(float**)&matrix_storage[16] = crush_values;
+    /* FUN_00434f60 and friends take a context, not the matrix (retail 0x433dff..0x433e8c): the matrix
+     * at +4 and, right after it, the crush values pointer at +0x34. */
+    *(float**)&matrix_storage[15] = crush_values;
 
     BrMatrix34Translate(matrix,
             -crush_values[6],
@@ -6254,7 +6254,7 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     i = 0;
     if (0 < crush_spec->count_shapes) {
         do {
-            FUN_00435110((int*)&crush_spec->field_0x4[i], (int)matrix);
+            FUN_00435110((int*)&crush_spec->field_0x4[i], (int)&matrix_storage[2]);
             i++;
         } while (i < crush_spec->count_shapes);
     }
@@ -6265,10 +6265,10 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     crush_spec->field_0x10.v[0] = *(float*)((tU8*)pCar->collision_info + 0x14);
     crush_spec->field_0x10.v[1] = *(float*)((tU8*)pCar->collision_info + 0x18);
     crush_spec->field_0x10.v[2] = *(float*)((tU8*)pCar->collision_info + 0x1c);
-    FUN_00434f60(&crush_spec->field_0x10, matrix);
+    FUN_00434f60(&crush_spec->field_0x10, &matrix_storage[2]);
     crush_spec->expand_bounding_box = 0xb;
     SwapShapesIfPossible(pCar);
-    FUN_00435310(pCar, matrix);
+    FUN_00435310(pCar, &matrix_storage[2]);
     FUN_004f5a60(pCar);
     if (pArg7 != 0) {
         ApplyRandomDamageToCar(pCar, gMin_bend_damage, gMax_bend_damage);
@@ -6658,8 +6658,8 @@ int C2_HOOK_FASTCALL BendCarOneForce(tCar_spec* pCar, tCar_crush* pCar_crush) {
                 angle_x = BrRadianToAngle(atan2f(f, gMin_bend_force));
             }
         }
-    } else if (fabsf(pCar_crush->field_0x44.v[1]) > sqrtf(.5f)) {
-        float f = fabsf(pCar_crush->field_0x44.v[1]) * pCar_crush->field_0x40;
+    } else if (fabsf(pCar_crush->field_0x44.v[0]) > sqrtf(.5f)) { /* retail 0x438d86 */
+        float f = fabsf(pCar_crush->field_0x44.v[0]) * pCar_crush->field_0x40;
         if (pCar_crush->field_0x44.v[0] < 0.f) {
             bend_v.v[0] = object->bb1.max.v[0];
             if (bend_max) {
@@ -6726,7 +6726,6 @@ void C2_NAKED C2_HOOK_FASTCALL DoBending(void) {
             }
         }
         gCrush_lists[i].car_spec = NULL;
-        i = i + 1;
     }
 #else
     __asm {

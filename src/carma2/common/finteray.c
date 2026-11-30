@@ -292,16 +292,21 @@ int C2_HOOK_FASTCALL BadDiv__finteray(br_scalar a, br_scalar b) {
 }
 
 #ifdef CARPOCALYPSE2_FIX_BUGS
-/* The faces are kept (see DodgyModelUpdate), so ask them. The face_colours slot
- * is filled two different ways (pointer or through pointer), and reading it gave
- * the fallback: water and smashable materials went unrecognised. */
+/* Ask the faces while the model has them; static track models freed them and
+ * left the material in the group's slot (see DodgyModelUpdate). */
 static br_material* DrGroupMaterial(br_model* model, v11group* group, br_material* fallback) {
     br_material* face_material;
 
-    if (model == NULL || model->faces == NULL || group->face_user == NULL) {
+    if (model == NULL || group->face_user == NULL) {
         return fallback;
     }
-    face_material = model->faces[group->face_user[0]].material;
+    if (model->faces != NULL) {
+        face_material = model->faces[group->face_user[0]].material;
+    } else if (sizeof(br_material*) <= sizeof(br_colour) && group->face_colours.materials != NULL) {
+        face_material = *group->face_colours.materials;
+    } else {
+        return fallback;
+    }
     return face_material != NULL ? face_material : fallback;
 }
 #endif
@@ -2861,6 +2866,46 @@ static void C2_HOOK_FASTCALL ClipToPlaneLE(br_scalar limit, br_vector3* p, int* 
     }
 }
 
+#ifdef __DREAMCAST__
+_Static_assert(sizeof(v11face) == 16 && sizeof(fmt_vertex) == 20, "pick.S layout");
+
+/* Index of the first of n faces that passes ModelPickBox's two rejection tests
+ * (distance of the box centre to the plane, vertices against the box), or n.
+ * box: centre x y z, radius, min x, max x, min y, max y, min z, max z. */
+int DCBoxPickScan(const v11face* faces, int n, const fmt_vertex* vertices, const float* box);
+
+#ifndef C2_ASM_DCBoxPickScan
+int DCBoxPickScan(const v11face* faces, int n, const fmt_vertex* vertices, const float* box) {
+    int f, k;
+
+    for (f = 0; f < n; f++) {
+        br_vector4 plane = V11FacePlane(&faces[f]);
+        const fmt_vertex* v1 = &vertices[faces[f].vertices[0]];
+        const fmt_vertex* v2 = &vertices[faces[f].vertices[1]];
+        const fmt_vertex* v3 = &vertices[faces[f].vertices[2]];
+        br_vector3 a;
+
+        BrVector3Sub(&a, &v1->p, (const br_vector3*)box);
+        if (fabsf(BrVector3Dot((br_vector3*)&plane, &a)) > box[3]) {
+            continue;
+        }
+        for (k = 0; k < 3; k++) {
+            float lo = box[4 + 2 * k], hi = box[5 + 2 * k];
+
+            if ((lo > v1->p.v[k] && lo > v2->p.v[k] && lo > v3->p.v[k])
+                || (hi < v1->p.v[k] && hi < v2->p.v[k] && hi < v3->p.v[k])) {
+                break;
+            }
+        }
+        if (k == 3) {
+            break;
+        }
+    }
+    return f;
+}
+#endif
+#endif
+
 // FUNCTION: CARMA2_HW 0x0045ff90
 int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_model* model, br_material* model_material, tFace_ref* face_list, int max_face, br_matrix34* pMat) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -2881,6 +2926,13 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
     if (max_face <= 0) {
         return 0;
     }
+#ifdef __DREAMCAST__
+    const float box[10] = {
+        bnds->box_centre.v[0], bnds->box_centre.v[1], bnds->box_centre.v[2], bnds->radius,
+        bnds->real_bounds.min.v[0], bnds->real_bounds.max.v[0], bnds->real_bounds.min.v[1],
+        bnds->real_bounds.max.v[1], bnds->real_bounds.min.v[2], bnds->real_bounds.max.v[2],
+    };
+#endif
     for (group = 0; group < prepared->ngroups; group++) {
         v11group* v11g;
 
@@ -2889,6 +2941,12 @@ int C2_NAKED C2_HOOK_FASTCALL ModelPickBox(br_actor* actor, tBounds* bnds, br_mo
             v11face* v11f;
             br_vector4 plane;
 
+#ifdef __DREAMCAST__
+            f += DCBoxPickScan(&v11g->faces[f], v11g->nfaces - f, v11g->vertices, box);
+            if (f >= v11g->nfaces) {
+                break;
+            }
+#endif
             v11f = &v11g->faces[f];
             plane = V11FacePlane(v11f);
             v1 = v11f->vertices[0];

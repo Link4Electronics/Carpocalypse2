@@ -140,6 +140,65 @@ extern void C2_HOOK_CDECL pm_mem_set_colour();
 extern br_clip_result C2_HOOK_CDECL PixelmapCopyBitsClip();
 extern void C2_HOOK_CDECL pm_mem_copy_bits();
 #endif
+#ifdef __DREAMCAST__
+/*
+ * Dreamcast: which 16-pixel blocks of the 2D back buffer were written, one bit
+ * each. The driver (dcrend/video.c) clears and uploads only those, so every
+ * routine that writes pixels reports them here. Addresses outside the buffer
+ * (textures, other pixelmaps) are ignored.
+ */
+br_uint_32 gDCHudDirty[480][2];
+const br_uint_8* gDCHudBase;
+int gDCHudPitch;
+
+void DCHudDirty(const void* first, int w, int h) {
+    int offset, x, y, x1;
+    br_uint_32 mask0, mask1;
+
+    if (gDCHudBase == NULL || w <= 0 || h <= 0) {
+        return;
+    }
+    offset = (int)((const br_uint_8*)first - gDCHudBase);
+    if (offset >= gDCHudPitch * 480 || offset + h * gDCHudPitch <= 0) {
+        return;
+    }
+    y = offset >= 0 ? offset / gDCHudPitch : -((-offset + gDCHudPitch - 1) / gDCHudPitch);
+    x = (offset - y * gDCHudPitch) / 2;
+    if (x + w > gDCHudPitch / 2) { /* runs into the next row: take whole rows */
+        x = 0;
+        w = gDCHudPitch / 2;
+        h++;
+    }
+    if (y < 0) {
+        h += y;
+        y = 0;
+    }
+    if (h > 480 - y) {
+        h = 480 - y;
+    }
+    x1 = (x + w - 1) >> 4;
+    x >>= 4;
+    mask0 = x < 32 ? (0xffffffffu << x) & (x1 < 31 ? ~(0xffffffffu << (x1 + 1)) : 0xffffffffu) : 0;
+    mask1 = x1 >= 32 ? (0xffffffffu << (x > 32 ? x - 32 : 0)) & (x1 < 63 ? ~(0xffffffffu << (x1 - 31)) : 0xffffffffu) : 0;
+    for (; h > 0; h--, y++) {
+        gDCHudDirty[y][0] |= mask0;
+        gDCHudDirty[y][1] |= mask1;
+    }
+}
+
+/* a rectangle of a pixelmap, relative to its base */
+static void DirtyRect(br_device_pixelmap* pm, int x, int y, int w, int h) {
+    DCHudDirty((br_uint_8*)pm->pm_pixels + (pm->pm_base_y + y) * pm->pm_row_bytes + (pm->pm_base_x + x) * 2, w, h);
+}
+/* all of it, also from pm_pixels: some copies below start there */
+static void DirtyAll(br_device_pixelmap* pm) {
+    DCHudDirty(pm->pm_pixels, pm->pm_base_x + pm->pm_width, pm->pm_base_y + pm->pm_height);
+}
+#else
+#define DirtyRect(pm, x, y, w, h) ((void)0)
+#define DirtyAll(pm) ((void)0)
+#endif
+
 // FUNCTION: CARMA2_HW 0x00539620
 br_device_pixelmap* C2_HOOK_STDCALL DevicePixelmapMemAllocate(br_uint_8 type, br_uint_16 w, br_uint_16 h, void* pixels, int flags) {
     br_device_pixelmap* pm;
@@ -383,6 +442,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_copyTo(br_device_pixel
 #ifndef CARPOCALYPSE2_MATCHING
     br_int_8 bytes;
 
+    DirtyAll(self);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     if (self->pm_row_bytes == src->pm_row_bytes
         && (self->pm_flags & (BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS)) == (BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS)
@@ -626,6 +686,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_copyFrom(br_device_pix
 #ifndef CARPOCALYPSE2_MATCHING
     br_int_8 bytes;
 
+    DirtyAll(dest);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     if (self->pm_row_bytes == dest->pm_row_bytes
         && (self->pm_flags & (BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS)) == ((BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS))
@@ -870,6 +931,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_fill(br_device_pixelma
 #ifndef CARPOCALYPSE2_MATCHING
     br_int_8 bytes;
 
+    DirtyAll(self);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     if ((self->pm_flags & (BR_PMF_ROW_WHOLEPIXELS | BR_PMF_LINEAR)) == (BR_PMF_ROW_WHOLEPIXELS | BR_PMF_LINEAR)) {
         if (self->pm_row_bytes > 0) {
@@ -1100,6 +1162,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_rectangleCopyTo(br_dev
     if (PixelmapRectangleClipTwo(&ar, &ap, r, p, (br_pixelmap*)self, (br_pixelmap*)src) == BR_CLIP_REJECT) {
         return 0;
     }
+    DirtyRect(self, ap.x, ap.y, ar.w, ar.h);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     if (ar.w == self->pm_width) {
         if (self->pm_row_bytes == src->pm_row_bytes
@@ -1428,6 +1491,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_rectangleCopyFrom(br_d
     if (PixelmapRectangleClipTwo(&ar, &ap, r, p, (br_pixelmap*)dest, (br_pixelmap*)self) == BR_CLIP_REJECT) {
         return 0;
     }
+    DirtyRect(dest, ap.x, ap.y, ar.w, ar.h);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     if (ar.w == self->pm_width) {
         if (self->pm_row_bytes == dest->pm_row_bytes
@@ -1768,6 +1832,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_rectangleFill(br_devic
         return 0;
     }
 
+    DirtyRect(self, arect.x, arect.y, arect.w, arect.h);
     bytes = pmTypeInfo[self->pm_type].bits >> 3;
     if (arect.w == self->pm_width
         && (self->pm_flags & (BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS)) == (BR_PMF_LINEAR | BR_PMF_ROW_WHOLEPIXELS)) {
@@ -2012,6 +2077,7 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_mem_pixelSet(br_device_pixelmap* se
     if (PixelmapPointClip(&ap, p, (br_pixelmap*)self) == BR_CLIP_REJECT) {
         return 0;
     }
+    DirtyRect(self, ap.x, ap.y, 1, 1);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     pm_mem_set_colour((br_uint_8*)self->pm_pixels + (self->pm_base_y + ap.y) * self->pm_row_bytes + (self->pm_base_x + ap.x) * bytes, self->pm_pixels_qualifier, bytes, colour);
     return 0;
@@ -2020,6 +2086,20 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_mem_pixelSet(br_device_pixelmap* se
 // FUNCTION: CARMA2_HW 0x0053a8f0
 br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_line(br_device_pixelmap* self, br_point* s, br_point* e, br_uint_32 colour) {
 #ifndef CARPOCALYPSE2_MATCHING
+#ifdef __DREAMCAST__
+    { /* the line stays inside the box of its ends */
+        int x0 = (s->x < e->x ? s->x : e->x) + self->pm_origin_x;
+        int y0 = (s->y < e->y ? s->y : e->y) + self->pm_origin_y;
+        int x1 = (s->x < e->x ? e->x : s->x) + self->pm_origin_x;
+        int y1 = (s->y < e->y ? e->y : s->y) + self->pm_origin_y;
+
+        x0 = x0 < 0 ? 0 : x0;
+        y0 = y0 < 0 ? 0 : y0;
+        x1 = x1 >= self->pm_width ? self->pm_width - 1 : x1;
+        y1 = y1 >= self->pm_height ? self->pm_height - 1 : y1;
+        DirtyRect(self, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    }
+#endif
 #if 0
     int dx;
     int dy;
@@ -4212,6 +4292,7 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_copyBits(br_device_pix
 
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     bit = ar.x & 7;
+    DirtyRect(self, ap.x + (ar.x & ~7) - bit, ap.y, bit + ar.w, ar.h);
 
     pm_mem_copy_bits(
         (br_uint_8*)self->pm_pixels + (self->pm_base_y + ap.y) * self->pm_row_bytes + (self->pm_base_x + ap.x + (ar.x & ~7) - bit) * bytes,

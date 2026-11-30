@@ -1,6 +1,6 @@
 /* Dreamcast platform: subsystems not implemented yet.
- * Network (modem/BBA), MIDI and CD music report "not available"; sound
- * effects are in dc_audio.c. */
+ * Network (modem/BBA) and MIDI report "not available"; sound effects are in
+ * dc_audio.c and the music in dc_music.c. */
 #include "platform.h"
 
 #include <string.h>
@@ -12,11 +12,6 @@ tPD_S3_config gPD_S3_config;
 tS3_error_codes C2_HOOK_FASTCALL PDS3StartMidiChannel(tS3_channel* pChannel) { (void)pChannel; return 0; }
 int C2_HOOK_FASTCALL PDS3StopMidiChannel(tS3_channel* pChannel) { (void)pChannel; return 0; }
 int C2_HOOK_FASTCALL PDS3IsMIDIStopped(tS3_channel* pChannel) { (void)pChannel; return 1; }
-tS3_error_codes C2_HOOK_FASTCALL PDS3PlayCDAChannel(tS3_channel* pChannel) { (void)pChannel; return 0; }
-int C2_HOOK_FASTCALL PDS3StopCDAChannel(tS3_channel* pChannel) { (void)pChannel; return 0; }
-int C2_HOOK_FASTCALL PDS3IsCDAPlaying(void) { return 0; }
-void C2_HOOK_FASTCALL PDS3UpdateCDAVolume(tS3_channel* pChannel, int pVolume) { (void)pChannel; (void)pVolume; }
-void C2_HOOK_FASTCALL PDS3ServiceCDA(tS32 pDelta_time) { (void)pDelta_time; }
 
 /* ---- network ---- */
 

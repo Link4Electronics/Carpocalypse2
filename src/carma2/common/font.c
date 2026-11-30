@@ -27,6 +27,12 @@
 
 #include <string.h>
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 #define POLYFONT_MATERIAL_STORE_PROPS(MATERIAL, CHARACTER, FONTIDX, COUNTER)  do { (MATERIAL)->user = (void*)(uintptr_t)((CHARACTER) | ((FONTIDX) << 8) | ((COUNTER) << 16)); } while (0)
 #define POLYFONT_MATERIAL_GET_CHARACTER(MATERIAL) ((((uintptr_t)(MATERIAL)->user) >> 0) & 0xff)
 #define POLYFONT_MATERIAL_GET_FONTIDX(MATERIAL) ((((uintptr_t)(MATERIAL)->user) >> 8) & 0xff)
@@ -4159,7 +4165,7 @@ void C2_HOOK_FASTCALL DRPixelmapText(br_pixelmap* pPixelmap, int pX, int pY, con
             if (char_w <= 0) char_w = 8;
 
             char_x = 0;
-            {
+            if (!vertical) { /* a column font does not need the widths before the glyph */
                 int ci;
                 for (ci = 0; ci < char_index; ci++) {
                     int w = (pFont->width > 0) ? pFont->width :
@@ -4170,28 +4176,36 @@ void C2_HOOK_FASTCALL DRPixelmapText(br_pixelmap* pPixelmap, int pX, int pY, con
             }
 
             {
+                /* clip the glyph rectangle once, then copy its opaque pixels */
                 int fy_base = vertical ? char_index * char_h : 0;
                 int fx_base = vertical ? col_off : char_x;
-                int e;
-                for (e = 0; e < char_h && pY + e < pPixelmap->height; e++) {
-                    int fy = fy_base + e;
-                    if (fy < 0 || fy >= font_pm->height) continue;
-                    for (x = 0; x < char_w && pX + x < pPixelmap->width; x++) {
-                        int fx = fx_base + x;
-                        if (fx < 0 || fx >= font_pm->width) continue;
+                int x0 = pX < 0 ? -pX : 0;
+                int y0 = pY < 0 ? -pY : 0;
+                int x1 = char_w;
+                int y1 = char_h;
 
-                        {
-                            br_uint_16 src_pixel = ((br_uint_16*)font_pm->pixels)[fy * font_stride + fx];
-                            /* Skip transparent/black pixels */
-                            if (src_pixel == 0) continue;
+                if (x1 > pPixelmap->width - pX) x1 = pPixelmap->width - pX;
+                if (x1 > font_pm->width - fx_base) x1 = font_pm->width - fx_base;
+                if (y1 > pPixelmap->height - pY) y1 = pPixelmap->height - pY;
+                if (y1 > font_pm->height - fy_base) y1 = font_pm->height - fy_base;
+                DCHudDirty((br_uint_8*)pPixelmap->pixels + (pY + y0) * pPixelmap->row_bytes + (pX + x0) * 2, x1 - x0, y1 - y0);
+                for (y = y0; y < y1; y++) {
+                    const br_uint_16* src = (const br_uint_16*)font_pm->pixels + (fy_base + y) * font_stride + fx_base;
+                    br_uint_16* dst = (br_uint_16*)pPixelmap->pixels + (pY + y) * (pPixelmap->row_bytes / 2) + pX;
 
-                            int dx = pX + x;
-                            int dy = pY + e;
-                            if (dx >= 0 && dx < pPixelmap->width && dy >= 0 && dy < pPixelmap->height) {
-                                ((br_uint_16*)pPixelmap->pixels)[dy * (pPixelmap->row_bytes / 2) + dx] = src_pixel;
-                            }
+#ifdef __DREAMCAST__
+                    {
+                        extern void DCMaskedRow16(br_uint_16* dst, const br_uint_16* src, int n); /* graphics.c */
+
+                        DCMaskedRow16(dst + x0, src + x0, x1 - x0); /* black is transparent */
+                    }
+#else
+                    for (x = x0; x < x1; x++) {
+                        if (src[x] != 0) { /* black is transparent */
+                            dst[x] = src[x];
                         }
                     }
+#endif
                 }
             }
 

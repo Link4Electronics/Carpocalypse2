@@ -49,6 +49,8 @@ void StateDCCopy(state_stack* dst, state_stack* src, uint32_t mask);
 
 /* gstored.c */
 br_geometry_stored* GeometryStoredDCAllocate(struct br_geometry_v1_model* gv1model, const char* id, struct br_renderer* r, struct v11model* model);
+br_error GeometryStoredDCRenderImmediate(struct br_geometry_v1_model* gv1model, struct br_renderer* r, struct v11model* model,
+    struct br_renderer_state_stored* default_state);
 void StoredDCRenderGroup(struct br_geometry_stored* self, struct br_renderer* renderer, struct dc_groupinfo* groupinfo);
 
 /* gv1buckt.c */

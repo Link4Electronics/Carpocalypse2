@@ -1,11 +1,15 @@
 /* Dreamcast input: maple keyboard and controller. */
 #include <kos.h>
+#include <stdlib.h>
 
 #include "globvars.h"
 #include "joystick.h"
 #include "platform.h"
 
 int gJoystick_deadzone = 8000;
+
+/* dc_stats.c */
+extern int DCRaceActive(void);
 
 /* Game key index -> USB HID scancode (what the maple keyboard reports).
  * 0 = unused, 255 = shift/alt/ctrl pairs handled by hand. Same table as
@@ -34,6 +38,30 @@ static cont_state_t* Pad(int pIndex) {
     return dev != NULL ? (cont_state_t*)maple_dev_status(dev) : NULL;
 }
 
+/* Menus draw the game's mouse cursor every frame; while they do, the analog
+ * stick moves it instead of pressing the steering keys. */
+static unsigned long long gCursor_drawn_at;
+
+void DCCursorDrawn(void) {
+    gCursor_drawn_at = timer_ms_gettime64();
+}
+
+static int InMenu(void) {
+    return gCursor_drawn_at != 0 && timer_ms_gettime64() - gCursor_drawn_at < 250;
+}
+
+/* Pixels moved in dt ms: quadratic past the dead zone, for fine aim near the
+ * centre and 600 pixels a second at full deflection. */
+static float PointerStep(int axis, unsigned dt) {
+    float t = (abs(axis) - 16) / 111.0f;
+
+    if (t <= 0.0f) {
+        return 0.0f;
+    }
+    t = t > 1.0f ? 1.0f : t;
+    return (axis < 0 ? -t : t) * t * 0.6f * dt;
+}
+
 static int HidDown(const kbd_state_t* pKbd, int pCode) {
     if (pKbd == NULL) {
         return 0;
@@ -44,15 +72,29 @@ static int HidDown(const kbd_state_t* pKbd, int pCode) {
     return pKbd->key_states[pCode].is_down;
 }
 
+/* Controller buttons: the key each one presses outside a race, the game action
+ * (index into gKey_mapping) it triggers while driving, and the one it triggers
+ * with the full map open. kPause is the Escape key itself. */
+enum { kPause = -1 };
+static const struct { unsigned int button; int menu_key, race, map; } kPad_map[] = {
+    { CONT_START,      kKey_return, kPause, kPause },
+    { CONT_A,          kKey_return, 54, 54 }, /* handbrake */
+    { CONT_B,          kKey_escape, 45, 45 }, /* repair (hold) */
+    { CONT_X,          kKey_space,  72, 72 }, /* camera */
+    { CONT_Y,          kKey_tab,    57, 57 }, /* map */
+    { CONT_DPAD_UP,    kKey_up,     60, 31 }, /* recover car; map window up */
+    { CONT_DPAD_DOWN,  kKey_down,   46, 32 }, /* cockpit view */
+    { CONT_DPAD_LEFT,  kKey_left,   35, 33 }, /* minimap */
+    { CONT_DPAD_RIGHT, kKey_right,  76, 34 }, /* HUD detail */
+};
+#define PAD_BUTTONS (sizeof(kPad_map) / sizeof(kPad_map[0]))
+
 void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
-    /* ponytail: fixed pad mapping onto menu/arrow keys; make it configurable
-     * once the game's own key-binding screen is reachable on the console. */
-    static const struct { unsigned int button; int key; } pad_map[] = {
-        { CONT_DPAD_LEFT, kKey_left }, { CONT_DPAD_RIGHT, kKey_right },
-        { CONT_DPAD_UP, kKey_up }, { CONT_DPAD_DOWN, kKey_down },
-        { CONT_A, kKey_return }, { CONT_START, kKey_return },
-        { CONT_B, kKey_escape }, { CONT_X, kKey_space }, { CONT_Y, kKey_tab },
-    };
+    /* ponytail: fixed layout; make it configurable once the game's own
+     * key-binding screen is reachable on the console. */
+    /* key index + 1 chosen when the button went down, 0 while it is up: Start
+     * opens the pause menu without then activating an item in it */
+    static int held[PAD_BUTTONS];
     maple_device_t* dev = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
     const kbd_state_t* kbd = dev != NULL ? (kbd_state_t*)maple_dev_status(dev) : NULL;
     cont_state_t* pad = Pad(0);
@@ -71,20 +113,31 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
         }
     }
     if (pad != NULL) {
-        for (j = 0; j < sizeof(pad_map) / sizeof(pad_map[0]); j++) {
-            if (pad->buttons & pad_map[j].button) {
-                down[pad_map[j].key] = 1;
+        extern int gKey_mapping[77];
+        extern int gMap_view;
+        const int racing = DCRaceActive() && !InMenu();
+
+        for (j = 0; j < PAD_BUTTONS; j++) {
+            if (!(pad->buttons & kPad_map[j].button)) {
+                held[j] = 0;
+                continue;
+            }
+            if (held[j] == 0) {
+                int key = kPad_map[j].menu_key;
+                if (racing) {
+                    int action = gMap_view == 2 ? kPad_map[j].map : kPad_map[j].race;
+                    key = action == kPause ? kKey_escape : gKey_mapping[action];
+                }
+                held[j] = key + 1;
+            }
+            if (held[j] > 0 && held[j] <= 151) {
+                down[held[j] - 1] = 1;
             }
         }
-        /* driving: whatever keys the game binds to steer left/right, accelerate and brake */
-        {
-            extern int gKey_mapping[77];
-            const int drive[4] = {
-                (pad->buttons & CONT_DPAD_LEFT) || pad->joyx < -48,
-                (pad->buttons & CONT_DPAD_RIGHT) || pad->joyx > 48,
-                (pad->buttons & CONT_DPAD_UP) || pad->rtrig > 32,
-                (pad->buttons & CONT_DPAD_DOWN) || pad->ltrig > 32,
-            };
+        /* driving, on the stick and triggers only: whatever keys the game binds
+         * to steer left/right, accelerate and brake */
+        if (racing) {
+            const int drive[4] = { pad->joyx < -32, pad->joyx > 32, pad->rtrig > 32, pad->ltrig > 32 };
             for (i = 0; i < 4; i++) {
                 int key = gKey_mapping[47 + i];
                 if (drive[i] && key >= 0 && key < 151) {
@@ -122,10 +175,24 @@ void C2_HOOK_FASTCALL PDClearKeyboardBuffer(void) {
     }
 }
 
-/* No mouse: the menus are driven with the pad/keyboard. */
+/* The analog stick is the mouse; A presses what it points at, since the menus
+ * select on hover and A is also Return. */
 void C2_HOOK_FASTCALL PDGetMousePosition(int* pX, int* pY) {
-    *pX = 0;
-    *pY = 0;
+    static float x = 320.0f, y = 240.0f;
+    static unsigned long long last;
+    unsigned long long now = timer_ms_gettime64();
+    unsigned dt = now - last > 50 ? 50 : (unsigned)(now - last); /* no jumps after a pause */
+    cont_state_t* pad = Pad(0);
+
+    last = now;
+    if (pad != NULL) {
+        x += PointerStep(pad->joyx, dt);
+        y += PointerStep(pad->joyy, dt);
+        x = x < 0.0f ? 0.0f : x > 639.0f ? 639.0f : x;
+        y = y < 0.0f ? 0.0f : y > 479.0f ? 479.0f : y;
+    }
+    *pX = (int)x;
+    *pY = (int)y;
 }
 
 void C2_HOOK_FASTCALL PDMouseButtons(int* pLeftButtonDown, int* pRightButtonDown) {
@@ -141,14 +208,19 @@ int C2_HOOK_FASTCALL PDGetMouseClickPosition(int* pX_coord, int* pY_coord) {
     return 0;
 }
 
-/* Controllers as the game's joysticks. Axis range follows the SDL3 platform:
- * signed 16-bit value + 0x10000, -1 when absent. */
+/* Controllers as the game's joysticks: 0 to 0xFFFF with the centre at 0x8000,
+ * -1 when absent. */
 static int PadAxis(int pIndex, int pY) {
     cont_state_t* pad = Pad(pIndex);
-    if (pad == NULL) {
+    /* In a race the stick steers through the keys below: the game then turns and
+     * recentres the wheels gradually. Also reading it as an analog axis snapped
+     * them to the stick position (to zero on release) within one frame.
+     * shortcut: no proportional steering; add a rate-limited analog path if asked. */
+    if (pad == NULL || (!pY && pIndex == 0 && DCRaceActive() && !InMenu())) {
         return -1;
     }
-    return (pY ? pad->joyy : pad->joyx) * 256 + 0x10000;
+    int axis = pY ? pad->joyy : pad->joyx;
+    return 0x8000 + (abs(axis) > 16 ? axis * 256 : 0); /* a worn stick rests off centre */
 }
 
 static tU32 PadButton(int pIndex, unsigned int pMask) {

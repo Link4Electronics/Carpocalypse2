@@ -893,7 +893,7 @@ const tPed_anim_seq gPed_anim_sequence_0065e4e0 = {
 // GLOBAL: CARMA2_HW 0x0065e5b8
 const float gFlamed_ped_flame_scales[7] = {
     .275f,
-    .2245f,
+    .225f,
     .2f,
     .175f,
     .15f,
@@ -11529,7 +11529,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungePedestrians(void) {
 
                 for (j = 0; j < count_scared_pedestrians; j++) {
                     if (scared_pedestrians[j]->action == ePed_action_walking && Vector3DistanceSquared(ped_pos, &scared_pedestrians[j]->pos) < CARPOCALYPSE2_SQR(3.f)) {
-                        ScarePedestrian(ped, the_time, 1, 0);
+                        /* the walker takes fright, not the one that caused it */
+                        ScarePedestrian(scared_pedestrians[j], the_time, 1, 0);
                     }
                 }
             }
@@ -18885,7 +18886,7 @@ C2_NAKED tPed_form* C2_HOOK_FASTCALL SetUpCharacterForm(const char* pName) {
 
                             is_rotate = limit->type == eJoint_limit_universal;
                             /* Maximum angle allowed between above two vectors */
-                            limit->value = FastFloatCos((int) GetAScalar);
+                            limit->value = FastFloatCos((int)GetAScalar(f));
                         }
                         BrVector3Normalise(&limit->child, &limit->child);
                         BrVector3Normalise(&limit->parent, &limit->parent);

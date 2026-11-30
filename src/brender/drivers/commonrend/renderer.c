@@ -494,6 +494,14 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), partSet)(br_rendere
     br_uint_32 m;
     struct br_tv_template* tp;
 
+#if defined(BREND_DRIVER_DC)
+    /* Set for every transformed actor: the template search showed in profiles. */
+    if (part == BRT_MATRIX && t == BRT_MODEL_TO_VIEW_HINT_T) {
+        self->state.current->matrix.model_to_view_hint = (br_token)value;
+        return BRE_OK;
+    }
+#endif
+
     if ((tp = BREND_FN(State, GetStateTemplate)(&self->state, part, index)) == NULL)
         return BRE_FAIL;
 
@@ -662,10 +670,27 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), commandModePop)(br_
     return BRE_FAIL;
 }
 
+#if defined(BREND_DRIVER_DC)
+/* a = b * c; a may be c. Rendering only: game code keeps BrMatrix34Mul. */
+void DCMatrix34Mul(br_matrix34* a, const br_matrix34* b, const br_matrix34* c);
+
+#ifndef C2_ASM_DCMatrix34Mul
+void DCMatrix34Mul(br_matrix34* a, const br_matrix34* b, const br_matrix34* c) {
+    br_matrix34 tmp = *c;
+
+    BrMatrix34Mul(a, b, &tmp);
+}
+#endif
+#endif
+
 static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), modelMul)(br_renderer* self, br_matrix34_f* m) {
+#if defined(BREND_DRIVER_DC)
+    DCMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.current->matrix.model_to_view);
+#else
     br_matrix34 om = self->state.current->matrix.model_to_view;
 
     BrMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &om);
+#endif
 
     self->state.current->matrix.model_to_view_hint = BRT_NONE;
 
@@ -676,7 +701,11 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), modelPopPushMul)(br
     if (self->state.top == 0)
         return BRE_UNDERFLOW;
 
+#if defined(BREND_DRIVER_DC)
+    DCMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.stack[0].matrix.model_to_view);
+#else
     BrMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.stack[0].matrix.model_to_view);
+#endif
 
     self->state.current->matrix.model_to_view_hint = BRT_NONE;
 
@@ -779,7 +808,12 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), stateMask)(br_rende
 static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), boundsTest)(br_renderer* self, br_token* r, br_bounds3_f* bounds) {
     // FIXME: Should probably cache this.
     br_matrix4 m2s;
+#if defined(BREND_DRIVER_DC) && defined(C2_ASM_DCMatrix4Mul34)
+    void DCMatrix4Mul34(br_matrix4* a, const br_matrix34* b, const br_matrix4* c); /* dcrend/sh4/emit.S */
+    DCMatrix4Mul34(&m2s, &self->state.current->matrix.model_to_view, &self->state.current->matrix.view_to_screen);
+#else
     BrMatrix4Mul34(&m2s, &self->state.current->matrix.model_to_view, &self->state.current->matrix.view_to_screen);
+#endif
     *r = BREND_FNPREFIX(OnScreenCheck)(self, &m2s, bounds);
     return BRE_OK;
 }

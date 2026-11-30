@@ -3081,11 +3081,19 @@ static inline br_vector4 V11FacePlane(const v11face* f) {
     return plane;
 }
 
-static inline void V11FaceSetPlane(v11face* f, float x, float y, float z, float d) {
-    f->packed_n[0] = (br_int_16)((int)(x * 16383.0f) * 2 + (f->packed_n[0] & 1));
-    f->packed_n[1] = (br_int_16)((int)(y * 16383.0f) * 2 + (f->packed_n[1] & 1));
-    f->packed_n[2] = (br_int_16)((int)(z * 16383.0f) * 2 + (f->packed_n[2] & 1));
-    f->d = d;
+/* d is taken from a vertex of the face with the rounded normal: keeping the exact d
+ * moved the plane by centimetres (error of the normal times the distance to the
+ * model's origin), and collisions saw ground that was not where it is drawn. */
+static inline void V11FaceSetPlane(v11face* f, const br_vector3* n, const br_vector3* on_plane) {
+    int i;
+
+    f->d = 0.0f;
+    for (i = 0; i < 3; i++) {
+        int q = (int)(n->v[i] * 16383.0f + (n->v[i] < 0.0f ? -0.5f : 0.5f));
+
+        f->packed_n[i] = (br_int_16)(q * 2 + (f->packed_n[i] & 1));
+        f->d += (float)q * (1.0f / 16383.0f) * on_plane->v[i];
+    }
 }
 #else
 typedef struct v11face {
