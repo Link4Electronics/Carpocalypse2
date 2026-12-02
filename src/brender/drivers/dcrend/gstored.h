@@ -15,6 +15,7 @@ typedef struct dc_groupinfo {
  * Tile Accelerator every frame straight from the v11model. */
 typedef struct br_geometry_stored {
     BR_GEOMETRY_STORED_BASE;
+    br_bounds3_f* group_bounds; /* one per group; NULL: not worth testing */
 } br_geometry_stored;
 
 #endif

@@ -13,12 +13,14 @@
 ! dc_run: 0 proj (32 bytes per vertex, flags 0 = behind the near plane),
 !         4 face (v11face, 16 bytes), 8 faces left, 12 out (32-byte aligned),
 !         16 limit (last `out` that still takes a triangle), 20 facing,
-!         24 one_sided, 28 strip a (< 0: none), 32 strip b
+!         24 one_sided, 28 strip a (< 0: none), 32 strip b,
+!         36 min_area (a one-sided face must cover more than this, times facing)
 ! Returns with `left` faces unprocessed: none left, the list full, or the
 ! current face needs clipping.
 !
 ! r1 proj, r2 face, r3 left, r5 out, r6 limit, r7 one_sided, r8/r9 strip,
-! r10-r12 the face's vertex numbers, fr4 facing, fr5 zero.
+! r10-r12 the face's vertex numbers, fr4 facing (+1 or -1), fr5 min_area.
+! A face whose three outcodes (vertex offset 28) share a bit is off screen.
 
 ! Copies vertex \idx to the list. The line is allocated without being read.
     .macro  COPY idx
@@ -64,6 +66,7 @@ _DCEmitFaces:
     mov.l   r12, @-r15
     mov.l   r13, @-r15
     mov.l   r14, @-r15
+    mov.l   r4, @-r15           ! r4 is a scratch register in the loop
     mov.l   @r4, r1
     mov.l   @(4,r4), r2
     mov.l   @(8,r4), r3
@@ -75,7 +78,9 @@ _DCEmitFaces:
     mov.l   @(24,r4), r7
     mov.l   @(28,r4), r8
     mov.l   @(32,r4), r9
-    fldi0   fr5
+    mov     r4, r0
+    add     #36, r0
+    fmov.s  @r0, fr5
 
 .Lface:
     tst     r3, r3
@@ -100,6 +105,22 @@ _DCEmitFaces:
     nop
 
 .Lfront:
+    mov     r12, r0
+    shll2   r0
+    shll2   r0
+    shll    r0
+    add     r1, r0
+    mov.l   @(28,r0), r0        ! outcode of c; 0 (the usual case): visible
+    tst     r0, r0
+    bt      .Lvisible
+    mov.l   @(28,r13), r4
+    and     r4, r0
+    mov.l   @(28,r14), r4
+    tst     r4, r0              ! T: no bit common to the three
+    bt      .Lvisible
+    bra     .Lnext
+    nop
+.Lvisible:
     tst     r7, r7
     bt      .Lstrip
     mov     r12, r0             ! r13 = a, r14 = b, r0 = c
@@ -228,6 +249,7 @@ _DCEmitFaces:
     nop
 
 .Ldone:
+    mov.l   @r15+, r4
     mov.l   r2, @(4,r4)
     mov.l   r3, @(8,r4)
     mov.l   r5, @(12,r4)

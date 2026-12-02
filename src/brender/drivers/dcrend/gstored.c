@@ -21,7 +21,44 @@
 
 static const struct br_geometry_stored_dispatch geometryStoredDispatch;
 
-extern int gDCFogOn; /* video.c */
+extern int gDCFogOn;     /* video.c */
+extern int gDCWorldPass; /* video.c */
+int DCFrustumTest(const br_matrix4* model_to_screen, const br_bounds3_f* bounds); /* commonrend/onscreen.c */
+
+/* In the world pass: translucent faces wholly beyond this part of the yon are
+ * left out (the costliest list for the PVR, and the fog nearly hides them), and
+ * one-sided faces covering less than half this many pixels. */
+#define DC_BLEND_YON 0.8f
+#define DC_MIN_AREA 0.5f
+
+/* Model-space box of every group. Stored geometry exists only for models that
+ * are not updateable (v1db/prepmesh.c), so the boxes cannot go stale. */
+static br_bounds3_f* GroupBounds(br_geometry_stored* self, const struct v11model* model) {
+    br_bounds3_f* bounds;
+    int i, j, k;
+
+    if (model->ngroups < 2) {
+        return NULL; /* the model's own test covers it */
+    }
+    bounds = BrResAllocate(self, model->ngroups * sizeof(*bounds), BR_MEMORY_APPLICATION);
+    for (i = 0; i < model->ngroups; i++) {
+        const struct v11group* group = &model->groups[i];
+
+        for (k = 0; k < 3; k++) {
+            float lo = 0.0f, hi = 0.0f;
+
+            for (j = 0; j < group->nvertices; j++) {
+                float v = group->vertices[j].p.v[k];
+
+                lo = j == 0 || v < lo ? v : lo;
+                hi = j == 0 || v > hi ? v : hi;
+            }
+            bounds[i].min.v[k] = lo;
+            bounds[i].max.v[k] = hi;
+        }
+    }
+    return bounds;
+}
 
 #define F(f) offsetof(br_geometry_stored, f)
 static struct br_tv_template_entry templateEntries[] = {
@@ -42,6 +79,7 @@ br_geometry_stored* GeometryStoredDCAllocate(br_geometry_v1_model* gv1model, con
     self->gv1model = gv1model;
     self->model = model;
     self->shared = BR_TRUE;
+    self->group_bounds = GroupBounds(self, model);
     ObjectContainerAddFront(gv1model->renderer_facility, (br_object*)self);
     return self;
 }
@@ -95,6 +133,8 @@ typedef struct dc_projection {
     float mu, mv, mtu, nu, nv, mtv;
     float fixed_z; /* > 0: depth forced for the whole group */
     br_uint_32 argb;
+    float x0, x1, y0, y1; /* the target's rectangle, for the outcodes */
+    float min_invw;       /* 1 / far distance; 0: none */
 } dc_projection;
 
 /* Each vertex of a group once, instead of once per face that uses it. A vertex
@@ -122,7 +162,8 @@ void DCProjectVertices(pvr_vertex_t* out, const br_vector4* clip, const fmt_vert
         out->u = src[i].map.v[0] * p->mu + src[i].map.v[1] * p->mv + p->mtu;
         out->v = src[i].map.v[0] * p->nu + src[i].map.v[1] * p->nv + p->mtv;
         out->argb = p->argb;
-        out->oargb = 0;
+        out->oargb = (p->x0 > out->x ? 16 : 0) | (out->x > p->x1 ? 8 : 0) | (p->y0 > out->y ? 4 : 0)
+            | (out->y > p->y1 ? 2 : 0) | (p->min_invw > invw ? 1 : 0);
     }
 }
 #endif
@@ -138,6 +179,7 @@ typedef struct dc_run {
     float facing;
     int one_sided;
     dc_strip strip;
+    float min_area; /* one-sided faces: twice the screen area they must exceed */
 } dc_run;
 
 /* Stops with faces left when the list is full or the next one needs clipping. */
@@ -155,9 +197,12 @@ void DCEmitFaces(dc_run* run) {
         if (!(a->flags && b->flags && c->flags)) {
             return;
         }
+        if (a->oargb & b->oargb & c->oargb) {
+            continue; /* all three beyond the same edge */
+        }
         /* the sign of the homogeneous test below, in screen space */
         if (run->one_sided
-            && !(((b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y)) * run->facing > 0.0f)) {
+            && !(((b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y)) * run->facing > run->min_area)) {
             continue;
         }
         n = DCStripAdd(&run->strip, v, run->left > 1 ? run->face[1].vertices : NULL, order);
@@ -518,8 +563,15 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
     if (nplanes == 0) {
         dc_projection p = { view.near_w, view.hw, -view.hh, view.cx, view.cy,
-            mu, mv, mtu, nu, nv, mtv, view.fixed_z, argb };
+            mu, mv, mtu, nu, nv, mtv, view.fixed_z, argb,
+            view.cx - view.hw, view.cx + view.hw, view.cy - view.hh, view.cy + view.hh, 0.0f };
         int i;
+
+        /* nothing beyond the yon: the PVR has no far plane of its own */
+        if (view.fixed_z <= 0.0f && !depth_off && state->matrix.yon_z > 0.0f) {
+            p.min_invw = 1.0f
+                / (state->matrix.yon_z * (gDCWorldPass && list == PVR_LIST_TR_POLY ? DC_BLEND_YON : 1.0f));
+        }
 
         proj = (pvr_vertex_t*)(((uintptr_t)(clip + group->nvertices) + 31) & ~(uintptr_t)31);
         DCProjectVertices(proj, clip, group->vertices, group->nvertices, &p);
@@ -531,7 +583,9 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     }
 
     emit.proj = proj;
-    emit.facing = facing;
+    /* sign only, so that min_area is in pixels */
+    emit.facing = facing > 0.0f ? 1.0f : facing < 0.0f ? -1.0f : 0.0f;
+    emit.min_area = gDCWorldPass && !depth_off && view.fixed_z <= 0.0f ? DC_MIN_AREA : 0.0f;
     emit.one_sided = one_sided;
     emit.strip.a = emit.strip.b = -1;
     for (f = 0; f < group->nfaces; f++) {
@@ -635,14 +689,19 @@ static struct br_tv_template* BR_CMETHOD_DECL(br_geometry_stored_dc, templateQue
     return self->device->templates.geometryStoredTemplate;
 }
 
-static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_stored* self, br_renderer* renderer,
-    struct br_renderer_state_stored* default_state) {
+/* All the groups; with `bounds`, those outside the view are skipped before
+ * their vertices are transformed. */
+static void RenderGroups(br_geometry_stored* self, br_renderer* renderer,
+    struct br_renderer_state_stored* default_state, const br_bounds3_f* bounds) {
     int i;
 
     StateDCUpdateModel(&renderer->state.cache, &renderer->state.current->matrix);
     for (i = 0; i < self->model->ngroups; ++i) {
         dc_groupinfo groupinfo;
 
+        if (bounds != NULL && DCFrustumTest(&renderer->state.cache.model.mvp, &bounds[i]) == 0) {
+            continue;
+        }
         groupinfo.group = self->model->groups + i;
         groupinfo.stored = (br_renderer_state_stored*)groupinfo.group->stored;
         groupinfo.default_state = default_state;
@@ -656,6 +715,18 @@ static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_store
         StoredDCRenderGroup(self, renderer, &groupinfo);
     }
     renderer->frame_stats.model_count++;
+}
+
+/* The model crosses the edge of the view: its groups are tested one by one. */
+static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_stored* self, br_renderer* renderer,
+    struct br_renderer_state_stored* default_state) {
+    RenderGroups(self, renderer, default_state, self->group_bounds);
+    return BRE_OK;
+}
+
+static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, renderOnScreen)(br_geometry_stored* self,
+    br_renderer* renderer, struct br_renderer_state_stored* default_state) {
+    RenderGroups(self, renderer, default_state, NULL);
     return BRE_OK;
 }
 
@@ -675,6 +746,7 @@ br_error GeometryStoredDCRenderImmediate(br_geometry_v1_model* gv1model, br_rend
     self.gv1model = gv1model;
     self.model = model;
     self.shared = BR_TRUE;
+    self.group_bounds = NULL; /* these change shape between draws */
     return BR_CMETHOD_REF(br_geometry_stored_dc, render)(&self, r, default_state);
 }
 
@@ -699,5 +771,5 @@ static const struct br_geometry_stored_dispatch geometryStoredDispatch = {
     ._queryAllSize = BR_CMETHOD_REF(br_object, queryAllSize),
 
     ._render = BR_CMETHOD_REF(br_geometry_stored_dc, render),
-    ._renderOnScreen = BR_CMETHOD_REF(br_geometry_stored_dc, render),
+    ._renderOnScreen = BR_CMETHOD_REF(br_geometry_stored_dc, renderOnScreen),
 };

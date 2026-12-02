@@ -19729,8 +19729,8 @@ extern int C2_NAKED C2_HOOK_FASTCALL ClampObjectSpin(tPhysics_object* pObject) {
         partner->omega.v[2] /= 2.0f * a;
     }
     ApplySpinDampingFactor(pObject, a * a);
-    if (*(int*)&pObject->field_0x191[7] != 0) {
-        ((void (C2_HOOK_FASTCALL *)(tPhysics_object*))*(int*)&pObject->field_0x191[7])(pObject);
+    if (pObject->field_0x198 != 0) {
+        ((void (C2_HOOK_FASTCALL *)(tPhysics_object*))(uintptr_t)pObject->field_0x198)(pObject);
     }
     return 1;
 #else

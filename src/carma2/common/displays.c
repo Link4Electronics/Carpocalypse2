@@ -5246,6 +5246,18 @@ int C2_NAKED C2_HOOK_FASTCALL MungeHeadupWidth(tHeadup* pHeadup) {
 #endif
 }
 
+/* The race headups use slots 16..37 of a row of 20. With the cockpit off that
+ * reads the other row; with it on the original reads past the table, so stay
+ * on the last row instead. */
+static tHeadup_slot* HeadupSlot(int pCockpit, int pSlot) {
+    int n = pCockpit * 20 + pSlot;
+
+    if (n >= 40) {
+        n -= 20;
+    }
+    return &gProgram_state.current_car.headup_slots[0][0] + n;
+}
+
 // FUNCTION: CARMA2_HW 0x00449fd0
 int C2_NAKED C2_HOOK_FASTCALL NewTextHeadupSlot2(int pSlot_index, int pFlash_rate, int pLifetime, int pFont_index, const char* pText, int pQueue_it) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -5273,7 +5285,7 @@ int C2_NAKED C2_HOOK_FASTCALL NewTextHeadupSlot2(int pSlot_index, int pFlash_rat
     if (pSlot_index == 4) {
         gLast_centre_headup = time;
     }
-    headup_slot = &gProgram_state.current_car.headup_slots[gProgram_state.cockpit_on][pSlot_index];
+    headup_slot = HeadupSlot(gProgram_state.cockpit_on, pSlot_index);
     the_headup = &gHeadups[index];
     the_headup->data.coloured_text_info.coloured_font = &gFonts[-pFont_index];
     if (pSlot_index == 4) {
@@ -5540,7 +5552,7 @@ int C2_HOOK_FASTCALL NewImageHeadupSlot(int pSlot_index, int pFlash_rate, int pL
 
     index = FindAHeadupHoleWoofBarkSoundsABitRude(pSlot_index);
     if (index >= 0) {
-        headup_slot = &gProgram_state.current_car.headup_slots[gProgram_state.cockpit_on][pSlot_index];
+        headup_slot = HeadupSlot(gProgram_state.cockpit_on, pSlot_index);
         the_headup = &gHeadups[index];
         the_headup->type = eHeadup_image;
         the_headup->slot_index = pSlot_index;
@@ -7360,11 +7372,9 @@ void C2_NAKED C2_HOOK_FASTCALL UpdateHeadupPositions(void) {
     int cockpit_image_index;
     int count;
     tHeadup* headup;
-    tHeadup_slot* headup_slots;
 
     cockpit_on = gProgram_state.cockpit_on;
     cockpit_image_index = gProgram_state.cockpit_image_index;
-    headup_slots = &gProgram_state.current_car.headup_slots[0][0];
     for (headup = &gHeadups[0], count = 37; count != 0; count--, headup++) {
         int side_a;
         int side_b;
@@ -7381,10 +7391,10 @@ void C2_NAKED C2_HOOK_FASTCALL UpdateHeadupPositions(void) {
             side_a = 0;
             side_b = 1;
         }
-        x_delta = headup_slots[headup->slot_index + side_a * 20].x
-                - headup_slots[headup->slot_index + side_b * 20].x;
-        y_delta = headup_slots[headup->slot_index + side_a * 20].y
-                - headup_slots[headup->slot_index + side_b * 20].y;
+        x_delta = HeadupSlot(side_a, headup->slot_index)->x
+                - HeadupSlot(side_b, headup->slot_index)->x;
+        y_delta = HeadupSlot(side_a, headup->slot_index)->y
+                - HeadupSlot(side_b, headup->slot_index)->y;
         headup->original_x += x_delta;
         headup->x += x_delta;
         headup->y += y_delta;

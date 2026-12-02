@@ -168,6 +168,8 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
      * pause menu without then activating an item in it */
     static int held[PAD_BUTTONS];
     static tPad_shift shift = PAD_SHIFT_INIT;
+    static tFrontend_spec* clicked_menu;
+    static unsigned long long return_until;
     maple_device_t* dev = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
     const kbd_state_t* kbd = dev != NULL ? (kbd_state_t*)maple_dev_status(dev) : NULL;
     cont_state_t* pad = Pad(0);
@@ -202,7 +204,14 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                     DCPadRelease(&shift, j, now);
                 }
                 held[j] = 0;
-                gClick = kPad_map[j].button == CONT_A ? 0 : gClick;
+                if (kPad_map[j].button == CONT_A && gClick) {
+                    gClick = 0;
+                    /* some items are only marked by a click and wait for Return:
+                     * if it opened no other menu, send it */
+                    if (!racing && gCurrent_frontend_spec == clicked_menu) {
+                        return_until = now + 60;
+                    }
+                }
                 continue;
             }
             if (held[j] == 0 && !racing && chording) {
@@ -218,6 +227,7 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                     gMouse_in_use = 1;
                     held[j] = -1; /* no key until let go */
                     gClick = 1;
+                    clicked_menu = gCurrent_frontend_spec;
                 } else if (kPad_map[j].button == CONT_A) {
                     gPointer_used = 0; /* the pointer is over nothing: A is Return, as Start is */
                 }
@@ -239,6 +249,9 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                 down[held[j] - 1] = 1;
             }
         }
+        if (!racing && now < return_until) {
+            down[kKey_return] = 1;
+        }
         if (racing && now < shift.tap_until && ActionKey(shift.tap) >= 0) {
             down[ActionKey(shift.tap)] = 1;
         }
@@ -255,6 +268,29 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
         }
     }
 
+#ifdef CARPOCALYPSE2_DC_AUTOPLAY
+    /* Unattended test drive: Return through the menus, then full throttle with
+     * the wheel changing and a spell of reverse every so often. */
+    {
+        extern int gKey_mapping[77];
+        const unsigned long long t = timer_ms_gettime64();
+
+        if (!DCRaceActive() || InMenu() || gRace_finished) {
+            down[kKey_return] = t % 1500 < 150;
+        } else {
+            const int back = t % 17000 > 14500;
+            const unsigned turn = (unsigned)(t / 2300) % 5; /* 1 left, 3 right */
+            const int keys[3] = { turn == 1 ? gKey_mapping[47] : turn == 3 ? gKey_mapping[48] : -1,
+                back ? -1 : gKey_mapping[49], back ? gKey_mapping[50] : -1 };
+
+            for (i = 0; i < 3; i++) {
+                if (keys[i] >= 0 && keys[i] < 151) {
+                    down[keys[i]] = 1;
+                }
+            }
+        }
+    }
+#endif
     gKeys_pressed = 0;
     for (i = 0; i < 151; i++) {
         if (gKey_to_hid[i] == 0) {

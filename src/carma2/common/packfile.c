@@ -1,3 +1,6 @@
+#ifdef __DREAMCAST__
+#include <kos/thread.h>
+#endif
 #include "packfile.h"
 
 #include "loading1.h"
@@ -243,12 +246,42 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
         DropPackCache();
         DropPackReader();
         strcpy(gPackFilePaths[twt], twatFilePath);
-        fileSize = sizeof(tTwatHeader) + ReadU32(f) * sizeof(tTwatFileHeader);
-#endif
+        /* a failed disc read leaves the count as garbage (a 3 GB allocation was
+         * seen): read the directory again, and give up cleanly if it stays bad */
+        {
+            int attempt;
+
+            for (attempt = 0; ; attempt++) {
+                tU32 count;
+
+                clearerr(f);
+                rewind(f);
+                ReadU32(f);
+                count = ReadU32(f);
+                if (!ferror(f) && !feof(f) && count <= 0x4000) {
+                    fileSize = sizeof(tTwatHeader) + count * sizeof(tTwatFileHeader);
+                    rewind(f);
+                    gTwatVfsMountPoints[twt].header = BrMemAllocate(fileSize, kMem_packed_file);
+                    if (fread(gTwatVfsMountPoints[twt].header, fileSize, 1, f) == 1) {
+                        break;
+                    }
+                    BrMemFree(gTwatVfsMountPoints[twt].header);
+                    gTwatVfsMountPoints[twt].header = NULL;
+                }
+                if (attempt == 3) {
+                    printf("[disc] cannot read the directory of %s\n", twatFilePath);
+                    fclose(f);
+                    return -1;
+                }
+                thd_sleep(100);
+            }
+        }
+#else
         rewind(f);
 
         gTwatVfsMountPoints[twt].header = BrMemAllocate(fileSize, kMem_packed_file);
         fread(gTwatVfsMountPoints[twt].header, fileSize, 1, f);
+#endif
         SplungeSomeData(gTwatVfsMountPoints[twt].header, fileSize);
         gTwatVfsMountPoints[twt].data = (tU8*)gTwatVfsMountPoints[twt].header;
         fclose(f);

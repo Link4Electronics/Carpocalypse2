@@ -105,6 +105,22 @@ void DCVideoClose(HVIDEO hVideo) {
 /* set by the platform layer while the world is drawn: its polygons get table fog */
 int gDCFogOn;
 
+/* set by the game around the race's world pass (graphics.c): objects under
+ * gDCSizeCull pixels are skipped, as are far translucent and tiny faces */
+int gDCWorldPass;
+float gDCSizeCull;
+/* peak bytes of the opaque and translucent lists, for the on-screen meter */
+size_t gDCListPeak[2];
+
+/* opaque list of the current frame, for DCTrackListFull() */
+static size_t gOpUsed, gOpSize = 1;
+
+/* The track stops adding far columns here, leaving room for what is drawn
+ * after it (cars, people, props). */
+int DCTrackListFull(void) {
+    return gOpUsed >= gOpSize / 5 * 4;
+}
+
 /* time the CPU spent waiting for the PVR and vblank, for the on-screen meter */
 uint64_t gDCPvrWaitUs;
 /* set while drawing a frame whose 2D layer will not be shown (see DCVideoPresent) */
@@ -121,6 +137,8 @@ static void FrameBegin(HVIDEO hVideo) {
     }
     pvr_scene_begin();
     memset(hVideo->listUsed, 0, sizeof(hVideo->listUsed));
+    gOpUsed = 0;
+    gOpSize = hVideo->listSize[PVR_LIST_OP_POLY];
     hVideo->frameOpen = 1;
 }
 
@@ -139,6 +157,14 @@ void* DCVideoListReserve(HVIDEO hVideo, pvr_list_t list, size_t bytes) {
 
 void DCVideoListCommit(HVIDEO hVideo, pvr_list_t list, size_t bytes) {
     hVideo->listUsed[list] += bytes;
+    if (list == PVR_LIST_OP_POLY) {
+        gOpUsed = hVideo->listUsed[list];
+        if (gOpUsed > gDCListPeak[0]) {
+            gDCListPeak[0] = gOpUsed;
+        }
+    } else if (list == PVR_LIST_TR_POLY && hVideo->listUsed[list] > gDCListPeak[1]) {
+        gDCListPeak[1] = hVideo->listUsed[list];
+    }
     pvr_vertbuf_written(list, bytes);
 }
 
@@ -441,7 +467,7 @@ static void BackdropQuad(HVIDEO hVideo) {
         v->flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
         v->x = (i & 1) ? 640.0f : 0.0f;
         v->y = (i & 2) ? 480.0f : 0.0f;
-        v->z = DC_Z_BACK;
+        v->z = 0.0002f; /* KOS draws its background plane at 0.0001: DC_Z_BACK is behind it */
         v->u = (i & 1) ? 640.0f / 1024 : 0.0f;
         v->v = (i & 2) ? 480.0f / 512 : 0.0f;
         v->argb = 0xffffffff;

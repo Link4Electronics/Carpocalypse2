@@ -4993,6 +4993,27 @@ void C2_NAKED C2_HOOK_FASTCALL MapStuffBeforeRender(void) {
 #ifdef __DREAMCAST__
 void DCFogWorldBegin(int pColour, float pStart, float pEnd); /* dc_fog.c */
 void DCFogWorldEnd(void);
+extern int gDCWorldPass;  /* dcrend/video.c */
+extern float gDCSizeCull; /* dcrend/video.c */
+
+/* Where the level's depth cue turns solid nothing else can be seen: the yon
+ * comes in to there. */
+static void DCClampYonToFog(br_camera* pCamera_data) {
+    br_scalar end;
+
+    switch (gProgram_state.current_depth_effect.type) {
+    case eDepth_effect_darkness:
+    case eDepth_effect_fog:
+    case eDepth_effect_colour:
+        end = DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end);
+        if (end > DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start) && end < pCamera_data->yon_z) {
+            pCamera_data->yon_z = end;
+        }
+        break;
+    default:
+        break;
+    }
+}
 
 /* The depth cue the retail game puts on its materials (FogAccordingToGPSCDE),
  * given to the PVR as one fog for the whole world pass. */
@@ -5121,7 +5142,10 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
     }
     FixificateClipulatingPlaneyThings();
 #ifdef __DREAMCAST__
+    DCClampYonToFog(camera_data); /* after the sky; original_yon is restored below */
     DCStartWorldFog();
+    gDCWorldPass = 1;
+    gDCSizeCull = 1.5f;
 #endif
     BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);
     for (i = CARPOCALYPSE2_ASIZE(gOther_selfs); i > 0; i--) {
@@ -5144,6 +5168,8 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
     BrZbsSceneRenderEnd();
 #ifdef __DREAMCAST__
     DCFogWorldEnd();
+    gDCWorldPass = 0;
+    gDCSizeCull = 0.0f;
 #endif
     CancelificateClipulatingPlaneyThings();
     camera_data->yon_z = original_yon;
@@ -6229,7 +6255,13 @@ void C2_NAKED C2_HOOK_FASTCALL DrawMapBlip(br_pixelmap* pScreen, tCar_spec* pCar
             colours[0] = PaletteEntry16Bit(gRender_palette, pColour);
             colours[1] = PaletteEntry16Bit(gRender_palette, colours[1]);
         }
+#ifdef CARPOCALYPSE2_FIX_BUGS
+        /* the blink: the original reads colours[0x100], 1 KB up the stack
+         * (0x496539), which on the Dreamcast can be past the end of RAM */
+        colour = colours[(pTime & 0x100) != 0];
+#else
         colour = colours[pTime & 0x100];
+#endif
         if (gNet_mode != eNet_mode_none
                 && gCurrent_net_game->type == eNet_game_type_foxy
                 && pCar == gNet_players[gIt_or_fox].car) {

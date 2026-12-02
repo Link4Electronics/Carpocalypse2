@@ -58,6 +58,37 @@ void __wrap_free(void* pPtr) {
     __real_free(pPtr);
 }
 
+/* The compiler's checks (-fsanitize in the top CMakeLists): each faulty source
+ * line is written once on the serial line, and the game goes on. */
+typedef struct {
+    const char* file;
+    uint32_t line, column;
+} tSource_location;
+
+static void Sanitizer(const tSource_location* pAt, const char* pWhat, long pValue) {
+    static const tSource_location* seen[256];
+    static unsigned count;
+    unsigned i;
+
+    for (i = 0; i < count; i++) {
+        if (seen[i] == pAt) {
+            return;
+        }
+    }
+    if (count < 256) {
+        seen[count++] = pAt;
+        printf("[ubsan] %s:%u %s %ld (0x%lx)\n", pAt->file, (unsigned)pAt->line, pWhat, pValue, (unsigned long)pValue);
+    }
+}
+
+void __ubsan_handle_out_of_bounds(const tSource_location* pData, uintptr_t pIndex) {
+    Sanitizer(pData, "index out of bounds", (long)pIndex);
+}
+
+void __ubsan_handle_type_mismatch_v1(const tSource_location* pData, uintptr_t pPointer) {
+    Sanitizer(pData, pPointer == 0 ? "null access" : "misaligned access", (long)pPointer);
+}
+
 static void* Watch(void* pArg) {
     unsigned least_ram = ~0u, least_vram = ~0u;
     const uint8_t* bottom = (const uint8_t*)(_arch_mem_top - STACK_WATCH);

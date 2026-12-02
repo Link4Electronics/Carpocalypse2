@@ -111,9 +111,18 @@ if(NOT MSVC)
 endif()
 
 option(CARPOCALYPSE2_DC_STRICT "Dreamcast test build: MMU, garbage in fresh memory, memory log" OFF)
+option(CARPOCALYPSE2_DC_AUTOPLAY "Dreamcast test build: drives itself, no controller needed" OFF)
+if(CARPOCALYPSE2_DC_AUTOPLAY)
+    add_compile_definitions(CARPOCALYPSE2_DC_AUTOPLAY)
+endif()
 if(CARPOCALYPSE2_DC_STRICT)
     add_compile_definitions(CARPOCALYPSE2_DC_STRICT)
     add_compile_options(-ftrivial-auto-var-init=pattern)
+    if(DREAMCAST)
+        # out of range array indices: dc_strict.c reports them (alignment and null
+        # checks do not fit in 16 MB with a race loaded)
+        add_compile_options($<$<COMPILE_LANGUAGE:C>:-fsanitize=bounds-strict>)
+    endif()
 endif()
 
 if(CARPOCALYPSE2_VENDORED)

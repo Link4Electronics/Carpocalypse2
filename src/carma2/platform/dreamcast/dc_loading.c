@@ -320,6 +320,9 @@ static void* Run(void* pArg) {
             }
             DrawPrompt((unsigned)(now - start));
             accepted |= pressed & 4;
+#ifdef CARPOCALYPSE2_DC_AUTOPLAY
+            accepted = 1; /* unattended test: nobody presses A */
+#endif
         }
         if (full > 0) {
             full--;

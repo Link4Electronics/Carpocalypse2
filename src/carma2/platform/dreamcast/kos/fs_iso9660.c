@@ -764,7 +764,7 @@ static ssize_t iso_read(void *h, void *buf, size_t bytes) {
                 c = cdrom_stream_request(outbuf, toread, 1);
 
                 if(c) {
-                    goto read_error;
+                    goto stream_failed;
                 }
                 cdrom_stream_progress(&remain_size);
                 // dbglog(DBG_DEBUG, "Stream request: read=%d remain=%d out=%p fd=%p\n",
@@ -794,7 +794,7 @@ static ssize_t iso_read(void *h, void *buf, size_t bytes) {
                 c = cdrom_stream_request(outbuf, toread, 1);
 
                 if(c) {
-                    goto read_error;
+                    goto stream_failed;
                 }
                 cdrom_stream_progress(&remain_size);
                 // dbglog(DBG_DEBUG, "Stream request: read=%d remain=%d out=%p fd=%p\n",
@@ -821,7 +821,7 @@ static ssize_t iso_read(void *h, void *buf, size_t bytes) {
 
             c = cdrom_stream_request(fd->stream_data, 32, 0);
             if(c) {
-                goto read_error;
+                goto stream_failed;
             }
 
             thd_poll((thd_cb_t)iso_stream_done, &remain_size, 0);
@@ -878,6 +878,14 @@ end_loop:
         trx_iso_read_observer(fd->trx_name, (size_t)rv);
 
     return rv;
+
+stream_failed:
+    /* "Previous DMA request is in progress": give the stream up and read the
+       same bytes through the plain sector path instead of failing the read,
+       which the game does not survive. */
+    dbglog(DBG_WARNING, "fs_iso9660: stream request failed, reading by sectors\n");
+    iso_abort_stream();
+    goto read_loop;
 
 read_error:
     errno = EIO;

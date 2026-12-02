@@ -14,8 +14,10 @@
 !                        const dc_projection* p) stack
 !
 ! dc_projection: near_w, hw, -hh, cx, cy, mu, mv, mtu, nu, nv, mtv, fixed_z
-! (12 floats), then the argb word. A vertex behind the near plane only gets
-! flags = 0; the others get flags = PVR_CMD_VERTEX and every field.
+! (12 floats), the argb word, then x0, x1, y0, y1, min_invw. A vertex behind the
+! near plane only gets flags = 0; the others get flags = PVR_CMD_VERTEX and every
+! field. oargb (not read by the PVR: no offset colour here) is the outcode:
+! 16 left of x0, 8 right of x1, 4 above y0, 2 below y1, 1 beyond 1/min_invw.
     .align 2
     .globl _DCProjectVertices
     .type _DCProjectVertices, @function
@@ -41,9 +43,11 @@ _DCProjectVertices:
     fmov.s  @r3+, fr13          ! nv
     fmov.s  @r3+, fr14          ! mtv
     fmov.s  @r3, fr15           ! fixed_z; r3 stays on it
-    mov     r3, r2
-    add     #4, r2
-    mov.l   @r2, r2             ! argb
+    mov.l   r8, @-r15
+    mov.l   r9, @-r15
+    mov     r3, r8
+    add     #4, r8
+    mov.l   @r8+, r2            ! argb; r8: the outcode bounds
     fldi0   fr0
     fcmp/gt fr0, fr15
     movt    r1                  ! r1: depth is forced
@@ -69,9 +73,7 @@ _DCProjectVertices:
     fmov.s  @r6+, fr0           ! map v
     fmac    fr0, fr10, fr1      ! u
     fmac    fr0, fr13, fr2      ! v
-    add     #32, r4             ! u, v, argb, oargb, written backwards
-    fldi0   fr0
-    fmov.s  fr0, @-r4
+    add     #28, r4             ! u, v, argb, written backwards
     mov.l   r2, @-r4
     fmov.s  fr2, @-r4
     fmov.s  fr1, @-r4
@@ -84,6 +86,23 @@ _DCProjectVertices:
     fmul    fr6, fr1
     fadd    fr7, fr0            ! screen x
     fadd    fr8, fr1            ! screen y
+    mov     #0, r9              ! outcode, one bit per test
+    fmov.s  @r8+, fr2           ! x0
+    fcmp/gt fr0, fr2
+    rotcl   r9
+    fmov.s  @r8+, fr2           ! x1
+    fcmp/gt fr2, fr0
+    rotcl   r9
+    fmov.s  @r8+, fr2           ! y0
+    fcmp/gt fr1, fr2
+    rotcl   r9
+    fmov.s  @r8+, fr2           ! y1
+    fcmp/gt fr2, fr1
+    rotcl   r9
+    fmov.s  @r8, fr2            ! min_invw
+    fcmp/gt fr3, fr2
+    rotcl   r9
+    add     #-16, r8
     tst     r1, r1
     bt      2f
     fmov.s  @r3, fr3            ! forced depth
@@ -91,6 +110,7 @@ _DCProjectVertices:
     fmov.s  fr1, @-r4
     fmov.s  fr0, @-r4
     mov.l   r0, @-r4
+    mov.l   r9, @(28,r4)        ! outcode
     add     #32, r4             ! next output vertex
     dt      r7
     bf/s    1b
@@ -104,7 +124,9 @@ _DCProjectVertices:
     dt      r7
     bf/s    1b
     add     #20, r6             ! (delay slot) next map
-4:  fmov.s  @r15+, fr15
+4:  mov.l   @r15+, r9
+    mov.l   @r15+, r8
+    fmov.s  @r15+, fr15
     fmov.s  @r15+, fr14
     fmov.s  @r15+, fr13
     fmov.s  @r15+, fr12

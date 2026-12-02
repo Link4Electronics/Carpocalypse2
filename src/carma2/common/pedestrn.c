@@ -1304,13 +1304,11 @@ int C2_HOOK_FASTCALL GetPedPosition(int pIndex, br_vector3* pPos) {
 
 // FUNCTION: CARMA2_HW 0x00403eb0
 void C2_HOOK_FASTCALL ClearOutMorphs(void) {
-    int* p;
+    int i;
 
-    p = (int*)&gPed_morphs[0].field_0x4;
-    do {
-        *p = 0;
-        p += sizeof(tPed_morph) / sizeof(int);
-    } while ((int)p < (int)&gPed_morphs[20].field_0x4);
+    for (i = 0; i < CARPOCALYPSE2_ASIZE(gPed_morphs); i++) {
+        gPed_morphs[i].field_0x4 = 0;
+    }
 }
 
 // FUNCTION: CARMA2_HW 0x00403ed0
@@ -11132,11 +11130,14 @@ static int DCPedDamaged(const tPedestrian* pPed) {
             && DCRamPointer(pPed->character->personality->form)) {
         form = pPed->character->personality->form;
         bones = pPed->character->personality->form->count_bones;
-        if (bones <= 32) {
+        const void* matrices = pPed->character->field_0xe8;
+
+        if (bones <= 32 && (matrices == NULL || DCRamPointer(matrices))) {
             return 0;
         }
     }
     snprintf(text, sizeof(text), "peaton %p dibujo %p forma %p huesos %d", (const void*)pPed, character, form, bones);
+    /* with huesos <= 32 it is the bone matrices pointer that is damaged */
     DCWarn(text);
     return 1;
 }
@@ -11146,6 +11147,11 @@ void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
     // GLOBAL: CARMA2_HW 0x006a0428
     static tU32 last_bleed_giblet_time;
 
+#ifdef __DREAMCAST__
+    if (DCPedDamaged(pPed)) { /* before anything is read through it */
+        return;
+    }
+#endif
     if (GET_PED_COLLISION_OBJECT(pPed)->last_special_volume != NULL && GET_PED_COLLISION_OBJECT(pPed)->last_special_volume->gravity_multiplier < 1.f) {
         return;
     }
@@ -11202,9 +11208,31 @@ void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
                     BrVector3Copy(&bone_look, (br_vector3*)bone_matrix->m[0]);
                     DoSpurt(bone_matrix, &pPed->character->personality->bones[i].field_0x20, &bone_look, &object->v);
                 }
-                other_bone_index = pPed->character->personality->form->bones[0].indices[i];
+                /* the parent bone (0x4d5272 in the original) */
+                other_bone_index = pPed->character->personality->form->bones[i].indices[0];
+#ifdef __DREAMCAST__
+                /* a root (-1) or damaged parent would index outside the bones */
+                if (other_bone_index < 0 || other_bone_index >= pPed->character->personality->form->count_bones) {
+                    char text[64];
+                    void DCWarn(const char* pText);
+
+                    snprintf(text, sizeof(text), "peaton %p hueso %d padre %d", (void*)pPed, i, other_bone_index);
+                    DCWarn(text);
+                    continue;
+                }
+#endif
                 if (pPed->character->field_0xc & gPow2_array[other_bone_index]) {
                     bone_v = &pPed->character->personality->form[0].boned_physicing[pPed->character->field_0x6].collision_infos[other_bone_index]->v;
+#ifdef __DREAMCAST__
+                    if (!DCRamPointer(bone_v)) {
+                        char text[64];
+                        void DCWarn(const char* pText);
+
+                        snprintf(text, sizeof(text), "peaton %p padre %d velocidad %p", (void*)pPed, other_bone_index, (void*)bone_v);
+                        DCWarn(text);
+                        continue;
+                    }
+#endif
                     if (pPed->field_0x0c->field_0x23[i] == 0) {
                         continue;
                     }
@@ -11243,7 +11271,7 @@ void C2_HOOK_FASTCALL ScarePedestrian(tPedestrian* pPed, tU32 pTime, int pArg3, 
     pPed->action = pPed->action;
     if (((pPed->action != ePed_action_running && pPed->action != ePed_action_panicking) || pArg4) && pPed->action != ePed_action_getting_up) {
         if (pArg3) {
-            SetPedMove(pPed, gPed_move_fsm[114][IRandomBetween(0, 7)], -1, 0, 1, pTime, ePed_action_panicking);
+            SetPedMove(pPed, (&gPed_move_fsm[0][0])[114 * 7 + IRandomBetween(0, 7)], -1, 0, 1, pTime, ePed_action_panicking);
             MakePedNoise(pPed, 6, 0, NULL);
             SetPedHeadAnim(pPed, &gScare_ped_anim_sequence, pTime);
         } else {
@@ -29848,7 +29876,7 @@ found_target:
         RescanPedProximity(pPed, NULL);
         if (pPed->action != ePed_action_running && pPed->action != ePed_action_panicking
                 && pPed->action != ePed_action_getting_up) {
-            SetPedMove(pPed, gPed_move_fsm[114][IRandomBetween(0, 7)], -1, 0, 1, pTime, 2);
+            SetPedMove(pPed, (&gPed_move_fsm[0][0])[114 * 7 + IRandomBetween(0, 7)], -1, 0, 1, pTime, 2);
             MakePedNoise(pPed, 6, 0, NULL);
             if (pPed->hit_points > 0 && pPed->field_0x0c != NULL) {
                 pPed->field_0x0c->field_0x1c = &gScare_ped_anim_sequence;
@@ -29905,7 +29933,7 @@ found_target:
     }
     if (pPed->action != ePed_action_running && pPed->action != ePed_action_panicking
             && pPed->action != ePed_action_getting_up) {
-        SetPedMove(pPed, gPed_move_fsm[114][IRandomBetween(0, 7)], -1, 0, 1, pTime, 2);
+        SetPedMove(pPed, (&gPed_move_fsm[0][0])[114 * 7 + IRandomBetween(0, 7)], -1, 0, 1, pTime, 2);
         MakePedNoise(pPed, 6, 0, NULL);
         if (pPed->hit_points > 0 && pPed->field_0x0c != NULL) {
             ped_cache->field_0x1c = &gScare_ped_anim_sequence;

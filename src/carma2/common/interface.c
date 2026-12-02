@@ -5581,7 +5581,7 @@ int C2_HOOK_FASTCALL FrontEndProcessMenus(tFrontendMenuType pFrontendType) {
         }
 #ifdef __DREAMCAST__
         if (gFrontend_backdrop == NULL) {
-            BrPixelmapFill(gBack_screen, 0);
+            BrPixelmapFill(gBack_screen, 0xf81f); /* the key colour: the backdrop shows through */
         }
 #endif
         if (gCurrent_frontend_spec != &gFrontend_LOAD_GAME &&

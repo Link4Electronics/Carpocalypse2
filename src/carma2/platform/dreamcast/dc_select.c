@@ -69,6 +69,11 @@ void DCSelectStart(void) {
     if (gBack_screen->width != 640 || gBack_screen->height != 480 || gBack_screen->pixels == NULL) {
         return;
     }
+#ifdef CARPOCALYPSE2_DC_AUTOPLAY
+    gStart_race = 0; /* unattended test: straight into the first race */
+    (void)held; (void)count;
+    return;
+#endif
     Draw(selected);
     held = Buttons(); /* one held since the load does nothing */
     for (;;) {

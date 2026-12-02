@@ -33152,6 +33152,7 @@ float C2_NAKED C2_HOOK_FASTCALL ApplySmashTriggerEffect(tSmashable_item_spec* pS
             pActor->render_style = BR_RSTYLE_NONE;
             PipeSingleSmashModelChange(pActor, pActor->model, NULL);
             if (name != NULL && name[0] == '&'
+                    && name[1] >= '0' && name[1] <= '9' && name[2] >= '0' && name[2] <= '9' /* two digits, or it indexes outside */
                     && gSmashable_track_indexable_triggers[10 * (name[1] - '0') + (name[2] - '0')] != NULL
                     && pActor == pObject->actor) {
                 /* the object itself is gone: drop it out of the world */
@@ -33778,7 +33779,8 @@ float C2_NAKED C2_HOOK_FASTCALL BashObject(tPhysics_object* pObject, br_actor* p
 
     if (pActor != NULL) {
         identifier = pActor->identifier;
-        if (identifier != NULL && identifier[0] == '&') {
+        if (identifier != NULL && identifier[0] == '&'
+                && identifier[1] >= '0' && identifier[1] <= '9' && identifier[2] >= '0' && identifier[2] <= '9') {
             trigger = gSmashable_track_indexable_triggers[10 * (identifier[1] - '0') + (identifier[2] - '0')];
             if (trigger != NULL) {
                 if ((pArg7 == 0 && (trigger->trigger_object.number.field_0x1 & 1) && identifier[3] != '!')
@@ -33950,7 +33952,7 @@ float C2_NAKED C2_HOOK_FASTCALL SmashEnvironment(tPhysics_object* pObject, undef
     }
 
     /* actors with a numbered trigger */
-    if (actor != NULL && (name = actor->identifier) != NULL && name[0] == '&' && name[1] >= '0' && name[1] <= '9') {
+    if (actor != NULL && (name = actor->identifier) != NULL && name[0] == '&' && name[1] >= '0' && name[1] <= '9' && name[2] >= '0' && name[2] <= '9') {
         spec = gSmashable_track_indexable_triggers[10 * (name[1] - '0') + (name[2] - '0')];
         if (spec != NULL) {
             tU8 when = spec->trigger_object.number.field_0x1;

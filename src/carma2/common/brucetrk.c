@@ -37,6 +37,17 @@ br_scalar gYon_factor = 0.25f;
 // GLOBAL: CARMA2_HW 0x0074b74c
 br_material* gDefault_track_material;
 
+#ifdef __DREAMCAST__
+int DCTrackListFull(void); /* dcrend/video.c */
+/* Near columns first, and no more once the list is nearly full: what is lost is
+ * then the far end, which the fog hides, instead of the road ahead. */
+#define TRACK_ORDER(forward) (!(forward))
+#define TRACK_FULL() DCTrackListFull()
+#else
+#define TRACK_ORDER(forward) (forward)
+#define TRACK_FULL() 0
+#endif
+
 #ifdef CARPOCALYPSE2_MATCHING
 #endif
 #ifdef CARPOCALYPSE2_MATCHING
@@ -2324,10 +2335,10 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
         if ((float)fabs(pCamera_to_world->m[2][0]) > (float)fabs(pCamera_to_world->m[2][2])) {
             for (x = min_x; x <= max_x; x++) {
                 for (z = min_z; z <= max_z; z++) {
-                    idx_x = (tU8)(pCamera_to_world->m[2][0] > 0.f ? x : min_x + max_x - x);
-                    idx_z = (tU8)(pCamera_to_world->m[2][2] > 0.f ? z : min_z + max_z - z);
+                    idx_x = (tU8)(TRACK_ORDER(pCamera_to_world->m[2][0] > 0.f) ? x : min_x + max_x - x);
+                    idx_z = (tU8)(TRACK_ORDER(pCamera_to_world->m[2][2] > 0.f) ? z : min_z + max_z - z);
                     a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
-                    if (a != NULL) {
+                    if (a != NULL && !TRACK_FULL()) {
                         if (gRender_alternative_track_actors) {
                             BrZbsSceneRenderAdd(a);
                         } else {
@@ -2339,10 +2350,10 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
         } else {
             for (z = min_z; z <= max_z; z++) {
                 for (x = min_x; x <= max_x; x++) {
-                    idx_x = (tU8)(pCamera_to_world->m[2][0] > 0.f ? x : min_x + max_x - x);
-                    idx_z = (tU8)(pCamera_to_world->m[2][2] > 0.f ? z : min_z + max_z - z);
+                    idx_x = (tU8)(TRACK_ORDER(pCamera_to_world->m[2][0] > 0.f) ? x : min_x + max_x - x);
+                    idx_z = (tU8)(TRACK_ORDER(pCamera_to_world->m[2][2] > 0.f) ? z : min_z + max_z - z);
                     a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
-                    if (a != NULL) {
+                    if (a != NULL && !TRACK_FULL()) {
                         if (gRender_alternative_track_actors) {
                             BrZbsSceneRenderAdd(a);
                         } else {

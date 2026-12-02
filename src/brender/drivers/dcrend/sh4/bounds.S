@@ -7,7 +7,8 @@
 #ifdef C2_ASM_DCFrustumTest
 ! int DCFrustumTest(const br_matrix4* m,        r4
 !                   const br_bounds3_f* bounds)  r5  (min[3], max[3])
-! Returns 0 (outside), 1 (crosses a plane) or 2 (inside).
+! Returns 0 (outside), 1 (crosses a plane) or 2 (inside). With gDCSizeCull > 0,
+! a box whose projection is under that many pixels (half size) counts as outside.
 !
 ! fr7-fr9 min, fr10-fr15 max / plane: fr4 W, fr5 highest and fr6 lowest value
 ! of the plane equation over the box.
@@ -58,6 +59,28 @@
 6:
     .endm
 
+! |column \col| . D, in pixels; goes to .Lkept unless it is under the limit.
+    .macro  EXTENT col, half
+    mov     #\col, r0
+    fmov.s  @(r0,r4), fr0
+    fabs    fr0
+    fmul    fr7, fr0
+    fmov    fr0, fr4
+    mov     #(16 + \col), r0
+    fmov.s  @(r0,r4), fr0
+    fabs    fr0
+    fmac    fr0, fr8, fr4
+    mov     #(32 + \col), r0
+    fmov.s  @(r0,r4), fr0
+    fabs    fr0
+    fmac    fr0, fr9, fr4
+    mova    \half, r0
+    fmov.s  @r0, fr0
+    fmul    fr0, fr4
+    fcmp/gt fr4, fr5            ! T: under the limit
+    bf      .Lkept
+    .endm
+
     .align 2
     .globl _DCFrustumTest
     .type _DCFrustumTest, @function
@@ -76,6 +99,48 @@ _DCFrustumTest:
     PLANE   fsub, 4             ! top
     PLANE   fadd, 8             ! yon
     PLANE   fsub, 8             ! hither
+
+    mov.l   .Lsize, r1
+    fmov.s  @r1, fr6            ! gDCSizeCull
+    fldi0   fr0
+    fcmp/gt fr0, fr6
+    bf      .Lkept
+! S = min + max and D = max - min (twice the centre and the half size), so
+! extent / w below is half size over centre depth.
+    fmov    fr10, fr0
+    fsub    fr7, fr0
+    fadd    fr7, fr10
+    fmov    fr0, fr7            ! fr10 Sx, fr7 Dx
+    fmov    fr11, fr0
+    fsub    fr8, fr0
+    fadd    fr8, fr11
+    fmov    fr0, fr8            ! fr11 Sy, fr8 Dy
+    fmov    fr12, fr0
+    fsub    fr9, fr0
+    fadd    fr9, fr12
+    fmov    fr0, fr9            ! fr12 Sz, fr9 Dz
+    mov     #60, r0
+    fmov.s  @(r0,r4), fr5
+    fadd    fr5, fr5            ! 2 * m33
+    mov     #12, r0
+    fmov.s  @(r0,r4), fr0
+    fmac    fr0, fr10, fr5
+    mov     #28, r0
+    fmov.s  @(r0,r4), fr0
+    fmac    fr0, fr11, fr5
+    mov     #44, r0
+    fmov.s  @(r0,r4), fr0
+    fmac    fr0, fr12, fr5      ! fr5: twice the centre's w
+    fldi0   fr0
+    fcmp/gt fr0, fr5
+    bf      .Lkept              ! centre behind the eye
+    fmul    fr6, fr5            ! the limit
+
+    EXTENT  0, .Lhalf_width
+    EXTENT  4, .Lhalf_height
+    bra     .Lreject
+    nop
+.Lkept:
     fmov.s  @r15+, fr12
     rts
     mov     r2, r0              ! (delay slot)
@@ -83,5 +148,12 @@ _DCFrustumTest:
     fmov.s  @r15+, fr12
     rts
     mov     #0, r0              ! (delay slot)
+    .align 2
+.Lsize:
+    .long   _gDCSizeCull
+.Lhalf_width:
+    .float  320.0
+.Lhalf_height:
+    .float  240.0
     .size _DCFrustumTest, .-_DCFrustumTest
 #endif

@@ -10329,6 +10329,7 @@ pair_path:
         if (actor != NULL
                 && actor->identifier != NULL
                 && actor->identifier[0] == '&'
+                && actor->identifier[1] >= '0' && actor->identifier[1] <= '9' && actor->identifier[2] >= '0' && actor->identifier[2] <= '9' /* two digits, or it indexes outside */
                 && gSmashable_track_indexable_triggers[10 * (actor->identifier[1] - '0') + (actor->identifier[2] - '0')] != NULL) {
             BrVector3Scale(&scaled_normal, &pContacts[i].normal, pImpulses[i]);
             BrVector3Add(&contact_offset, &object1->cmpos, &pContacts[i].r1);
@@ -10338,6 +10339,7 @@ pair_path:
             if (actor != NULL
                     && actor->identifier != NULL
                     && actor->identifier[0] == '&'
+                    && actor->identifier[1] >= '0' && actor->identifier[1] <= '9' && actor->identifier[2] >= '0' && actor->identifier[2] <= '9'
                     && gSmashable_track_indexable_triggers[10 * (actor->identifier[1] - '0') + (actor->identifier[2] - '0')] != NULL) {
                 BrVector3Scale(&scaled_normal, &pContacts[i].field_0x38, pImpulses[i]);
                 BrVector3Add(&contact_offset, &object2->cmpos, &pContacts[i].r2);
