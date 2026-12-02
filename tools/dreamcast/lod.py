@@ -1,4 +1,4 @@
-"""Far models of the track (docs/dc-lod-plan.md, phases 2 and 3).
+"""Far models of the track (docs/dc-culling-lod-plan.md, phases 2 and 3).
 
 Report on the models of a level: faces, vertices and material groups of each column and
 accessory, how many faces are tiny. Reads the game from a local install; writes nothing.

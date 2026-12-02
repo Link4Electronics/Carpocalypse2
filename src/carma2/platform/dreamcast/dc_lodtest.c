@@ -1,4 +1,4 @@
-/* Dreamcast measurement build (CARPOCALYPSE2_DC_LODTEST, docs/dc-lod-plan.md, phase 1).
+/* Dreamcast measurement build (CARPOCALYPSE2_DC_LODTEST, docs/dc-culling-lod-plan.md, phase 1).
  * The world pass alternates, frame by frame, between four modes:
  *   0 as it is (1x)                       1 3x everything
  *   2 3x, far columns with their far model  3 3x without the far columns

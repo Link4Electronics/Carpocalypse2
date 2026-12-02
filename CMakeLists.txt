@@ -111,7 +111,7 @@ if(NOT MSVC)
 endif()
 
 option(CARPOCALYPSE2_DC_STRICT "Dreamcast test build: MMU, garbage in fresh memory, memory log" OFF)
-option(CARPOCALYPSE2_DC_LODTEST "Dreamcast measurement build: track distance modes (docs/dc-lod-plan.md)" OFF)
+option(CARPOCALYPSE2_DC_LODTEST "Dreamcast measurement build: track distance modes (docs/dc-culling-lod-plan.md)" OFF)
 if(CARPOCALYPSE2_DC_LODTEST)
     add_compile_definitions(CARPOCALYPSE2_DC_LODTEST)
 endif()
