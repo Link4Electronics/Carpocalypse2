@@ -2122,6 +2122,40 @@ static int LoadBakedFont(const char* pName, int pSize, int pIndex) {
     gSize_font_texture_pages += (int)header.glyphs / per_page + 1;
     return 1;
 }
+
+/* FONT.TXT's numbers of each slot's last font. With a baked font they are all
+ * that is needed from its TWT, and reading the 13 TWTs of the menu fonts again
+ * took 3 seconds on every pause. */
+static struct {
+    char name[16];
+    int graf_spec, count, spacing, offset, height, blank;
+} font_metrics[CARPOCALYPSE2_ASIZE(gPoly_fonts)];
+
+static int LoadBakedFontAgain(const char* pName, int pSize, int pIndex) {
+    tPolyFont* font = &gPoly_fonts[pIndex];
+    int i;
+
+    if (font_metrics[pIndex].graf_spec != gGraf_spec_index || strcmp(font_metrics[pIndex].name, pName) != 0) {
+        return 0;
+    }
+    BufferStoredDCResetPalette(pIndex);
+    strcpy(font->name, pName);
+    font->numberOfCharacters = font_metrics[pIndex].count;
+    font->interCharacterSpacing = font_metrics[pIndex].spacing;
+    font->asciiOffset = font_metrics[pIndex].offset;
+    font->fontCharacterHeight = font_metrics[pIndex].height;
+    font->widthOfBlank = font_metrics[pIndex].blank;
+    font->fontSize = pSize;
+    font->available = 1;
+    for (i = 0; i < CARPOCALYPSE2_ASIZE(font->glyphs); i++) {
+        font->glyphs[i].model = NULL;
+        font->glyphs[i].material = NULL;
+        font->glyphs[i].used = 0;
+        font->glyphs[i].index = 0;
+        font->glyphs[i].glyph_width = pSize;
+    }
+    return LoadBakedFont(pName, pSize, pIndex);
+}
 #endif
 
 // FUNCTION: CARMA2_HW 0x004643f0
@@ -2141,6 +2175,11 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
     int ascii;
     br_pixelmap* map;
 
+#ifdef __DREAMCAST__
+    if (LoadBakedFontAgain(pName, pSize, pIndex)) {
+        return;
+    }
+#endif
     PathCat(the_path, gApplication_path, gGraf_specs[gGraf_spec_index].data_dir_name);
     PathCat(the_path, the_path, "FONTS");
     PathCat(the_path, the_path, pName);
@@ -2185,6 +2224,15 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
     PFfclose(f);
 #ifdef __DREAMCAST__
     if (LoadBakedFont(pName, pSize, pIndex)) {
+        if (strlen(pName) < sizeof(font_metrics[0].name)) {
+            strcpy(font_metrics[pIndex].name, pName);
+            font_metrics[pIndex].graf_spec = gGraf_spec_index;
+            font_metrics[pIndex].count = gPoly_fonts[pIndex].numberOfCharacters;
+            font_metrics[pIndex].spacing = gPoly_fonts[pIndex].interCharacterSpacing;
+            font_metrics[pIndex].offset = gPoly_fonts[pIndex].asciiOffset;
+            font_metrics[pIndex].height = gPoly_fonts[pIndex].fontCharacterHeight;
+            font_metrics[pIndex].blank = gPoly_fonts[pIndex].widthOfBlank;
+        }
         ClosePackFileAndSetTiffLoading(twt);
         return;
     }
