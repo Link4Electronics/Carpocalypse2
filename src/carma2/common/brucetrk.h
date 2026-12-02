@@ -87,4 +87,8 @@ intptr_t C2_HOOK_CDECL FoundAnActor(br_actor* pActor, void* pContext);
 
 void C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack_spec, br_actor* pCamera, br_matrix34* pCamera_to_world);
 
+#ifdef __DREAMCAST__
+void DCPvsLoad(const tTrack_spec* pSpec, const char* pRace_path);
+#endif
+
 #endif // GUARD_BRUCETRK_H

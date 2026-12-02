@@ -200,7 +200,50 @@ static void DCFarModelFind(tTrack_spec* pTrack_spec, br_actor* pColumn, int pX, 
     range->level = 0;
 }
 
+/* The level's column visibility table (<race>.PVS, made by tools/dreamcast/pvs.py): "PVS1", the grid
+ * size, then a bit row per camera column. ponytail: eye heights are sampled up to 2 units over the
+ * ground; a higher camera could miss a far column. Sample higher in pvs.c if that shows. */
+static tU8* gPvs;
+static const tU8* gPvs_row; /* the camera column's row; NULL: draw everything */
+static int gPvs_x, gPvs_z;
+
+void DCPvsLoad(const tTrack_spec* pSpec, const char* pRace_path) {
+    char path[256];
+    tU8 head[8];
+    int n = pSpec->ncolumns_x * pSpec->ncolumns_z;
+    int size = n * ((n + 7) / 8);
+    FILE* f;
+
+    snprintf(path, sizeof(path), "%s.PVS", pRace_path);
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return;
+    }
+    if (fread(head, 1, 8, f) == 8 && memcmp(head, "PVS1", 4) == 0
+        && head[4] + 256 * head[5] == pSpec->ncolumns_x && head[6] + 256 * head[7] == pSpec->ncolumns_z) {
+        gPvs = BrMemAllocate(size, BR_MEMORY_APPLICATION);
+        if (fread(gPvs, 1, size, f) != (size_t)size) {
+            BrMemFree(gPvs);
+            gPvs = NULL;
+        }
+    }
+    fclose(f);
+    printf("[pvs] %s: %s\n", path, gPvs != NULL ? "loaded" : "ignored");
+}
+
+/* Only columns more than two away: the near ones are always drawn. */
+static int DCPvsHidden(int pX, int pZ) {
+    int t = pZ * gFar_width + pX;
+
+    return gPvs_row != NULL && (abs(pX - gPvs_x) > 2 || abs(pZ - gPvs_z) > 2) && !(gPvs_row[t >> 3] & (1 << (t & 7)));
+}
+
 static void DCFarModelsFree(void) {
+    if (gPvs != NULL) {
+        BrMemFree(gPvs);
+        gPvs = NULL;
+        gPvs_row = NULL;
+    }
     if (gFar_ranges != NULL) {
         BrMemFree(gFar_ranges);
         gFar_ranges = NULL;
@@ -226,7 +269,7 @@ void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix3
     br_uint_8 styles[32]; /* ponytail: accessories past the 32nd of a column are drawn */
     int level, hidden = 0, i;
 
-    if (gDCColCull && DCColumnCulled(pSpec, pX, pZ)) {
+    if (DCPvsHidden(pX, pZ) || (gDCColCull && DCColumnCulled(pSpec, pX, pZ))) {
         return;
     }
     if (range != NULL && range->count != 0) {
@@ -2516,6 +2559,14 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
         edge_after.v[2] = -1.0;
 #ifdef __DREAMCAST__
         DCColumnPlanes(pCamera_to_world, tan_fov_ish, camera->aspect);
+        gPvs_row = NULL;
+        if (gPvs != NULL && !gAction_replay_mode) { /* replay cameras go where nothing was sampled */
+            int n = pTrack_spec->ncolumns_x * pTrack_spec->ncolumns_z;
+
+            gPvs_x = column_x;
+            gPvs_z = column_z;
+            gPvs_row = gPvs + (column_z * pTrack_spec->ncolumns_x + column_x) * ((n + 7) / 8);
+        }
 #endif
 #ifdef __DREAMCAST__
         scale = gDCTrackReach; /* graphics.c */

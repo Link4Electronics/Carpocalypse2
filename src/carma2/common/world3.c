@@ -717,6 +717,9 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     PackFileRevertTiffLoading();
     ExtractColumns(pTrack_spec);
     PackFileRerevertTiffLoading();
+#ifdef __DREAMCAST__
+    DCPvsLoad(pTrack_spec, gRace_path);
+#endif
 
     FinishUpLoadingPeds();
 #ifdef __DREAMCAST__

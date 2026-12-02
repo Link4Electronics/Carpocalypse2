@@ -2,7 +2,7 @@
 # The first run compresses the textures into build-dc\disc (a few minutes); later runs reuse them.
 # -Iso builds build-dc\carma2-dma.iso instead: a single-session image for a console
 # running DreamShell's loader (SD card, IDE or serial adapter), as TRX does it.
-param([string]$Game = 'G:\Carmageddon 2 Carpocalypse Now', [string]$Sdk = 'G:\DreamSDK', [switch]$Iso, [string]$Build = 'build-dc')
+param([string]$Game = 'G:\Carmageddon 2 Carpocalypse Now', [string]$Sdk = 'G:\DreamSDK', [switch]$Iso, [string]$Build = 'build-dc', [string]$Pvs = '.*')
 $ErrorActionPreference = 'Stop'
 $dc = "$Sdk\opt\toolchains\dc"
 # the first python on the path that has Pillow (the SDK's own, often ahead, does not)
@@ -62,6 +62,21 @@ try {
             if ($LASTEXITCODE) { throw "lod.py failed on $($race.Name)" }
             if (Test-Path $far) { Move-Item $far $race.FullName -Force }
         }
+    }
+    # which far columns each column can see (pvs.py, from the original textures); kept until its sources change (-Pvs: which tracks)
+    if ($python) {
+        Invoke-Tool "$Sdk\mingw64\bin\gcc.exe" -O2 -o pvs.exe "$PSScriptRoot\tools\dreamcast\pvs.c" -lm
+        $made = (Get-Item "$PSScriptRoot\tools\dreamcast\pvs.c", "$PSScriptRoot\tools\dreamcast\pvs.py" | Measure-Object LastWriteTimeUtc -Maximum).Maximum
+        foreach ($race in Get-ChildItem "$source\RACES\*.TWT" | Where-Object BaseName -match "^($Pvs)$") {
+            $out = "$staged\RACES\$($race.BaseName).PVS"
+            $old = Get-Item $out -ErrorAction SilentlyContinue
+            if ($old -and $old.LastWriteTimeUtc -ge $made -and $old.LastWriteTimeUtc -ge $race.LastWriteTimeUtc) { continue }
+            Remove-Item pvswork -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory pvswork | Out-Null
+            Invoke-Tool $python -I "$PSScriptRoot/tools/dreamcast/pvs.py" $race.FullName "$PWD\pvs.exe" pvswork
+            if (Test-Path pvswork\*.PVS) { Move-Item pvswork\*.PVS $out -Force }
+        }
+        Remove-Item pvswork -Recurse -Force -ErrorAction SilentlyContinue
     }
     Set-Content pretex.c.stamp ''
     # The font pages, tinted and packed here instead of at every start (font.c).
