@@ -231,3 +231,26 @@ No se cambió nada todavía. El log `[mem]` ya permite medir cada paso.
 - [KOS pvr.h](https://cadcdev.sourceforge.net/docs/kos-2.0.0/pvr_8h_source.html)
 - [Portal rendering (Wikipedia)](https://en.wikipedia.com/wiki/Portal_engine)
 - [Culling (gamedev.net)](https://archive.gamedev.net/archive/reference/programming/features/culling/page2.html)
+
+## Resultados de la segunda vuelta (2026-12-02, newcity1)
+
+Build de medición no estricto. Modos nuevos de `dc_lodtest.c`: 0 = 1x sin recorte, 1 = 1x con recorte, 2 = 3x con modelos lejanos sin recorte, 3 = igual con recorte. `python tools/dreamcast/lodagg.py <log>` promedia por modo.
+
+Tiempo del mundo por cuadro:
+
+| Corrida | 1x sin recorte | 1x con recorte | Lejos sin recorte | Lejos con recorte |
+|---|---|---|---|---|
+| 3x, un nivel de LOD, intérprete | 78,5 ms | 74,8 ms | 120,8 ms | 108,0 ms |
+| 3x, dos niveles y accesorios ocultos, intérprete | 70,1 ms | 66,2 ms | 84,7 ms | 78,1 ms |
+| 2x, ídem, intérprete | 73,5 ms | 68,7 ms | 76,5 ms | 71,2 ms |
+| 2x, ídem, dynarec | 10,9 ms | 10,3 ms | 11,1 ms | 10,3 ms |
+
+- Las diferencias entre PCs se explican por el modo del emulador: con dynarec dan ~10 ms, como las mediciones anteriores. Ninguno de los dos es el tiempo de la consola.
+- **A 2x se cumple la meta con dynarec** (igual que 1x con recorte); con intérprete queda 3,6 % arriba. A 3x no (+18 % con intérprete).
+- **Fase A hecha** (`DCColumnOutside`, `sh4/colcull.S`, test `tools/tests/sh4_colcull.c` pasa).
+- **E2, E4, E5 hechas** (`L`/`M` en `lod.py`, accesorios ocultos lejos, alfa del material). Los materiales animados se siguen reconociendo por nombre. **E1** queda con la regla del 10 %.
+- **E3 descartada:** quitar solo piezas enteras saca 14 a 18 % de las caras (por cara: 75 a 86 %).
+- **Fase B, informe** (`pvs.py` + `pvs.c`): 212 columnas, visibles 167,6 por muestreo y 196 con vecinas; lejanas que quedarían afuera 8,4 % (23 % sin vecinas); 37 de 31.532 pares visibles según rayos independientes no están en la tabla. **Menor que el 25 % pedido: no se hacen B4 a B6 ni la fase C.**
+- RAM libre mínima vista en el build de medición con dos niveles: 745 KB.
+
+Pendiente: revisión visual (E9), E8, fase F, fase D (estricto, dos carreras) y exponer la distancia en las opciones. `gDCLodMult` sigue en 1.

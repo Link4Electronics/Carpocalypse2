@@ -567,6 +567,19 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     facing = Det3(cache->model.mvp.m[0][0], cache->model.mvp.m[0][1], cache->model.mvp.m[0][3],
         cache->model.mvp.m[1][0], cache->model.mvp.m[1][1], cache->model.mvp.m[1][3],
         cache->model.mvp.m[2][0], cache->model.mvp.m[2][1], cache->model.mvp.m[2][3]);
+    /* A parallel camera (menus, 2D panels) leaves w out of the axes, which made
+     * the determinant 0 and dropped every one-sided face: take z for w there,
+     * negated because z grows towards the eye where w grows away from it. */
+    if (cache->model.mvp.m[0][3] == 0.0f && cache->model.mvp.m[1][3] == 0.0f && cache->model.mvp.m[2][3] == 0.0f) {
+        facing = -Det3(cache->model.mvp.m[0][0], cache->model.mvp.m[0][1], cache->model.mvp.m[0][2],
+            cache->model.mvp.m[1][0], cache->model.mvp.m[1][1], cache->model.mvp.m[1][2],
+            cache->model.mvp.m[2][0], cache->model.mvp.m[2][1], cache->model.mvp.m[2][2]);
+        /* and w is 1 everywhere, which leaves the PVR no depth to order them by:
+         * one depth per model from its origin (z -1..1, larger is nearer). */
+        if (view.fixed_z <= 0.0f) {
+            view.fixed_z = 2.0f + cache->model.mvp.m[3][2];
+        }
+    }
 
     clip = (br_vector4*)work;
     DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);

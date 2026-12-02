@@ -1,7 +1,8 @@
 /* Dreamcast measurement build (CARPOCALYPSE2_DC_LODTEST, docs/dc-culling-lod-plan.md, phase 1).
  * The world pass alternates, frame by frame, between four modes:
- *   0 as it is (1x)                       1 3x everything
- *   2 3x, far columns with their far model  3 3x without the far columns
+ *   0 1x without the column view cull     1 1x with it
+ *   2 3x, far models, without the cull    3 3x, far models, with it
+ * "out"/"outus": columns outside the view and, in the modes without the cull, their time.
  * "Far" is a column whose centre lies beyond the 1x visible distance. Every 20 frames of a
  * mode it prints one [lod] line of per-frame averages on the serial console. */
 #ifdef CARPOCALYPSE2_DC_LODTEST
@@ -30,6 +31,7 @@ typedef struct {
     double stat[2][3];                           /* [near, far][groups, vertices, faces] */
     double all[3];                               /* the whole world pass */
     double swapped;                              /* columns drawn with their far model */
+    double out, out_us;                          /* columns outside the view */
 } tSum;
 
 extern float gDCLodMult; /* graphics.c */
@@ -44,10 +46,17 @@ static size_t gOp, gTr;
 static double gFrame_near_us, gFrame_far_us, gFrame_opnear, gFrame_opfar;
 static unsigned gFrame_cols[2], gFrame_cut_full, gFrame_cut_far;
 static unsigned gFrame_stat[2][3];
+static unsigned gFrame_out;
+static double gFrame_out_us;
+extern int gDCColCull; /* brucetrk.c */
+int DCColumnCulled(const tTrack_spec* pSpec, int pX, int pZ);
 
 void DCLodFrameBegin(float pYon1x) {
     gMode = (int)(gFrame++ & 3);
-    gDCLodMult = gMode ? 3.0f : 1.0f;
+    gDCLodMult = gMode & 2 ? 3.0f : 1.0f;
+    gDCColCull = gMode & 1;
+    gFrame_out = 0;
+    gFrame_out_us = 0;
     gFar2 = pYon1x * pYon1x;
     gDCListPeak[0] = gDCListPeak[1] = 0;
     gOp = gTr = 0;
@@ -77,19 +86,15 @@ void DCLodAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34*
     size_t op;
     double us;
 
-    if (far && gMode == 3) {
-        gFrame_cut_far++;
-        return;
-    }
+    const int out = DCColumnCulled(pSpec, pX, pZ);
+
+    gFrame_out += out;
     memcpy(before, gDCStat, sizeof(before));
     gDCListPeak[0] = gDCListPeak[1] = 0;
     start = timer_us_gettime64();
-    if (gMode == 2) {
-        DCTrackAdd(pActor, pSpec, pX, pZ, pCamera);
-    } else {
-        BrZbsSceneRenderAdd(pActor);
-    }
+    DCTrackAdd(pActor, pSpec, pX, pZ, pCamera);
     us = (double)(timer_us_gettime64() - start);
+    gFrame_out_us += out ? us : 0;
     op = gDCListPeak[0];
     if (op > gOp) {
         gFrame_opnear += far ? 0 : (double)(op - gOp);
@@ -123,6 +128,8 @@ void DCLodFrameEnd(void) {
     }
     s->frames++;
     s->swapped += gDCFarSwapped;
+    s->out += gFrame_out;
+    s->out_us += gFrame_out_us;
     s->world += (double)(timer_us_gettime64() - gWorld_at);
     s->near_us += gFrame_near_us;
     s->far_us += gFrame_far_us;
@@ -144,11 +151,12 @@ void DCLodFrameEnd(void) {
     }
     if (s->frames == WINDOW) {
         printf("[lod] m%d world %.0f near %.0f far %.0f op %.0f opnear %.0f opfar %.0f pk %.0f tr %.0f colsN %.1f colsF %.1f "
-               "cutfull %.1f cutfar %.1f gN %.0f vN %.0f fN %.0f gF %.0f vF %.0f fF %.0f gA %.0f vA %.0f fA %.0f sw %.1f\n",
+               "cutfull %.1f cutfar %.1f gN %.0f vN %.0f fN %.0f gF %.0f vF %.0f fF %.0f gA %.0f vA %.0f fA %.0f sw %.1f out %.1f outus %.0f\n",
             gMode, s->world / n, s->near_us / n, s->far_us / n, s->op / n, s->opnear / n, s->opfar / n, s->peak, s->tr / n,
             s->cols_near / n, s->cols_far / n, s->cut_full / n, s->cut_far / n, s->stat[0][0] / n, s->stat[0][1] / n,
             s->stat[0][2] / n, s->stat[1][0] / n, s->stat[1][1] / n, s->stat[1][2] / n, s->all[0] / n, s->all[1] / n,
-            s->all[2] / n, s->swapped / n);
+            s->all[2] / n, s->swapped / n,
+            s->out / n, s->out_us / n);
         memset(s, 0, sizeof(*s));
     }
 }

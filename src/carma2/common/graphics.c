@@ -4997,7 +4997,7 @@ extern int gDCWorldPass;  /* dcrend/video.c */
 extern float gDCSizeCull; /* dcrend/video.c */
 /* How many times the retail draw distance the world reaches (yon and depth cue); what lies beyond
  * the retail distance is drawn with the far models of the track (brucetrk.c). 1 = as the retail game. */
-float gDCLodMult = 1.0f;
+float gDCLodMult = 2.0f;
 extern float gDCFarDist2; /* brucetrk.c */
 extern br_scalar gYon_factor;
 #ifdef CARPOCALYPSE2_DC_LODTEST
@@ -5005,10 +5005,16 @@ void DCLodFrameBegin(float pYon1x);
 void DCLodFrameEnd(void);
 #endif
 
+float gDCTrackReach; /* brucetrk.c */
+
 /* Where the level's depth cue turns solid nothing else can be seen: the yon
  * comes in to there. */
 static void DCClampYonToFog(br_camera* pCamera_data) {
     br_scalar end;
+
+    /* The track's columns reach yon * gYon_factor as in the retail game (RenderTrack), or the
+     * solid fog if that is nearer; taken before the yon comes in, which must not shorten them. */
+    gDCTrackReach = pCamera_data->yon_z * gYon_factor;
 
     switch (gProgram_state.current_depth_effect.type) {
     case eDepth_effect_darkness:
@@ -5017,6 +5023,9 @@ static void DCClampYonToFog(br_camera* pCamera_data) {
         end = DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end);
         if (end > DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start) && end < pCamera_data->yon_z) {
             pCamera_data->yon_z = end;
+            if (end < gDCTrackReach) {
+                gDCTrackReach = end;
+            }
         }
         break;
     default:
@@ -5043,7 +5052,9 @@ static void DCStartWorldFog(void) {
     default:
         return;
     }
-    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start) * gDCLodMult,
+    /* Fog starts where the retail game starts it and turns solid at the extended reach:
+     * scaling the start too left nothing to see within the length of a street. */
+    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start),
         DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end) * gDCLodMult);
 }
 #endif
@@ -5153,14 +5164,28 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
 #ifdef __DREAMCAST__
     DCClampYonToFog(camera_data); /* after the sky; original_yon is restored below */
 #ifdef CARPOCALYPSE2_DC_LODTEST
-    DCLodFrameBegin(camera_data->yon_z * gYon_factor);
+    DCLodFrameBegin(gDCTrackReach);
 #endif
     gDCFarDist2 = 0.0f;
     if (gDCLodMult != 1.0f) {
-        gDCFarDist2 = camera_data->yon_z * gYon_factor * camera_data->yon_z * gYon_factor;
+        gDCFarDist2 = gDCTrackReach * gDCTrackReach;
+        gDCTrackReach *= gDCLodMult;
         camera_data->yon_z *= gDCLodMult;
     }
     DCStartWorldFog();
+    {
+        static float last_reach; /* one line per level or setting, on the serial console */
+
+        if (gDCTrackReach != last_reach) {
+            last_reach = gDCTrackReach;
+            printf("[dist] yon %.2f factor %.3f reach %.2f fog %d %.2f..%.2f rgb %d,%d,%d\n", camera_data->yon_z, gYon_factor,
+                gDCTrackReach, gProgram_state.current_depth_effect.type,
+                DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start),
+                DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end) * gDCLodMult,
+                gProgram_state.current_depth_effect.colour.red, gProgram_state.current_depth_effect.colour.green,
+                gProgram_state.current_depth_effect.colour.blue);
+        }
+    }
     gDCWorldPass = 1;
     gDCSizeCull = 1.5f;
 #endif

@@ -9,11 +9,11 @@ Generating the far models into a copy of a race pack:
 
     python lod.py --gen <race pack in> <race pack out>
 
-The pack gets one more file, <LEVEL>L.DAT, with the models "L<name>" and "M<name>" of a column
-"<name>", without the faces of under MIN_AREAS square metres other than the ground (the vertices do not move, so
+The pack gets one more file, <LEVEL>L.DAT, with the model "L<name>" of a column "<name>",
+without the faces of under the far one of MIN_AREAS (square metres) other than the ground (the vertices do not move, so
 neighbours do not open cracks; materials that are animated or blended stay whole). The game loads
-it with the rest of the pack and draws "L" from one to two times the retail distance and "M" beyond
-(brucetrk.c). Tried and gaining little, because the columns are made of loose polygons: edge
+it with the rest of the pack and draws it beyond the retail distance (brucetrk.c, which also takes
+"M<name>" beyond twice that distance when there is one). Tried and gaining little, because the columns are made of loose polygons: edge
 collapse (meshoptimizer), and removing only whole small pieces (14 to 18 % of the faces).
 """
 import json
@@ -230,12 +230,15 @@ def gen(src, dst):
         return False
     body = struct.pack('>II', 0x12, 8) + struct.pack('>II', 0xface, 2)  # file header of a model file
     blended = blended_materials(entries)
-    total = [[0, 0, 0] for _ in areas]
+    # ponytail: one level on the disc, at the far area. The second one cost 1.3 MB of RAM on
+    # newcity1 and the race ran out of memory; write both again if that much is ever freed.
+    areas = areas[-1:]
+    total = [[0, 0, 0]]
     for name, parts, flags in chunk_stream(level[1]):
         if not COLUMN.match(name) or 0x35 not in parts or 0x17 not in parts:
             continue
         last = None  # faces of the previous level: a farther one never has more
-        for i, (prefix, min_area) in enumerate(zip('LM', areas)):
+        for i, (prefix, min_area) in enumerate(zip('L', areas)):
             res = simplify_model(parts, min_area, blended)
             if res is None:
                 continue

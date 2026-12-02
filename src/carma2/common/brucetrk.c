@@ -35,21 +35,106 @@ extern br_actor* gMr_blendy;
 br_scalar gYon_factor = 0.25f;
 
 #ifdef __DREAMCAST__
-/* The far models of the track ("L<name>" in the race pack for the model <name>, made by
- * tools/dreamcast/lod.py): for each column, the actors whose model has one. A column beyond
- * gDCFarDist2 (squared distance from the camera; 0 = never) is drawn with them. */
+/* The far models of the track ("L<name>" and "M<name>" in the race pack for the model <name>, made
+ * by tools/dreamcast/lod.py): for each column, the actors whose model has one, and its accessories
+ * ("&..."). A column beyond gDCFarDist2 (squared distance from the camera; 0 = never) is drawn with
+ * the "L" models, beyond twice that distance with the "M" ones, and without accessories. */
 float gDCFarDist2;
 unsigned gDCFarSwapped; /* columns drawn with far models (dc_lodtest.c) */
+
+/* Column view cull: a box per column against the four sides of the view and the plane behind the
+ * camera. A column's geometry can reach past its cell, so the box is the union of both, with a
+ * margin for what moves around in it. */
+#define DC_COLUMN_MARGIN 2.0f /* BRender units */
+int gDCColCull = 1;
+extern float gDCTrackReach; /* graphics.c */
+static float (*gColumn_boxes)[6]; /* min[3], max[3] */
+static float gColumn_planes[5][4];
+
+#ifndef C2_ASM_DCColumnOutside
+/* 1 when the whole box is outside one of the planes (n.p + d > 0). */
+int DCColumnOutside(const float* pPlanes, const float* pBox) {
+    int i, k;
+
+    for (i = 0; i < 5; i++, pPlanes += 4) {
+        float low = 0.0f;
+
+        for (k = 0; k < 3; k++) {
+            const float a = pPlanes[k] * pBox[k];
+            const float b = pPlanes[k] * pBox[k + 3];
+
+            low = k == 0 ? (a > b ? b : a) : low + (a > b ? b : a);
+        }
+        if (low + pPlanes[3] > 0.0f) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#else
+int DCColumnOutside(const float* pPlanes, const float* pBox); /* sh4/colcull.S */
+#endif
+
+/* pTanY: tangent of half the vertical field of view. */
+static void DCColumnPlanes(const br_matrix34* pCamera, float pTanY, float pAspect) {
+    static const signed char side[5][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0, 0 } };
+    const float tan_x = pTanY * (float)fabs(pAspect);
+    int i, k;
+
+    for (i = 0; i < 5; i++) {
+        const float back = side[i][0] ? tan_x : side[i][1] ? pTanY : 1.0f;
+
+        gColumn_planes[i][3] = 0.0f;
+        for (k = 0; k < 3; k++) {
+            const float n = side[i][0] * pCamera->m[0][k] + side[i][1] * pCamera->m[1][k] + back * pCamera->m[2][k];
+
+            gColumn_planes[i][k] = n;
+            gColumn_planes[i][3] -= n * pCamera->m[3][k];
+        }
+    }
+}
+
+static void DCColumnBox(const tTrack_spec* pSpec, br_actor* pColumn, int pX, int pZ) {
+    br_bounds bounds;
+    float* box;
+    int i, n = pSpec->ncolumns_x * pSpec->ncolumns_z;
+
+    if (gColumn_boxes == NULL) {
+        gColumn_boxes = BrMemAllocate(n * sizeof(*gColumn_boxes), BR_MEMORY_APPLICATION);
+        for (i = 0; i < n * 6; i++) { /* a column nobody measured is never culled */
+            gColumn_boxes[0][i] = i % 6 < 3 ? -1.0e9f : 1.0e9f;
+        }
+    }
+    BrActorToBounds(&bounds, pColumn);
+    box = gColumn_boxes[pZ * pSpec->ncolumns_x + pX];
+    box[0] = pSpec->origin_x + pX * pSpec->column_size_x;
+    box[2] = pSpec->origin_z + pZ * pSpec->column_size_z;
+    box[3] = box[0] + pSpec->column_size_x;
+    box[5] = box[2] + pSpec->column_size_z;
+    box[1] = bounds.min.v[1];
+    box[4] = bounds.max.v[1];
+    for (i = 0; i < 3; i++) {
+        if (bounds.min.v[i] < box[i]) {
+            box[i] = bounds.min.v[i];
+        }
+        if (bounds.max.v[i] > box[i + 3]) {
+            box[i + 3] = bounds.max.v[i];
+        }
+        box[i] -= DC_COLUMN_MARGIN;
+        box[i + 3] += DC_COLUMN_MARGIN;
+    }
+}
 
 typedef struct {
     br_actor* actor;
     br_model* near_model;
-    br_model* far_model;
+    br_model* far_model[2]; /* both NULL: an accessory */
 } tFar_swap;
 
 typedef struct {
     unsigned short first;
     unsigned short count;
+    tU8 level; /* the one drawn last: a column changes level a little past the distance */
 } tFar_range;
 
 static tFar_swap* gFar_swaps;
@@ -60,16 +145,27 @@ static int gFar_width;
 
 static intptr_t C2_HOOK_CDECL DCFarModelCB(br_actor* pActor, void* pData) {
     char name[64];
-    br_model* far_model;
+    br_model* far_model[2] = { NULL, NULL };
 
     (void)pData;
-    if (pActor->model == NULL || pActor->model->identifier == NULL || pActor->identifier[0] == '&') {
-        return 0;
-    }
-    snprintf(name, sizeof(name), "L%s", pActor->model->identifier);
-    far_model = BrModelFind(name);
-    if (far_model == NULL) {
-        return 0;
+    if (pActor->identifier == NULL || pActor->identifier[0] != '&') {
+        if (pActor->model == NULL || pActor->model->identifier == NULL) {
+            return 0;
+        }
+        snprintf(name, sizeof(name), "L%s", pActor->model->identifier);
+        far_model[0] = BrModelFind(name);
+        name[0] = 'M';
+        far_model[1] = BrModelFind(name);
+        if (far_model[0] == NULL && far_model[1] == NULL) {
+            return 0;
+        }
+        /* a level the tool left out takes the other one's place, or the near model's */
+        if (far_model[1] == NULL) {
+            far_model[1] = far_model[0];
+        }
+        if (far_model[0] == NULL) {
+            far_model[0] = pActor->model;
+        }
     }
     if (gFar_swap_count == gFar_swap_capacity) {
         tFar_swap* bigger;
@@ -84,7 +180,8 @@ static intptr_t C2_HOOK_CDECL DCFarModelCB(br_actor* pActor, void* pData) {
     }
     gFar_swaps[gFar_swap_count].actor = pActor;
     gFar_swaps[gFar_swap_count].near_model = pActor->model;
-    gFar_swaps[gFar_swap_count].far_model = far_model;
+    gFar_swaps[gFar_swap_count].far_model[0] = far_model[0];
+    gFar_swaps[gFar_swap_count].far_model[1] = far_model[1];
     gFar_swap_count++;
     return 0;
 }
@@ -100,6 +197,7 @@ static void DCFarModelFind(tTrack_spec* pTrack_spec, br_actor* pColumn, int pX, 
     range->first = (unsigned short)gFar_swap_count;
     DRActorEnumRecurse(pColumn, DCFarModelCB, NULL);
     range->count = (unsigned short)(gFar_swap_count - range->first);
+    range->level = 0;
 }
 
 static void DCFarModelsFree(void) {
@@ -112,26 +210,52 @@ static void DCFarModelsFree(void) {
         gFar_swaps = NULL;
     }
     gFar_swap_count = gFar_swap_capacity = 0;
+    if (gColumn_boxes != NULL) {
+        BrMemFree(gColumn_boxes);
+        gColumn_boxes = NULL;
+    }
 }
 
-/* Draws a column; one beyond the retail draw distance gets its far models while it is drawn. */
-void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34* pCamera) {
-    const tFar_range* range = gFar_ranges != NULL && gDCFarDist2 > 0.0f ? &gFar_ranges[pZ * gFar_width + pX] : NULL;
+int DCColumnCulled(const tTrack_spec* pSpec, int pX, int pZ) {
+    return gColumn_boxes != NULL && DCColumnOutside(gColumn_planes[0], gColumn_boxes[pZ * pSpec->ncolumns_x + pX]);
+}
 
+/* Draws a column, if it is in view, with the models of its distance. */
+void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34* pCamera) {
+    tFar_range* range = gFar_ranges != NULL && gDCFarDist2 > 0.0f ? &gFar_ranges[pZ * gFar_width + pX] : NULL;
+    br_uint_8 styles[32]; /* ponytail: accessories past the 32nd of a column are drawn */
+    int level, hidden = 0, i;
+
+    if (gDCColCull && DCColumnCulled(pSpec, pX, pZ)) {
+        return;
+    }
     if (range != NULL && range->count != 0) {
         const float dx = pSpec->origin_x + (pX + 0.5f) * pSpec->column_size_x - pCamera->m[3][0];
         const float dz = pSpec->origin_z + (pZ + 0.5f) * pSpec->column_size_z - pCamera->m[3][2];
+        const float d2 = dx * dx + dz * dz;
+        /* 5 % of hysteresis (10 % on the squares) against flicker at the boundary */
+        const int k = d2 > gDCFarDist2 * (range->level >= 1 ? 0.9f : 1.1f);
 
-        if (dx * dx + dz * dz > gDCFarDist2) {
-            int i;
-
+        level = k ? 1 + (d2 > gDCFarDist2 * 4.0f * (range->level == 2 ? 0.9f : 1.1f)) : 0;
+        range->level = (tU8)level;
+        if (level != 0) {
             for (i = range->first; i < range->first + range->count; i++) {
-                gFar_swaps[i].actor->model = gFar_swaps[i].far_model;
+                if (gFar_swaps[i].far_model[0] != NULL) {
+                    gFar_swaps[i].actor->model = gFar_swaps[i].far_model[level - 1];
+                } else if (hidden < (int)CARPOCALYPSE2_ASIZE(styles)) {
+                    styles[hidden++] = gFar_swaps[i].actor->render_style;
+                    gFar_swaps[i].actor->render_style = BR_RSTYLE_NONE;
+                }
             }
             gDCFarSwapped++;
             BrZbsSceneRenderAdd(pActor);
+            hidden = 0;
             for (i = range->first; i < range->first + range->count; i++) {
-                gFar_swaps[i].actor->model = gFar_swaps[i].near_model;
+                if (gFar_swaps[i].far_model[0] != NULL) {
+                    gFar_swaps[i].actor->model = gFar_swaps[i].near_model;
+                } else if (hidden < (int)CARPOCALYPSE2_ASIZE(styles)) {
+                    gFar_swaps[i].actor->render_style = styles[hidden++];
+                }
             }
             return;
         }
@@ -1019,6 +1143,7 @@ intptr_t C2_NAKED C2_HOOK_CDECL ProcessModelsCB(br_actor* pActor, void* data) {
         BrActorRelink_library(pTrack_spec->columns[z][x].actor_0x0, pActor);
 #ifdef __DREAMCAST__
         DCFarModelFind(pTrack_spec, pActor, x, z);
+        DCColumnBox(pTrack_spec, pActor, x, z);
 #endif
         gMr_blendy = NULL;
         if (pActor->model != NULL && !gAusterity_mode) {
@@ -2389,7 +2514,14 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
         edge_after.v[1] = tan_fov_ish;
         edge_after.v[0] = tan_fov_ish * camera->aspect;
         edge_after.v[2] = -1.0;
+#ifdef __DREAMCAST__
+        DCColumnPlanes(pCamera_to_world, tan_fov_ish, camera->aspect);
+#endif
+#ifdef __DREAMCAST__
+        scale = gDCTrackReach; /* graphics.c */
+#else
         scale = camera->yon_z * gYon_factor;
+#endif
         BrVector3Scale(&edge_before, &edge_after, scale);
         BrMatrix34ApplyV(&edge_after, &edge_before, pCamera_to_world);
         XZToColumnXZ(&column_x, &column_z, pCamera_to_world->m[3][0] + edge_after.v[0], pCamera_to_world->m[3][2] + edge_after.v[2], pTrack_spec);
