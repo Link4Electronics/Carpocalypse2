@@ -9,11 +9,12 @@ Generating the far models into a copy of a race pack:
 
     python lod.py --gen <race pack in> <race pack out>
 
-The pack gets one more file, <LEVEL>L.DAT, with a model "L<name>" for every column "<name>",
-without the faces of under MIN_AREA square metres (the vertices do not move, so neighbours do not
-open cracks; materials that are animated or blended stay whole). The game loads it with the rest
-of the pack and draws it where the fog is dense (brucetrk.c). Edge collapse (meshoptimizer) was
-tried and gained little: the columns are made of loose polygons.
+The pack gets one more file, <LEVEL>L.DAT, with the models "L<name>" and "M<name>" of a column
+"<name>", without the faces of under MIN_AREAS square metres other than the ground (the vertices do not move, so
+neighbours do not open cracks; materials that are animated or blended stay whole). The game loads
+it with the rest of the pack and draws "L" from one to two times the retail distance and "M" beyond
+(brucetrk.c). Tried and gaining little, because the columns are made of loose polygons: edge
+collapse (meshoptimizer), and removing only whole small pieces (14 to 18 % of the faces).
 """
 import math
 import os
@@ -26,7 +27,8 @@ from peds import chunks, models, twt  # noqa: E402
 
 COLUMN = re.compile(r'^-?\d+ -?\d+$')
 KEEP = re.compile(r'wat|^!|lava|slime|fire|glass', re.I)  # materials the game animates or blends: left as they are
-MIN_AREA = float(os.environ.get('C2_LOD_AREA', 12.0))  # m2: smaller faces are not in the far model
+# m2: smaller faces are not in the "L" and "M" models
+MIN_AREAS = tuple(float(a) for a in os.environ.get('C2_LOD_AREA', '4,12').split(','))
 
 
 def area(v, f):
@@ -62,6 +64,15 @@ def report(game, level):
     print('all:', len(rows), 'models', sum(r[1] for r in rows), 'faces')
 
 
+def is_ground(v, f):
+    """The face looks up, within 45 degrees of level: road, pavement, terrain (and roofs)."""
+    a, b, c = (v[i] for i in f)
+    u = [b[k] - a[k] for k in range(3)]
+    w = [c[k] - a[k] for k in range(3)]
+    n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+    return n[1] > 0.7 * math.sqrt(sum(x * x for x in n))
+
+
 def chunk_stream(data):
     """[(model name, {chunk kind: payload}, flags)] of a model file, in file order."""
     out, cur = [], None
@@ -80,10 +91,10 @@ def faces_of(payload):
     return [struct.unpack_from('>3HHB', payload, 4 + 9 * i) for i in range(n)]
 
 
-def simplify_model(parts):
+def simplify_model(parts, min_area, blended=()):
     """(chunks of the far model, faces before, faces after), or None when nothing is gained.
-    The faces under MIN_AREA go (windows, signs, kerbs: seen from far in the fog they only cost
-    time); the vertices stay where they are, so no neighbour opens a crack."""
+    The faces under min_area go (windows, signs, kerbs: seen from far in the fog they only cost
+    time), except the ground, which would show holes; the vertices stay where they are, so no neighbour opens a crack."""
     count = struct.unpack_from('>I', parts[0x17])[0]
     verts = [struct.unpack_from('>3f', parts[0x17], 4 + 12 * i) for i in range(count)]
     uvs = [struct.unpack_from('>2f', parts[0x18], 4 + 8 * i) for i in range(count)] if 0x18 in parts else None
@@ -97,7 +108,7 @@ def simplify_model(parts):
     kept = []  # (v0, v1, v2, smoothing, flags, material)
     for f, m in zip(faces, fm):
         name = names[m - 1] if 0 < m <= len(names) else ''
-        if KEEP.search(name) or area(verts, f[:3]) >= MIN_AREA:
+        if KEEP.search(name) or name.upper() in blended or is_ground(verts, f[:3]) or area(verts, f[:3]) >= min_area:
             kept.append((*f, m))
     if len(kept) > 0.9 * len(faces):
         return None
@@ -126,6 +137,17 @@ def check(old, new):
     assert after <= tris(old)[1], 'a far face is not in the original'
     for f in faces_of(new[0x35]):
         assert len(set(f[:3])) == 3 and max(f[:3]) < count
+
+
+def blended_materials(entries):
+    """Names of the materials of the pack that are not opaque (alpha < 255)."""
+    out = set()
+    for name, data in entries:
+        if name.split(b'\0')[0].upper().endswith(b'.MAT'):
+            for kind, d in chunks(data):
+                if kind == 0x3c and d[0] < 255:  # the colour's alpha byte
+                    out.add(d[65:d.index(b'\0', 65)].decode('latin-1').upper())
+    return out
 
 
 def write_model(name, flags, parts):
@@ -157,19 +179,25 @@ def gen(src, dst):
         print('no level model in', os.path.basename(src))
         return False
     body = struct.pack('>II', 0x12, 8) + struct.pack('>II', 0xface, 2)  # file header of a model file
-    total = [0, 0, 0]
+    blended = blended_materials(entries)
+    total = [[0, 0, 0] for _ in MIN_AREAS]
     for name, parts, flags in chunk_stream(level[1]):
         if not COLUMN.match(name) or 0x35 not in parts or 0x17 not in parts:
             continue
-        res = simplify_model(parts)
-        if res is None:
-            continue
-        new, before, after = res
-        check(parts, new)
-        body += write_model('L' + name, flags, new)
-        total = [total[0] + 1, total[1] + before, total[2] + after]
-    print(f'{os.path.basename(src)}: {total[0]} far models, faces {total[1]} -> {total[2]}')
-    if not total[0]:
+        last = None  # faces of the previous level: a farther one never has more
+        for i, (prefix, min_area) in enumerate(zip('LM', MIN_AREAS)):
+            res = simplify_model(parts, min_area, blended)
+            if res is None:
+                continue
+            new, before, after = res
+            check(parts, new)
+            assert last is None or after <= last, 'a farther level has more faces'
+            last = after
+            body += write_model(prefix + name, flags, new)
+            total[i] = [total[i][0] + 1, total[i][1] + before, total[i][2] + after]
+    for (n, before, after), min_area in zip(total, MIN_AREAS):
+        print(f'{os.path.basename(src)}: {n} models without faces under {min_area:g} m2, faces {before} -> {after}')
+    if not any(t[0] for t in total):
         return False
     far = (level[0][:-4] + 'L.DAT').encode('latin-1').ljust(52, b'\0')
     entries = [e for e in entries if e[0] != far] + [(far, body)]  # a pack made before is not added to twice
