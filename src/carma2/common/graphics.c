@@ -4995,6 +4995,15 @@ void DCFogWorldBegin(int pColour, float pStart, float pEnd); /* dc_fog.c */
 void DCFogWorldEnd(void);
 extern int gDCWorldPass;  /* dcrend/video.c */
 extern float gDCSizeCull; /* dcrend/video.c */
+/* How many times the retail draw distance the world reaches (yon and depth cue); what lies beyond
+ * the retail distance is drawn with the far models of the track (brucetrk.c). 1 = as the retail game. */
+float gDCLodMult = 1.0f;
+extern float gDCFarDist2; /* brucetrk.c */
+extern br_scalar gYon_factor;
+#ifdef CARPOCALYPSE2_DC_LODTEST
+void DCLodFrameBegin(float pYon1x);
+void DCLodFrameEnd(void);
+#endif
 
 /* Where the level's depth cue turns solid nothing else can be seen: the yon
  * comes in to there. */
@@ -5034,8 +5043,8 @@ static void DCStartWorldFog(void) {
     default:
         return;
     }
-    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start),
-        DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end));
+    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start) * gDCLodMult,
+        DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end) * gDCLodMult);
 }
 #endif
 
@@ -5143,6 +5152,14 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
     FixificateClipulatingPlaneyThings();
 #ifdef __DREAMCAST__
     DCClampYonToFog(camera_data); /* after the sky; original_yon is restored below */
+#ifdef CARPOCALYPSE2_DC_LODTEST
+    DCLodFrameBegin(camera_data->yon_z * gYon_factor);
+#endif
+    gDCFarDist2 = 0.0f;
+    if (gDCLodMult != 1.0f) {
+        gDCFarDist2 = camera_data->yon_z * gYon_factor * camera_data->yon_z * gYon_factor;
+        camera_data->yon_z *= gDCLodMult;
+    }
     DCStartWorldFog();
     gDCWorldPass = 1;
     gDCSizeCull = 1.5f;
@@ -5167,6 +5184,9 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
     }
     BrZbsSceneRenderEnd();
 #ifdef __DREAMCAST__
+#ifdef CARPOCALYPSE2_DC_LODTEST
+    DCLodFrameEnd();
+#endif
     DCFogWorldEnd();
     gDCWorldPass = 0;
     gDCSizeCull = 0.0f;

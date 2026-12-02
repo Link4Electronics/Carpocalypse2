@@ -395,6 +395,10 @@ static void PolyHeader(pvr_poly_hdr_t* hdr, pvr_list_t list, const br_buffer_sto
  * Not handled yet: environment-mapped UVs (geometry UVs are used) and
  * clipping to sub-rectangle targets (mirror, map).
  */
+#ifdef CARPOCALYPSE2_DC_LODTEST
+unsigned gDCStat[3]; /* groups, vertices, faces drawn (dc_lodtest.c) */
+#endif
+
 void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_groupinfo* groupinfo) {
     state_cache* cache = &renderer->state.cache;
     state_stack* state = renderer->state.current;
@@ -432,6 +436,11 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     if (group->nfaces == 0 || group->nvertices == 0) {
         return;
     }
+#ifdef CARPOCALYPSE2_DC_LODTEST
+    gDCStat[0]++;
+    gDCStat[1] += group->nvertices;
+    gDCStat[2] += group->nfaces;
+#endif
 
     /* Material, as commonrend/modelrender.c sets it up. The caller has run
      * StateDCUpdateModel(): the groups of a model share it. */

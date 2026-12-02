@@ -54,6 +54,15 @@ try {
             else { Copy-Item -LiteralPath $file.FullName $out -Force }
         }
     }
+    # far models of the tracks' columns, drawn where the world reaches past the retail distance (lod.py)
+    if ($python) {
+        foreach ($race in Get-ChildItem "$staged\RACES\*.TWT") {
+            $far = "$($race.FullName).far"
+            & $python -I "$PSScriptRoot/tools/dreamcast/lod.py" --gen $race.FullName $far
+            if ($LASTEXITCODE) { throw "lod.py failed on $($race.Name)" }
+            if (Test-Path $far) { Move-Item $far $race.FullName -Force }
+        }
+    }
     Set-Content pretex.c.stamp ''
     # The font pages, tinted and packed here instead of at every start (font.c).
     New-Item -ItemType Directory -Force "$staged\DCFONTS" | Out-Null

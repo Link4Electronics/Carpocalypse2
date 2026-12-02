@@ -34,18 +34,136 @@ extern br_actor* gMr_blendy;
 // GLOBAL: CARMA2_HW 0x00655e60
 br_scalar gYon_factor = 0.25f;
 
+#ifdef __DREAMCAST__
+/* The far models of the track ("L<name>" in the race pack for the model <name>, made by
+ * tools/dreamcast/lod.py): for each column, the actors whose model has one. A column beyond
+ * gDCFarDist2 (squared distance from the camera; 0 = never) is drawn with them. */
+float gDCFarDist2;
+unsigned gDCFarSwapped; /* columns drawn with far models (dc_lodtest.c) */
+
+typedef struct {
+    br_actor* actor;
+    br_model* near_model;
+    br_model* far_model;
+} tFar_swap;
+
+typedef struct {
+    unsigned short first;
+    unsigned short count;
+} tFar_range;
+
+static tFar_swap* gFar_swaps;
+static int gFar_swap_count;
+static int gFar_swap_capacity;
+static tFar_range* gFar_ranges;
+static int gFar_width;
+
+static intptr_t C2_HOOK_CDECL DCFarModelCB(br_actor* pActor, void* pData) {
+    char name[64];
+    br_model* far_model;
+
+    (void)pData;
+    if (pActor->model == NULL || pActor->model->identifier == NULL || pActor->identifier[0] == '&') {
+        return 0;
+    }
+    snprintf(name, sizeof(name), "L%s", pActor->model->identifier);
+    far_model = BrModelFind(name);
+    if (far_model == NULL) {
+        return 0;
+    }
+    if (gFar_swap_count == gFar_swap_capacity) {
+        tFar_swap* bigger;
+
+        gFar_swap_capacity += 256;
+        bigger = BrMemAllocate(gFar_swap_capacity * sizeof(tFar_swap), BR_MEMORY_APPLICATION);
+        if (gFar_swaps != NULL) {
+            memcpy(bigger, gFar_swaps, gFar_swap_count * sizeof(tFar_swap));
+            BrMemFree(gFar_swaps);
+        }
+        gFar_swaps = bigger;
+    }
+    gFar_swaps[gFar_swap_count].actor = pActor;
+    gFar_swaps[gFar_swap_count].near_model = pActor->model;
+    gFar_swaps[gFar_swap_count].far_model = far_model;
+    gFar_swap_count++;
+    return 0;
+}
+
+static void DCFarModelFind(tTrack_spec* pTrack_spec, br_actor* pColumn, int pX, int pZ) {
+    tFar_range* range;
+
+    if (gFar_ranges == NULL) {
+        gFar_width = pTrack_spec->ncolumns_x;
+        gFar_ranges = BrMemAllocate(pTrack_spec->ncolumns_x * pTrack_spec->ncolumns_z * sizeof(tFar_range), BR_MEMORY_APPLICATION);
+    }
+    range = &gFar_ranges[pZ * gFar_width + pX];
+    range->first = (unsigned short)gFar_swap_count;
+    DRActorEnumRecurse(pColumn, DCFarModelCB, NULL);
+    range->count = (unsigned short)(gFar_swap_count - range->first);
+}
+
+static void DCFarModelsFree(void) {
+    if (gFar_ranges != NULL) {
+        BrMemFree(gFar_ranges);
+        gFar_ranges = NULL;
+    }
+    if (gFar_swaps != NULL) {
+        BrMemFree(gFar_swaps);
+        gFar_swaps = NULL;
+    }
+    gFar_swap_count = gFar_swap_capacity = 0;
+}
+
+/* Draws a column; one beyond the retail draw distance gets its far models while it is drawn. */
+void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34* pCamera) {
+    const tFar_range* range = gFar_ranges != NULL && gDCFarDist2 > 0.0f ? &gFar_ranges[pZ * gFar_width + pX] : NULL;
+
+    if (range != NULL && range->count != 0) {
+        const float dx = pSpec->origin_x + (pX + 0.5f) * pSpec->column_size_x - pCamera->m[3][0];
+        const float dz = pSpec->origin_z + (pZ + 0.5f) * pSpec->column_size_z - pCamera->m[3][2];
+
+        if (dx * dx + dz * dz > gDCFarDist2) {
+            int i;
+
+            for (i = range->first; i < range->first + range->count; i++) {
+                gFar_swaps[i].actor->model = gFar_swaps[i].far_model;
+            }
+            gDCFarSwapped++;
+            BrZbsSceneRenderAdd(pActor);
+            for (i = range->first; i < range->first + range->count; i++) {
+                gFar_swaps[i].actor->model = gFar_swaps[i].near_model;
+            }
+            return;
+        }
+    }
+    BrZbsSceneRenderAdd(pActor);
+}
+#endif
+
 // GLOBAL: CARMA2_HW 0x0074b74c
 br_material* gDefault_track_material;
 
 #ifdef __DREAMCAST__
 int DCTrackListFull(void); /* dcrend/video.c */
+void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34* pCamera);
 /* Near columns first, and no more once the list is nearly full: what is lost is
  * then the far end, which the fog hides, instead of the road ahead. */
 #define TRACK_ORDER(forward) (!(forward))
+#ifdef CARPOCALYPSE2_DC_LODTEST
+int DCLodFull(void);
+void DCLodAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix34* pCamera);
+#define TRACK_FULL() DCLodFull()
+#define TRACK_ADD(actor) DCLodAdd(actor, pTrack_spec, idx_x, idx_z, pCamera_to_world)
+#else
 #define TRACK_FULL() DCTrackListFull()
+#define TRACK_ADD(actor) DCTrackAdd(actor, pTrack_spec, idx_x, idx_z, pCamera_to_world)
+#endif
 #else
 #define TRACK_ORDER(forward) (forward)
 #define TRACK_FULL() 0
+#endif
+#ifndef TRACK_ADD
+#define TRACK_ADD(actor) BrZbsSceneRenderAdd(actor)
 #endif
 
 #ifdef CARPOCALYPSE2_MATCHING
@@ -899,6 +1017,9 @@ intptr_t C2_NAKED C2_HOOK_CDECL ProcessModelsCB(br_actor* pActor, void* data) {
         pTrack_spec->columns[z][x].actor_0x4 = pActor;
         pTrack_spec->columns[z][x].actor_0x8 = NULL;
         BrActorRelink_library(pTrack_spec->columns[z][x].actor_0x0, pActor);
+#ifdef __DREAMCAST__
+        DCFarModelFind(pTrack_spec, pActor, x, z);
+#endif
         gMr_blendy = NULL;
         if (pActor->model != NULL && !gAusterity_mode) {
             MungeFaces(pActor, pActor->model);
@@ -1596,6 +1717,9 @@ void C2_HOOK_FASTCALL DisposeColumns(tTrack_spec* pTrack_spec) {
     tU16 row;
     int i;
 
+#ifdef __DREAMCAST__
+    DCFarModelsFree();
+#endif
     for (z = 0; z != pTrack_spec->ncolumns_z; z++) {
         for (x = 0; x != pTrack_spec->ncolumns_x; x++) {
             br_actor* actor = pTrack_spec->columns[z][x].actor_0x8;
@@ -2340,9 +2464,9 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
                     a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
                     if (a != NULL && !TRACK_FULL()) {
                         if (gRender_alternative_track_actors) {
-                            BrZbsSceneRenderAdd(a);
+                            TRACK_ADD(a);
                         } else {
-                            BrZbsSceneRenderAdd(pTrack_spec->columns[idx_z][idx_x].actor_0x4);
+                            TRACK_ADD(pTrack_spec->columns[idx_z][idx_x].actor_0x4);
                         }
                     }
                 }
@@ -2355,9 +2479,9 @@ void C2_NAKED C2_HOOK_FASTCALL RenderTrack(br_actor* pWorld, tTrack_spec* pTrack
                     a = pTrack_spec->columns[idx_z][idx_x].actor_0x0;
                     if (a != NULL && !TRACK_FULL()) {
                         if (gRender_alternative_track_actors) {
-                            BrZbsSceneRenderAdd(a);
+                            TRACK_ADD(a);
                         } else {
-                            BrZbsSceneRenderAdd(pTrack_spec->columns[idx_z][idx_x].actor_0x4);
+                            TRACK_ADD(pTrack_spec->columns[idx_z][idx_x].actor_0x4);
                         }
                     }
                 }

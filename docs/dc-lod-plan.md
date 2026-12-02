@@ -148,3 +148,61 @@ Si 3x no se puede, informar la distancia máxima que cumple la meta (por ejemplo
 - Edificios de pocos polígonos: simplificar mallas rinde poco.
 - La RAM puede no alcanzar para LODs de todas las columnas; habría que generar solo las que más cuestan.
 - Cada nivel es distinto: medir al menos uno de ciudad y uno abierto.
+
+## Resultados fase 1 (newcity1, primera carrera)
+
+Build `-DCARPOCALYPSE2_DC_LODTEST=ON` (`src/carma2/platform/dreamcast/dc_lodtest.c`), Flycast intérprete sin MMU, 140 ventanas de 20 cuadros por modo. Tiempo = dibujo del mundo (de `BrZbsSceneRenderBegin` a `End`), solo sirve para comparar modos.
+
+| Promedio por cuadro | 0: 1x | 1: 3x | 2: 3x sin columnas lejanas | 3: 3x, lejos sin lo < 16 px |
+|---|---|---|---|---|
+| Tiempo del mundo | 9,5 ms | 18,7 ms | 7,5 ms | 16,6 ms |
+| Columnas cercanas / lejanas | 14 / 12 | 14 / 53 | 14 / 0 | 14 / 53 |
+| Grupos / vértices / caras (todo) | 346 / 4698 / 3019 | 685 / 9438 / 5932 | 270 / 3758 / 2431 | 578 / 7819 / 5088 |
+| Lista opaca (final) / pico | 96 KB / 105 KB | 151 KB / 169 KB | 86 KB / 94 KB | 140 KB / 157 KB |
+| Lista translúcida (final) | 7,7 KB | 27 KB | 6,8 KB | 16 KB |
+
+Respuestas:
+
+1. **3x cuesta +9,1 ms** sobre 1x (casi el doble).
+2. **El piso (modo 2) es 7,5 ms, por debajo de 1x (9,5 ms)**: el LOD de pista sí puede alcanzar. Presupuesto de las columnas lejanas a 3x: ~2,0 ms.
+3. El costo lejano **va con las caras** (~3,2 µs por cara; ajuste g+f: ~5 µs por grupo + ~2,6 µs por cara). Los grupos de material pesan poco. Descartar lo menor de 16 px (modo 3) solo ahorra 2,1 ms de 9,1.
+4. La lista opaca **no se llena a 3x** (pico 169 KB de 448 KB; `cutfull` = 0). La translúcida sube a 27 KB de 96 KB.
+
+Meta para el LOD: las columnas lejanas a 3x pasan de ~3.500 a ~630 caras (18 %), es decir ~12 caras por columna.
+
+Datos del nivel (`tools/dreamcast/lod.py`): 212 columnas con 17.820 caras, 2.211 grupos de material (8 caras por grupo) y 2.832 caras de menos de 0,05 m²; 37 accesorios con 1.058 caras.
+
+## Resultados fase 3 (LOD de pista) y RAM
+
+Implementado: `tools/dreamcast/lod.py --gen` (lo llama `make-cdi.ps1` sobre cada `RACES\*.TWT`) agrega `<NIVEL>L.DAT` con un modelo `L<nombre>` por modelo de columna. `brucetrk.c` (`DCFarModelFind`, `DCTrackAdd`) cambia, solo mientras se dibuja, el modelo de los actores de una columna que está más allá de la distancia de dibujo original; `graphics.c` tiene `gDCLodMult` (1 = como el juego original; la medición lo pone en 3).
+
+- **Colapso de aristas (meshoptimizer) no sirve aquí**: de 17.820 a 15.270 caras. Las columnas son polígonos sueltos, no mallas. Lo que rinde es **quitar caras chicas** (menos de N m², sin mover vértices, así no hay grietas entre columnas). `C2_LOD_AREA` fija N: 4 m² deja el 25 % de las caras del nivel; 12 m², el 14 %.
+- La geometría de la mayoría de las columnas cuelga de actores hijos, no del actor de la columna: el cambio de modelo recorre todos los hijos.
+
+Medición (140 ventanas por modo; modo 2 = 3x con modelos lejanos):
+
+| Por cuadro | 1x | 3x completo | 3x, lejos con LOD | 3x sin lejos (piso) |
+|---|---|---|---|---|
+| Mundo, N = 4 m² | 10,0 ms | 20,9 ms | 17,7 ms | 7,8 ms |
+| Mundo, N = 12 m² | 9,0 ms | 15,6 ms | 12,8 ms | 7,2 ms |
+| Caras lejanas, N = 12 | 536 | 2.615 | 1.073 | 0 |
+| Lista opaca, pico (N = 12) | 95 KB | 143 KB | 104 KB | 84 KB |
+
+**La meta (3x sin pasar del tiempo de 1x) no se cumple solo quitando caras chicas**: queda a +3,8 ms con N = 12. Con N = 12 la distancia que sí se acerca sería ~2x (a verificar con `gDCLodMult = 2`). Faltan por probar: dos niveles de LOD, quitar también los accesorios lejanos y las columnas sin LOD (un 25 % de las lejanas no tiene modelo reducido). Falta revisar el aspecto con capturas (agujeros, saltos).
+
+### RAM durante la carga de la carrera (RAM libre de 16 MB)
+
+Con `PrintMemoryDump` (que estaba vacío) en el log serie del build `LODTEST`:
+
+| Paso | RAM libre |
+|---|---|
+| Menú principal listo | 7,8 MB |
+| Inicio de `LoadTrack` | 7,5 MB |
+| Texturas, materiales y modelos de la pista cargados | 3,4–3,8 MB (−3,7 a −4,0 MB; modelos preparados 1,4 MB, vértices 0,9 MB) |
+| Columnas extraídas (`ExtractColumns`) | 1,6–1,9 MB (−1,6 MB; caras 2,0 MB, vértices 1,6 MB asignados) |
+| Después de liberar temporales | 3,5 MB |
+| Tu auto | −0,4 MB |
+| Cada rival (5) | −0,27 a −0,36 MB |
+| Entrando al juego | 1,5 MB |
+
+Candidatos: lo asignado en `ExtractColumns` (1,6 MB, parte transitoria), los modelos de los rivales (1,4 MB entre 5) y los modelos preparados de la pista (1,4 MB). No se cambió nada de RAM todavía.

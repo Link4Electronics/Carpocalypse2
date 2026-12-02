@@ -1,5 +1,7 @@
 /* Dreamcast platform: system, files, timer and screen setup (KallistiOS). */
 #include <kos.h>
+#include <malloc.h>
+#include <unistd.h>
 
 #include "drmem.h"
 #include "errors.h"
@@ -375,4 +377,9 @@ void C2_HOOK_FASTCALL PDSetPaletteEntries(br_pixelmap* pPalette, int pFirst_colo
 
 void C2_HOOK_FASTCALL PDSetPalette(br_pixelmap* pixelmap) {
     BrPixelmapPaletteSet(gScreen, pixelmap);
+}
+
+/* RAM not in use: untouched space below the main stack, plus the holes of the heap. */
+unsigned DCRamFree(void) {
+    return (unsigned)(_arch_mem_top - 0x10000 - (uintptr_t)sbrk(0)) + (unsigned)mallinfo().fordblks;
 }

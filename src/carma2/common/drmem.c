@@ -353,8 +353,40 @@ void C2_HOOK_FASTCALL ResetNonFatalAllocationErrors(void) {
 void C2_HOOK_FASTCALL MAMSInitMem(void) {
 }
 
+#ifdef CARPOCALYPSE2_DC_LODTEST
+static unsigned gMem_bytes[256]; /* bytes allocated by type since the last memory dump */
+#endif
+
 // FUNCTION: CARMA2_HW 0x0044c850
 void C2_HOOK_FASTCALL PrintMemoryDump(int pFlags, char* pTitle) {
+#ifdef __DREAMCAST__
+    /* where the RAM goes while a race loads: the serial log of a test build */
+    {
+        extern unsigned DCRamFree(void); /* platform/dreamcast/dc_sys.c */
+        printf("[mem] %s: free %uK\n", pTitle, DCRamFree() / 1024);
+#ifdef CARPOCALYPSE2_DC_LODTEST
+        {
+            int top, i;
+
+            for (top = 0; top < 3; top++) {
+                int best = -1;
+
+                for (i = 0; i < 256; i++) {
+                    if (gMem_bytes[i] >= 64 * 1024 && (best < 0 || gMem_bytes[i] > gMem_bytes[best])) {
+                        best = i;
+                    }
+                }
+                if (best < 0) {
+                    break;
+                }
+                printf("[mem]     allocated %uK of %s\n", gMem_bytes[best] / 1024, gMem_names[best]);
+                gMem_bytes[best] = 0;
+            }
+            memset(gMem_bytes, 0, sizeof(gMem_bytes));
+        }
+#endif
+    }
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x0044c860
@@ -408,6 +440,9 @@ C2_NAKED void* C2_HOOK_CDECL DRStdlibAllocate(br_size_t size, br_uint_8 type) {
 #else
     if (size != 0) {
         p = malloc(size);
+#ifdef CARPOCALYPSE2_DC_LODTEST
+        gMem_bytes[type] += size;
+#endif
         if (p == NULL && !gNon_fatal_allocation_errors) {
             sprintf(s, "%s/%d", gMem_names[type], size);
             FatalError(kFatalError_OOM_S, s);

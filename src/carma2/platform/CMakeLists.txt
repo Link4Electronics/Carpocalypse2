@@ -100,6 +100,7 @@ elseif(CARPOCALYPSE2_PLATFORM_DREAMCAST)
         dreamcast/dc_sys.c
         dreamcast/dc_input.c
         dreamcast/dc_stats.c
+        dreamcast/dc_lodtest.c
         dreamcast/dc_fog.c
         dreamcast/dc_loading.c
         dreamcast/dc_options.c
