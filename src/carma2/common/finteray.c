@@ -312,6 +312,10 @@ static br_material* DrGroupMaterial(br_model* model, v11group* group, br_materia
 #endif
 
 // FUNCTION: CARMA2_HW 0x0045f0d0
+#ifdef C2_ASM_MultiRayCheckSingleFace
+_Static_assert(offsetof(tFace_ref, v) == 4 && offsetof(tFace_ref, normal) == 52 && sizeof(tFace_ref) == 80, "ray.S: face");
+#define MultiRayCheckSingleFace MultiRayCheckSingleFaceC
+#endif
 void C2_NAKED C2_HOOK_FASTCALL MultiRayCheckSingleFace(int pNum_rays, tFace_ref* pFace, br_vector3* ray_pos, br_vector3* ray_dir, br_vector3* normal, br_scalar* rt) {
 #ifndef CARPOCALYPSE2_MATCHING
     int i;
@@ -857,8 +861,14 @@ void C2_NAKED C2_HOOK_FASTCALL MultiRayCheckSingleFace(int pNum_rays, tFace_ref*
     }
 #endif
 }
+#ifdef C2_ASM_MultiRayCheckSingleFace
+#undef MultiRayCheckSingleFace
+#endif
 
 // FUNCTION: CARMA2_HW 0x0045f5b0
+#ifdef C2_ASM_GetNewBoundingBox
+#define GetNewBoundingBox GetNewBoundingBoxC
+#endif
 void C2_NAKED C2_HOOK_FASTCALL GetNewBoundingBox(br_bounds* b2, br_bounds* b1, br_matrix34* m) {
 #ifndef CARPOCALYPSE2_MATCHING
     br_vector3 a;
@@ -984,8 +994,14 @@ void C2_NAKED C2_HOOK_FASTCALL GetNewBoundingBox(br_bounds* b2, br_bounds* b1, b
     }
 #endif
 }
+#ifdef C2_ASM_GetNewBoundingBox
+#undef GetNewBoundingBox
+#endif
 
 // FUNCTION: CARMA2_HW 0x0045cd90
+#ifdef C2_ASM_PickBoundsTestRay__finteray
+#define PickBoundsTestRay__finteray PickBoundsTestRay__finterayC
+#endif
 int C2_NAKED C2_HOOK_FASTCALL PickBoundsTestRay__finteray(br_bounds* b, br_vector3* rp, br_vector3* rd, br_scalar t_near, br_scalar t_far, br_scalar* new_t_near, br_scalar* new_t_far) {
 #ifndef CARPOCALYPSE2_MATCHING
     int i;
@@ -1197,12 +1213,45 @@ int C2_NAKED C2_HOOK_FASTCALL PickBoundsTestRay__finteray(br_bounds* b, br_vecto
     }
 #endif
 }
+#ifdef C2_ASM_PickBoundsTestRay__finteray
+#undef PickBoundsTestRay__finteray
+#endif
 
 void C2_HOOK_FASTCALL DRVector2AccumulateScale__finteray(br_vector2* a, const br_vector2* b, br_scalar s) {
 
     a->v[0] = b->v[0] * s + a->v[0];
     a->v[1] = b->v[1] * s + a->v[1];
 }
+
+#ifdef __DREAMCAST__
+/* Index of the first of n faces the ray may hit, or n: the first and last
+ * rejections of the loop in DRModelPick2D__finteray (edge-on face, hit outside
+ * [t_near, t_far]), which have no side effects.
+ * ray: position x y z, t_near, direction x y z, t_far. */
+int DCRayPickScan(const v11face* faces, int n, const float* ray);
+
+#ifndef C2_ASM_DCRayPickScan
+int DCRayPickScan(const v11face* faces, int n, const float* ray) {
+    int f;
+
+    for (f = 0; f < n; f++) {
+        br_vector4 plane = V11FacePlane(&faces[f]);
+        br_scalar d = BrVector3Dot(&plane, (br_vector3*)&ray[4]);
+        br_scalar t;
+
+        if (fabsf(d) < 2.3841858e-7f) {
+            continue;
+        }
+        t = -((BrVector3Dot(&plane, (br_vector3*)ray) - plane.v[3]) / d);
+        if (t < ray[3] || t > ray[7]) {
+            continue;
+        }
+        break;
+    }
+    return f;
+}
+#endif
+#endif
 
 // FUNCTION: CARMA2_HW 0x0045cf60
 int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_material* material, br_actor* actor, br_vector3* ray_pos, br_vector3* ray_dir, br_scalar t_near, br_scalar t_far, dr_modelpick2d_cbfn* callback, void* arg) {
@@ -1243,6 +1292,18 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D__finteray(br_model* model, br_materi
         for (f = 0; f < V11MODEL(model)->groups[group].nfaces; f++) {
             br_vector4 plane;
 
+#ifdef __DREAMCAST__
+            {
+                float ray[8] = { ray_pos->v[0], ray_pos->v[1], ray_pos->v[2], t_near,
+                    ray_dir->v[0], ray_dir->v[1], ray_dir->v[2], t_far };
+
+                f += DCRayPickScan(&V11MODEL(model)->groups[group].faces[f],
+                    V11MODEL(model)->groups[group].nfaces - f, ray);
+                if (f >= V11MODEL(model)->groups[group].nfaces) {
+                    break;
+                }
+            }
+#endif
             fp = &V11MODEL(model)->groups[group].faces[f];
             plane = V11FacePlane(fp);
 #ifdef CARPOCALYPSE2_FIX_BUGS
@@ -2011,6 +2072,9 @@ void C2_HOOK_FASTCALL FindFace(br_vector3* pPosition, br_vector3* pDir, br_vecto
 }
 
 // FUNCTION: CARMA2_HW 0x0045ecc0
+#ifdef C2_ASM_CheckSingleFace
+#define CheckSingleFace CheckSingleFaceC
+#endif
 void C2_NAKED C2_HOOK_FASTCALL CheckSingleFace(tFace_ref* pFace, br_vector3* ray_pos, br_vector3* ray_dir, br_vector3* normal, br_scalar* rt, br_vector3* coll_pos) {
 #ifndef CARPOCALYPSE2_MATCHING
     br_scalar t;
@@ -2491,6 +2555,9 @@ void C2_NAKED C2_HOOK_FASTCALL CheckSingleFace(tFace_ref* pFace, br_vector3* ray
     }
 #endif
 }
+#ifdef C2_ASM_CheckSingleFace
+#undef CheckSingleFace
+#endif
 
 // FUNCTION: CARMA2_HW 0x0045f690
 void C2_NAKED C2_HOOK_FASTCALL FillInBounds(tBounds* pBounds) {
@@ -2738,6 +2805,9 @@ void C2_NAKED C2_HOOK_FASTCALL FillInBounds(tBounds* pBounds) {
 }
 
 // FUNCTION: CARMA2_HW 0x00425ba0
+#ifdef C2_ASM_BoundsOverlapTest__finteray
+#define BoundsOverlapTest__finteray BoundsOverlapTest__finterayC
+#endif
 int C2_HOOK_FASTCALL BoundsOverlapTest__finteray(br_bounds* b1, br_bounds* b2) {
     int i;
     if (b1->min.v[2] > b2->max.v[2]
@@ -2758,6 +2828,9 @@ int C2_HOOK_FASTCALL BoundsOverlapTest__finteray(br_bounds* b1, br_bounds* b2) {
     }
     return 1;
 }
+#ifdef C2_ASM_BoundsOverlapTest__finteray
+#undef BoundsOverlapTest__finteray
+#endif
 
 // Segment-vs-AABB overlap (Liang-Barsky slab test). Returns nonzero when the
 // segment from pA to pB touches the box.
@@ -4096,6 +4169,11 @@ static int C2_HOOK_FASTCALL BoundsTransformTest(br_bounds* b1, br_bounds* b2, br
     return 1;
 }
 
+#ifdef C2_ASM_ActorBoxPick
+#include <stddef.h>
+_Static_assert(offsetof(br_actor, next) == 0 && offsetof(br_actor, children) == 8 && offsetof(br_actor, type) == 18 && offsetof(br_actor, identifier) == 20 && offsetof(br_actor, model) == 24 && offsetof(br_actor, material) == 28 && offsetof(br_actor, render_style) == 32 && offsetof(br_actor, t.t.mat) == 44 && offsetof(br_actor, type_data) == 92 && offsetof(br_model, bounds) == 52 && sizeof(tBounds) == 68 && offsetof(tBounds, original_bounds) == 4 && offsetof(tBounds, box_centre) == 28 && offsetof(tBounds, radius) == 40 && offsetof(tBounds, real_bounds) == 44 && sizeof(tFace_ref) == 80 && offsetof(tWorld_callbacks, pull_actor_from_world) == 16 && offsetof(tWorld_callbacks, stop_groovidelic) == 20 && BR_ACTOR_MODEL == 1 && BR_ACTOR_BOUNDS == 5 && BR_ACTOR_BOUNDS_CORRECT == 6 && BR_RSTYLE_NONE == 1, "ActorBoxPick offsets");
+#endif
+#ifndef C2_ASM_ActorBoxPick /* sh4/ray.S */
 // FUNCTION: CARMA2_HW 0x0045f8c0
 int C2_NAKED C2_HOOK_FASTCALL ActorBoxPick(tBounds* bnds, br_actor* ap, br_model* model, br_material* material, tFace_ref* face_list, int max_face, br_matrix34* pMat, tWorld_callbacks* pWorld_callbacks) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -4828,6 +4906,7 @@ int C2_NAKED C2_HOOK_FASTCALL ActorBoxPick(tBounds* bnds, br_actor* ap, br_model
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004b57d0
 int C2_HOOK_FASTCALL FindFacesInBox(tBounds* bnds, tFace_ref* face_list, int max_face, tWorld_callbacks* pWorld_callbacks) {
@@ -5156,6 +5235,7 @@ void C2_NAKED C2_HOOK_FASTCALL StationarySphereEdgeCollide(br_vector3* pEdge_sta
 }
 
 
+#ifndef C2_ASM_FUN_0045e020 /* sh4/geom.S */
 // FUNCTION: CARMA2_HW  0x0045e020
 void C2_NAKED C2_HOOK_FASTCALL FUN_0045e020(br_vector3* pVertex, br_vector3* pSphere_start, br_vector3* pSphere_end, br_vector3* pSphere_direction, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -5419,8 +5499,14 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0045e020(br_vector3* pVertex, br_vector3* pSp
     }
 #endif
 }
+#endif
 
 
+#ifdef C2_ASM_SphereFaceCollide
+#include <stddef.h>
+_Static_assert(offsetof(tFace_ref, v) == 4 && offsetof(tFace_ref, normal) == 0x34 && offsetof(tFace_ref, d) == 0x44 && offsetof(br_material, identifier) == 4 && offsetof(br_material, flags) == 32, "SphereFaceCollide offsets");
+#endif
+#ifndef C2_ASM_SphereFaceCollide /* sh4/geom.S */
 // FUNCTION: CARMA2_HW  0x0045e850
 void C2_NAKED C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* pStart, br_vector3* pEnd, br_scalar pRadius, void* pUnused_point, br_vector3* pNormal, br_scalar* pT) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -5902,6 +5988,7 @@ void C2_NAKED C2_HOOK_FASTCALL SphereFaceCollide(tFace_ref* pFace, br_vector3* p
     }
 #endif
 }
+#endif
 
 
 // FUNCTION: CARMA2_HW  0x00460da0
@@ -6182,6 +6269,7 @@ int C2_NAKED C2_HOOK_FASTCALL LineBoxCollWithSphere(br_vector3* pStart, br_vecto
 }
 
 
+#ifndef C2_ASM_LineSphereColl /* sh4/geom.S */
 // FUNCTION: CARMA2_HW  0x00460f60
 int C2_NAKED C2_HOOK_FASTCALL LineSphereColl(br_vector3* pStart, br_vector3* pEnd, tCollision_shape_sphere_data* pSphere, br_vector3* pPoint, br_vector3* pNormal, br_scalar* pT) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6492,6 +6580,7 @@ int C2_NAKED C2_HOOK_FASTCALL LineSphereColl(br_vector3* pStart, br_vector3* pEn
     }
 #endif
 }
+#endif
 
 
 // FUNCTION: CARMA2_HW  0x004611b0
@@ -10770,6 +10859,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004269c0(tPhysics_object* pObject1, tPhysics_o
 }
 #pragma auto_inline(on)
 
+#ifndef C2_ASM_FUN_00427870 /* sh4/ray.S */
 // FUNCTION: CARMA2_HW 0x00427870
 int C2_NAKED C2_HOOK_FASTCALL FUN_00427870(tPhysics_object* pObject1, tPhysics_object* pObject2, tPhysics_shape* pShape1, tPhysics_shape* pShape2, const br_vector3* pVertices1, const br_vector3* pVertices2, int pCount1, int pCount2, void* pRecords, int pRecord_count, undefined4 pArg11) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -11592,6 +11682,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00427870(tPhysics_object* pObject1, tPhysics_o
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00427fd0
 int C2_NAKED C2_HOOK_FASTCALL FUN_00427fd0(tPhysics_object* pObj1, tPhysics_object* pObj2, tPhysics_shape* pEdgeShape, tPhysics_shape* pRayShape, int pVertices, float* pRecords, int pRecordCount, undefined4 pUnused, const tU8* pEdge_visibility, int* pCollided, float* pNormal) {
@@ -13049,6 +13140,7 @@ copy_shape_points:
 #pragma auto_inline(on)
 
 #pragma auto_inline(off)
+#ifndef C2_ASM_FUN_0045d5e0 /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0045d5e0
 void C2_NAKED C2_HOOK_FASTCALL FUN_0045d5e0(tCollision_shape_sphere_data* pSphere1, tCollision_shape_sphere_data* pSphere2, br_vector3* pStart, br_vector3* pEnd, br_vector3* pNormal, float* pFactor) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -13368,6 +13460,7 @@ point_collision:
     }
 #endif
 }
+#endif
 #pragma auto_inline(on)
 
 // FUNCTION: CARMA2_HW 0x0045d860
@@ -13395,6 +13488,7 @@ void C2_HOOK_FASTCALL PointSphereCollision(br_vector3* pPoint, br_vector3* pSphe
     }
 }
 
+#ifndef C2_ASM_FUN_0045d920 /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0045d920
 void C2_NAKED C2_HOOK_FASTCALL FUN_0045d920(br_scalar* pStart, br_scalar* pEnd, br_scalar* pEdge_start, br_scalar* pEdge_end, br_scalar* pSphere, br_scalar* pCollision_pos, br_scalar* pNormal, br_scalar* pT, tU32 pStart_flags, tU32 pEnd_flags) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -14034,6 +14128,7 @@ collision_fallback:
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0045e200
 void C2_NAKED C2_HOOK_FASTCALL FUN_0045e200(br_scalar* pClearance, tCollision_shape_polyhedron_data* pShape, const br_vector3* pStart, const br_vector3* pEnd, br_vector3* pHit_position, br_vector3* pNormal, br_scalar* pFactor) {

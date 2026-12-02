@@ -225,6 +225,7 @@ extern tGraf_spec gGraf_specs[2];
 // brender/drivers/dcrend/sbuffer.c
 void BufferStoredDCResetPalette(int bank);
 void BufferStoredDCCompactPage(br_pixelmap* pm, int bank);
+void BufferStoredDCSetPalette(int bank, const br_uint_16* pal);
 #endif
 #ifdef CARPOCALYPSE2_MATCHING
 extern br_actor* C2_HOOK_CDECL BrActorAllocate();
@@ -1427,9 +1428,13 @@ C2_NAKED br_pixelmap* C2_HOOK_FASTCALL GetThisFuckingPixelmap(const char* path, 
     size_t i;
 
     PathCat(pathBuffer, path, "PIXIES.P16");
-    f = PFfopen(pathBuffer, "rb");
+    /* a letter of a font already loaded: asking the disc whether PIXIES.P16 is
+     * there opened the whole pack again, for every one of them */
+    f = !loadFromDisk && gPixelmapBufferSize != 0 ? NULL : PFfopen(pathBuffer, "rb");
     if (f != NULL) {
         PFfclose(f);
+    }
+    if (f != NULL || (!loadFromDisk && gPixelmapBufferSize != 0)) {
         if (loadFromDisk) {
             gPixelmapBufferSize = BrPixelmapLoadMany(pathBuffer, gPixelmapBuffer, CARPOCALYPSE2_ASIZE(gPixelmapBuffer));
         }
@@ -2037,6 +2042,88 @@ static br_pixelmap* PolyPixGetGlyphMap(tPolyPixSet* ps, int ascii) {
 }
 #endif
 
+#ifdef __DREAMCAST__
+/* The font's pages as the disc build baked them (tools/dreamcast/pretex.c:
+ * tinted, packed, 4 bits per texel), in place of reading, tinting and packing its
+ * glyphs. 0 if there is no such file or it is not for this font. */
+static int LoadBakedFont(const char* pName, int pSize, int pIndex) {
+    struct {
+        char magic[4];
+        tU32 size;
+        char name[16];
+        tU32 offset, count, glyphs;
+        tU16 palette[16];
+    } header;
+    static tU8 codes[256][2], texels[64 * 64 / 2];
+    tPath_name path;
+    char file_name[16];
+    FILE* f;
+    int per_row = 64 / pSize;
+    int per_page = per_row * per_row;
+    int i, x, y;
+
+    PathCat(path, gApplication_path, "DCFONTS");
+    sprintf(file_name, "%d.DCF", pIndex);
+    PathCat(path, path, file_name);
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    if (fread(&header, sizeof(header), 1, f) != 1 || memcmp(header.magic, "DCF1", 4) != 0 || header.size != (tU32)pSize
+        || header.name[15] != '\0' || DRStricmp(header.name, pName) != 0
+        || header.offset != (tU32)gPoly_fonts[pIndex].asciiOffset
+        || header.count != (tU32)gPoly_fonts[pIndex].numberOfCharacters || header.glyphs > 256
+        || gSize_font_texture_pages + (int)header.glyphs / per_page + 1 >= (int)CARPOCALYPSE2_ASIZE(gTexture_maps)
+        || fread(codes, 2, header.glyphs, f) != header.glyphs) {
+        fclose(f);
+        return 0;
+    }
+    BufferStoredDCSetPalette(pIndex, header.palette);
+    for (i = 0; i < (int)header.glyphs; i++) {
+        int page = gSize_font_texture_pages + i / per_page;
+        int tex_x = i % per_row * pSize;
+        int tex_y = i % per_page / per_row * pSize;
+        int ascii = codes[i][0];
+
+        if (i % per_page == 0) {
+            br_pixelmap* map;
+
+            if (fread(texels, sizeof(texels), 1, f) != 1) {
+                FatalError(kFatalError_CouldNotCreateTexturesPages_S, pName);
+            }
+            if (gTexture_maps[page] != NULL) {
+                BrMapRemove(gTexture_maps[page]);
+                BrPixelmapFree(gTexture_maps[page]);
+            }
+            map = gTexture_maps[page] = BrPixelmapAllocate(BR_PMT_RGBA_4444, 64, 64, NULL, 0);
+            if (map == NULL) {
+                FatalError(kFatalError_CouldNotCreateTexturesPages_S, pName);
+            }
+            for (y = 0; y < 64; y++) {
+                tU16* row = (tU16*)((char*)map->pixels + y * map->row_bytes);
+
+                for (x = 0; x < 64; x++) {
+                    int index = texels[(y * 64 + x) >> 1] >> ((x & 1) * 4) & 15;
+
+                    row[x] = index != 0 ? header.palette[index] : 0;
+                }
+            }
+            BrMapAdd(map);
+            BufferStoredDCCompactPage(map, pIndex);
+        }
+        gPoly_fonts[pIndex].glyphs[ascii].index = page;
+        gPoly_fonts[pIndex].glyphs[ascii].used = 1;
+        BrVector2Set(&gPoly_fonts[pIndex].glyphs[ascii].texCoord, (float)tex_x / 64.0f, (float)tex_y / 64.0f);
+        gPoly_fonts[pIndex].glyphs[ascii].glyph_width = codes[i][1];
+        gPoly_fonts[pIndex].glyphs[ascii].material = NULL;
+        gPoly_fonts[pIndex].glyphs[ascii].model = CreateFontCharacterModel(pIndex, ascii, pSize, pSize, pName);
+    }
+    fclose(f);
+    gSize_font_texture_pages += (int)header.glyphs / per_page + 1;
+    return 1;
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x004643f0
 void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int pIndex) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -2096,6 +2183,12 @@ void C2_NAKED C2_HOOK_FASTCALL CreatePolyFont(const char* pName, int pSize, int 
         glyph->glyph_width = pSize;
     }
     PFfclose(f);
+#ifdef __DREAMCAST__
+    if (LoadBakedFont(pName, pSize, pIndex)) {
+        ClosePackFileAndSetTiffLoading(twt);
+        return;
+    }
+#endif
     strcpy(s, the_path);
     PathCat(s, s, "BLANK.PIX");
     blank_map = GetThisFuckingPixelmap(the_path, "BLANK.PIX", 1);

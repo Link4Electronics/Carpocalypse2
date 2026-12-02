@@ -2593,6 +2593,11 @@ int C2_NAKED C2_HOOK_FASTCALL CrushModelVertices(br_model* pModel, tModel_mash_c
 #endif
 }
 
+#ifdef C2_ASM_FUN_00434320
+#include <stddef.h>
+_Static_assert(offsetof(br_actor, parent) == 12 && offsetof(br_actor, user) == 96 && offsetof(br_actor, t.t.mat) == 44 && offsetof(tUser_crush_data, models) == 0 && offsetof(tUser_crush_data, crush_data) == 8 && offsetof(tCar_crush_buffer_entry, flap_data) == 48 && offsetof(tCar_crush_flap_data, kev_o_flap) == 32 && offsetof(tCar_crush_flap_data, field_0x15) == 21 && offsetof(tCar_crush_flap_data, field_0x2) == 2 && offsetof(tCar_crush_flap_data, field_0x4) == 4 && offsetof(tCar_crush_flap_data, field_0x6) == 6 && offsetof(tCar_crush_flap_data, field_0x8) == 8 && offsetof(tCar_crush_flap_data, hinge0) == 10 && offsetof(tCar_crush_flap_data, field_0xc) == 12 && offsetof(tCar_crush_flap_data, hinge1) == 14 && offsetof(tCar_crush_flap_data, hinge2) == 16 && offsetof(tCar_crush_flap_data, field_0x12) == 18 && offsetof(br_model, vertices) == 8 && offsetof(br_model, nvertices) == 16 && offsetof(br_model, user) == 40 && sizeof(br_vertex) == 28 && sizeof(tModel_detail_vertex_data) == 10 && offsetof(tModel_detail_vertex_data, flags) == 6 && offsetof(tUser_detail_level_model, field_0x4) == 4, "FUN_00434320 offsets");
+#endif
+#ifndef C2_ASM_FUN_00434320 /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x00434320
 int C2_NAKED C2_HOOK_CDECL FUN_00434320(br_actor* pActor, int pArg2) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -3277,6 +3282,7 @@ int C2_NAKED C2_HOOK_CDECL FUN_00434320(br_actor* pActor, int pArg2) {
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0043d690
 void C2_NAKED C2_HOOK_FASTCALL SendSplitHalfNonCarData(tNon_car_spec* pNon_car, undefined4 pArg2, tNet_game_player_info* pRecipient) {
@@ -7664,6 +7670,7 @@ void C2_HOOK_FASTCALL CalculateReferencePoints(br_model* pModel, br_model* pPare
     }
 }
 
+#ifndef C2_ASM_SoftnessOfNearestPointCB /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0042b590
 intptr_t C2_NAKED C2_HOOK_FASTCALL SoftnessOfNearestPointCB(br_actor* pActor, br_vector3* pPoint, void* pData) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -7890,6 +7897,7 @@ intptr_t C2_NAKED C2_HOOK_FASTCALL SoftnessOfNearestPointCB(br_actor* pActor, br
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0042b760
 intptr_t C2_NAKED C2_HOOK_FASTCALL DRActorEnumRecurseWithTranslation(br_actor* pActor, br_vector3* pDelta, tDRActorEnumRecurseWithTranslation_cbfn* cbfn, void* pContext) {
@@ -9487,6 +9495,7 @@ void C2_NAKED C2_HOOK_FASTCALL InitPhysMasterCrushData(tCar_spec* pCar_spec) {
 #endif
 }
 
+#ifndef C2_ASM_PointEdgeDistSq /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0042c300
 float C2_NAKED C2_HOOK_FASTCALL PointEdgeDistSq(const br_vector3* pP, const br_vector3* pA, const br_vector3* pB) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -9630,6 +9639,7 @@ float C2_NAKED C2_HOOK_FASTCALL PointEdgeDistSq(const br_vector3* pP, const br_v
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0042c0e0
 void C2_NAKED C2_HOOK_FASTCALL SetFlapCheckVertices(tCar_crush_flap_data* pFlap_data, const br_model* pModel, tModel_detail_vertex_data* pVertex_data) {
@@ -16598,6 +16608,7 @@ void C2_HOOK_FASTCALL DoDamage(tCar_spec *pCar, tDamage_type pDamage_type, int p
     }
 }
 
+#ifndef C2_ASM_DamageCarInDirection /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0043fb70
 void C2_NAKED C2_HOOK_FASTCALL DamageCarInDirection(tCar_spec* pCar, float* pPosition, float* pImpulse, int pCollision_with_car) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -17409,6 +17420,7 @@ void C2_NAKED C2_HOOK_FASTCALL DamageCarInDirection(tCar_spec* pCar, float* pPos
     }
 #endif
 }
+#endif
 
 #define gCurrent_credit_car_index (*(int*)((char*)&gProgram_state + 0x20))
 
@@ -27903,18 +27915,6 @@ void C2_NAKED C2_HOOK_FASTCALL CrushCar(tCar_spec* pCar, br_actor* pActor, tCar_
         }
     }
 
-#ifdef __DREAMCAST__
-    /* shortcut: crashes deform the visible mesh only. With the collision shape
-     * deforming too, the car sank into the ground; enable once that path
-     * (morph, hull rebuild, shape swap) is checked against the retail code. */
-    (void)shape_index;
-    (void)vertex_count;
-    (void)val;
-    (void)bend;
-    (void)aux;
-    (void)new_axis;
-    goto tail;
-#endif
     for (shape_index = 0; shape_index < spec->count_shapes; shape_index++) {
         tCar_crush_shape_info* shape = &spec->field_0x4[shape_index];
         if (shape->field_0x8 != 0 || shape->count_points <= 0) {
@@ -30142,6 +30142,11 @@ void C2_HOOK_FASTCALL SetSmokeLastDamageLevel(tCar_spec* pCar) {
     }
 }
 
+#ifdef C2_ASM_FUN_0043a5b0
+#include <stddef.h>
+_Static_assert(sizeof(br_vertex) == 28 && sizeof(tModel_detail_vertex_data) == 10 && offsetof(tModel_detail_vertex_data, flags) == 6 && offsetof(br_model, vertices) == 8 && offsetof(br_model, nvertices) == 16 && offsetof(br_model, flags) == 32 && offsetof(br_model, custom) == 36 && offsetof(br_model, user) == 40 && offsetof(tUser_detail_level_model, field_0x4) == 4 && sizeof(tCompressed_vector3) == 6 && BR_MODF_CUSTOM == 32, "FUN_0043a5b0 offsets");
+#endif
+#ifndef C2_ASM_FUN_0043a5b0 /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x0043a5b0
 void C2_NAKED C2_HOOK_FASTCALL FUN_0043a5b0(void* pElement, void* pArg2, void* pArg3) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -30670,6 +30675,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_0043a5b0(void* pElement, void* pArg2, void* p
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0043a560
 int C2_NAKED C2_HOOK_FASTCALL FUN_0043a560(void* pThis, void* pArg2, void* pArg3) {

@@ -101,12 +101,30 @@ elseif(CARPOCALYPSE2_PLATFORM_DREAMCAST)
         dreamcast/dc_input.c
         dreamcast/dc_stats.c
         dreamcast/dc_fog.c
+        dreamcast/dc_loading.c
+        dreamcast/dc_options.c
+        dreamcast/dc_crash.c
+        dreamcast/dc_disc.c
+        dreamcast/dc_select.c
         dreamcast/dc_audio.c
         dreamcast/dc_music.c
         dreamcast/dc_stubs.c
         dreamcast/dc_vram.c
     )
     target_link_libraries(c2_platform PRIVATE BRender::Drivers::DCRend)
+    # TRX's copy of KallistiOS' disc driver (reads by DMA, with its fix for the
+    # tail of a streamed read), linked whole in place of the library's
+    target_sources(c2_platform PRIVATE dreamcast/kos/fs_iso9660.c)
+    set_source_files_properties(dreamcast/kos/fs_iso9660.c PROPERTIES
+        COMPILE_OPTIONS "-std=gnu11;-w" COMPILE_DEFINITIONS TRX_ISO_USE_DMA=1)
+    # every way the game can end goes through dc_crash.c
+    foreach(symbol arch_panic arch_abort abort arch_exit_handler fs_open)
+        target_link_options(c2_platform PUBLIC "-Wl,--wrap=${symbol}")
+    endforeach()
+    if(CARPOCALYPSE2_DC_STRICT)
+        target_sources(c2_platform PRIVATE dreamcast/dc_strict.c)
+        target_link_options(c2_platform PUBLIC "-Wl,--wrap=malloc" "-Wl,--wrap=free")
+    endif()
 else()
     message(FATAL_ERROR "Unsupported platform")
 endif()

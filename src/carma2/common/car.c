@@ -4385,6 +4385,20 @@ float C2_NAKED C2_HOOK_FASTCALL GetCarOverallBoundsMinY(tCar_spec* pCar) {
 #endif
 }
 
+#if defined(C2_ASM_ControlCar2) || defined(C2_ASM_ControlCar3) || defined(C2_ASM_SetCarSuspGiveAndHeight) \
+    || defined(C2_ASM_ControlCar4) || defined(C2_ASM_ControlCar5)
+#include <stddef.h>
+_Static_assert(offsetof(tCar_spec, collision_info) == 8 && offsetof(tCar_spec, centre_of_mass_world_scale) == 88
+        && offsetof(tCar_spec, damping) == 0x11fc && offsetof(tCar_spec, steerable_suspension_give) == 0x1210
+        && offsetof(tCar_spec, susp_height) == 0x1218 && offsetof(tCar_spec, ride_height) == 0x1220
+        && offsetof(tCar_spec, wpos) == 0x1224 && offsetof(tCar_spec, curvature) == 0x1254
+        && offsetof(tCar_spec, maxcurve) == 0x1258 && offsetof(tCar_spec, turn_speed) == 0x125c
+        && offsetof(tCar_spec, acc_force) == 0x12b8 && offsetof(tCar_spec, keys) == 0x12d0 && offsetof(tCar_spec, joystick) == 0x12d4
+        && offsetof(tPhysics_object, velocity_car_space) == 424
+        && offsetof(tPhysics_object, M) == 4 && offsetof(tPhysics_object, bb1) == 36 && offsetof(tPhysics_object, bb2) == 60
+        && offsetof(tPhysics_object, v) == 104 && offsetof(tPhysics_object, omega) == 116, "sh4/car.S offsets");
+#endif
+#ifndef C2_ASM_SetCarSuspGiveAndHeight /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x0041fc60
 void C2_NAKED C2_HOOK_FAKE_THISCALL SetCarSuspGiveAndHeight(tCar_spec* pCar, float pFront_give_factor, float pRear_give_factor, float pDamping_factor, float pExtra_front_height, float pExtra_rear_height) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -4592,6 +4606,7 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL SetCarSuspGiveAndHeight(tCar_spec* pCar, flo
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0041fe50
 int C2_HOOK_FASTCALL TestForCarInSensiblePlace(tCar_spec *pCar_spec, br_vector3 *pVec3) {
@@ -6366,6 +6381,7 @@ void C2_HOOK_FASTCALL ResetCarSpecialVolume(tPhysics_object* pObject) {
     pObject->water_depth_factor = 1.f;
 }
 
+#ifndef C2_ASM_ControlCar4 /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x004175e0
 void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar4(tCar_spec* c, undefined4 pArg2, br_scalar dt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6749,6 +6765,7 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar4(tCar_spec* c, undefined4 pArg2, 
     }
 #endif
 }
+#endif
 
 __inline void C2_HOOK_FASTCALL RememberSafePosition(tCar_spec* car, tU32 pTime_difference) {
     // GLOBAL: CARMA2_HW 0x006793ec
@@ -13577,6 +13594,7 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar1(tCar_spec* c, undefined4 arg2, b
 #endif
 }
 
+#ifndef C2_ASM_ControlCar2 /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00417180
 void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar2(tCar_spec* c, undefined4 arg2, br_scalar dt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -13806,7 +13824,9 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar2(tCar_spec* c, undefined4 arg2, b
     }
 #endif
 }
+#endif
 
+#ifndef C2_ASM_ControlCar3 /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x004173b0
 void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar3(tCar_spec* c, undefined4 arg2, br_scalar dt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -14020,7 +14040,9 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar3(tCar_spec* c, undefined4 arg2, b
     }
 #endif
 }
+#endif
 
+#ifndef C2_ASM_ControlCar5 /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00417a20
 void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar5(tCar_spec* c, undefined4 arg2, br_scalar dt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -14376,6 +14398,7 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL ControlCar5(tCar_spec* c, undefined4 arg2, b
     }
 #endif
 }
+#endif
 
 void C2_HOOK_FASTCALL DrVector3RotateY(br_vector3* v, br_angle t) {
     br_scalar c;
@@ -18169,6 +18192,11 @@ void C2_NAKED C2_HOOK_FASTCALL CalcGraphicalWheelStuff(tCar_spec* pCar) {
 #endif
 }
 
+#ifdef C2_ASM_FinishCars
+#include <stddef.h>
+_Static_assert(offsetof(tCar_spec, collision_info) == 8 && offsetof(tCar_spec, driver) == 12 && offsetof(tCar_spec, car_master_actor) == 16 && offsetof(tCar_spec, pos) == 76 && offsetof(tCar_spec, direction) == 112 && offsetof(tCar_spec, speed) == 124 && offsetof(tCar_spec, speedo_speed) == 0x4a4 && offsetof(tCar_spec, susp_height) == 0x1218 && offsetof(tCar_spec, oldd) == 0x1264 && offsetof(tCar_spec, material_index) == 0x1274 && offsetof(tPhysics_object, actor) == 0 && offsetof(tPhysics_object, cmpos) == 20 && offsetof(tPhysics_object, v) == 104 && offsetof(tPhysics_object, transform_matrix) == 0x8c && offsetof(tPhysics_object, disable_move_rotate) == 0xec && offsetof(br_actor, t.t.mat) == 0x2c && offsetof(tRace_info, material_modifiers[0].smoke_type) == 0xf28 && sizeof(gCurrent_race.material_modifiers[0]) == 40, "FinishCars offsets");
+#endif
+#ifndef C2_ASM_FinishCars /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00416500
 void C2_NAKED C2_HOOK_FASTCALL FinishCars(tU32 pLast_frame_time, tU32 pTime) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -18568,6 +18596,7 @@ void C2_NAKED C2_HOOK_FASTCALL FinishCars(tU32 pLast_frame_time, tU32 pTime) {
     }
 #endif
 }
+#endif
 
 extern void C2_HOOK_FASTCALL AddNonCarActorToPipingSession(int pCar_ID, br_actor* pActor);
 
@@ -19760,6 +19789,7 @@ void C2_HOOK_FASTCALL DragChildren(tCar_spec* pCar, tPhysics_object* pChild) {
     }
 }
 
+#ifndef C2_ASM_MoveAndCollideCar /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x004168c0
 void C2_NAKED C2_HOOK_FASTCALL MoveAndCollideCar(tCar_spec* pCar, br_scalar pDt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -20515,14 +20545,20 @@ void C2_NAKED C2_HOOK_FASTCALL MoveAndCollideCar(tCar_spec* pCar, br_scalar pDt)
     }
 #endif
 }
+#endif
 
 #undef C2_MOVE_AND_COLLIDE_CAR_BODY
 
 // GLOBAL: CARMA2_HW 0x00661678
-static br_vector3 gUp_vector__car = { { 0.f, 1.f, 0.f } };
+br_vector3 gUp_vector__car = { { 0.f, 1.f, 0.f } };
 
 void C2_HOOK_FASTCALL ApplyNonCarTumble(tPhysics_object* pObject, br_vector3* pV, br_scalar pTumbleFactor, br_scalar pTumbleThreshold);
 
+#ifdef C2_ASM_MoveNonCar
+#include <stddef.h>
+_Static_assert(offsetof(tNon_car_spec, collision_info) == 8 && offsetof(tNon_car_spec, actor) == 16 && offsetof(tNon_car_spec, pos) == 76 && offsetof(tNon_car_spec, free_mass) == 0xcc && offsetof(tNon_car_spec, tumble_factor) == 0xdc && offsetof(tNon_car_spec, tumble_threshold) == 0xe0 && offsetof(tNon_car_spec, I_over_M) == 0xe4 && offsetof(tNon_car_spec, field_0xf0) == 0xf0 && offsetof(tNon_car_spec, translation_parameters) == 0xf4 && offsetof(tNon_car_spec, field_0xf8) == 0xf8 && offsetof(tNon_car_spec, number_of_pushes) == 0xfd && offsetof(tNon_car_spec, flags) == 0x100 && offsetof(tPhysics_object, M) == 4 && offsetof(tPhysics_object, I) == 8 && offsetof(tPhysics_object, field_0x54) == 0x54 && offsetof(tPhysics_object, v) == 104 && offsetof(tPhysics_object, omega) == 116 && offsetof(tPhysics_object, transform_matrix) == 0x8c && offsetof(tPhysics_object, disable_move_rotate) == 0xec && offsetof(tPhysics_object, field_0xed) == 0xed && offsetof(tPhysics_object, physics_joint2) == 0x18c && offsetof(tPhysics_object, velocity_car_space) == 0x1a8 && offsetof(tPhysics_object, field_0x1b4) == 0x1b4 && offsetof(tPhysics_object, rotate_omega) == 0x1c0 && offsetof(tPhysics_object, field183_0x1d8) == 0x1d8 && offsetof(tPhysics_object, collision_flag) == 0x1dd && offsetof(tPhysics_object, flags_0x238) == 0x238 && offsetof(tPhysics_object, owner) == 0x23c && offsetof(tPhysics_object, last_special_volume) == 0x258 && offsetof(tSpecial_volume, gravity_multiplier) == 0x88 && offsetof(tSpecial_volume, viscosity_multiplier) == 0x8c && offsetof(br_actor, identifier) == 20 && offsetof(tPhysics_joint, hinge_axis) == 56 && eNet_mode_client == 3, "MoveNonCar offsets");
+#endif
+#ifndef C2_ASM_MoveNonCar /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00418250
 void C2_NAKED C2_HOOK_FASTCALL MoveNonCar(tNon_car_spec* pNon_car, br_scalar pDt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -21182,6 +21218,7 @@ apply:
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00417030
 void C2_HOOK_FASTCALL MoveAndCollideNonCar(tNon_car_spec* pNon_car, br_scalar pDt) {
@@ -21755,6 +21792,15 @@ void C2_NAKED C2_HOOK_FASTCALL ApplyPhysicsToCars(tU32 pLast_tick_time, tU32 pFr
 #endif
 }
 
+#ifdef C2_ASM_ApplyNonCarTumble
+#include <stddef.h>
+_Static_assert(offsetof(tPhysics_object, actor) == 0 && offsetof(tPhysics_object, M) == 4 && offsetof(tPhysics_object, I) == 8
+        && offsetof(tPhysics_object, bb1) == 36 && offsetof(tPhysics_object, omega) == 116
+        && offsetof(tPhysics_object, disable_move_rotate) == 0xec && offsetof(tPhysics_object, box_face_start) == 0x174
+        && offsetof(tPhysics_object, collision_flag) == 0x1dd && offsetof(br_actor, t.t.mat) == 44
+        && offsetof(tFace_ref, normal) == 0x34 && sizeof(tFace_ref) == 80 && sizeof(gZero) == 4, "sh4/car.S offsets");
+#endif
+#ifndef C2_ASM_ApplyNonCarTumble /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00417fb0
 void C2_NAKED C2_HOOK_FASTCALL ApplyNonCarTumble(tPhysics_object* pObject, br_vector3* pV, br_scalar pTumbleFactor, br_scalar pTumbleThreshold) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -22056,6 +22102,7 @@ void C2_NAKED C2_HOOK_FASTCALL ApplyNonCarTumble(tPhysics_object* pObject, br_ve
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00418230
 void C2_HOOK_FASTCALL MakeLiftGoUp(tNon_car_spec* pNon_car) {
@@ -22176,6 +22223,11 @@ void C2_HOOK_FASTCALL SwitchCarModels(tCar_spec* pCar, int pIndex) {
 
 // ControlOurCar
 
+#ifdef C2_ASM_CalcEngineForce
+#include <stddef.h>
+_Static_assert(offsetof(tCar_spec, collision_info) == 8 && offsetof(tCar_spec, field_0x4d4) == 0x4d4 && offsetof(tCar_spec, damage_units[0].damage_level) == 0x4e0 && offsetof(tCar_spec, curvature) == 0x1254 && offsetof(tCar_spec, maxcurve) == 0x1258 && offsetof(tCar_spec, initial_brake) == 0x12ac && offsetof(tCar_spec, brake_increase) == 0x12b0 && offsetof(tCar_spec, acc_force) == 0x12b8 && offsetof(tCar_spec, torque) == 0x12bc && offsetof(tCar_spec, brake_force) == 0x12c0 && offsetof(tCar_spec, traction_control) == 0x12c4 && offsetof(tCar_spec, keys) == 0x12d0 && offsetof(tCar_spec, joystick) == 0x12d4 && offsetof(tCar_spec, revs) == 0x1340 && offsetof(tCar_spec, target_revs) == 0x1344 && offsetof(tCar_spec, gear) == 0x135c && offsetof(tCar_spec, speed_revs_ratio) == 0x1368 && offsetof(tCar_spec, force_torque_ratio) == 0x136c && offsetof(tCar_spec, power_up_levels[1]) == 0x18ac && offsetof(tPhysics_object, M) == 4 && offsetof(tPhysics_object, velocity_car_space) == 0x1a8, "CalcEngineForce offsets");
+#endif
+#ifndef C2_ASM_CalcEngineForce /* sh4/car.S */
 // FUNCTION: CARMA2_HW 0x00415300
 void C2_NAKED C2_HOOK_FASTCALL CalcEngineForce(tCar_spec* pCar, br_scalar pDt) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -22639,6 +22691,7 @@ void C2_NAKED C2_HOOK_FASTCALL CalcEngineForce(tCar_spec* pCar, br_scalar pDt) {
     }
 #endif
 }
+#endif
 
 // PrepareCars
 

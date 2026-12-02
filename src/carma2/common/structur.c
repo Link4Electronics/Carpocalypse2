@@ -156,6 +156,9 @@ extern void C2_HOOK_FASTCALL DoStainlessLogo(void);
 #ifdef __DREAMCAST__
 extern int C2_HOOK_FASTCALL PercentageChance(int pC);
 extern void C2_HOOK_FASTCALL StartMusicTrack(int pMusic_track);
+void DCRaceLoadBegin(void); /* dc_loading.c */
+void DCLoadingEnd(void);
+void DCLoadingAbort(void);
 #endif
 extern void C2_HOOK_FASTCALL EnableAutoFogification(void);
 extern void C2_HOOK_FASTCALL FillInRaceInfo(tRace_info* pThe_race);
@@ -577,9 +580,15 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     gDisallow_abandon_race = 0;
     gCar_to_view = &gProgram_state.current_car;
     StartLoadingScreen();
+#ifdef __DREAMCAST__
+    DCRaceLoadBegin();
+#endif
     gProgram_state.prog_status = eProg_game_ongoing;
     if (gNet_mode != gNet_mode_of_last_game) {
         gProgram_state.prog_status = eProg_idling;
+#ifdef __DREAMCAST__
+        DCLoadingAbort();
+#endif
         return;
     }
 #ifdef __DREAMCAST__
@@ -611,12 +620,18 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     InitRace();
     if (gNet_mode != gNet_mode_of_last_game) {
         gProgram_state.prog_status = eProg_idling;
+#ifdef __DREAMCAST__
+        DCLoadingAbort();
+#endif
         return;
     }
     if (gNet_mode == eNet_mode_none) {
         DoGridPosition();
         SetInitialPositions(&gCurrent_race);
     } else {
+#ifdef __DREAMCAST__
+        DCLoadingAbort(); /* the menu needs the screen */
+#endif
         FrontEndProcessMenus(kFrontend_menu_netsync);
         dr_dprintf("Returned from NetSync screen");
         SwitchToLoresMode();
@@ -639,6 +654,9 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     FogificateMaterials(kRendererShadingType_Default);
     EnableAutoFogification();
     RecordAPOAndCredits();
+#ifdef __DREAMCAST__
+    DCLoadingEnd(); /* fills the bar and waits for A */
+#endif
     race_result = DoRace();
     DisableAutoFogification();
     DisposeRace();

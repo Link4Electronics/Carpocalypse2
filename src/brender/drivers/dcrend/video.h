@@ -47,6 +47,10 @@ HVIDEO DCVideoOpen(HVIDEO hVideo);
 void DCVideoClose(HVIDEO hVideo);
 void DCVideoPresent(HVIDEO hVideo);
 
+/* The main menu's picture, a 1024x512 VQ texture (tools/dreamcast/pretex.c --backdrop)
+ * drawn behind the 3D scene; NULL frees it. */
+void DCBackdrop(const char* pPath);
+
 /* Called at the start of every 3D scene; x/y/w/h is the scene's rectangle in
  * the back buffer. */
 void DCVideoSceneBegin(HVIDEO hVideo, int x, int y, int w, int h);

@@ -53,6 +53,9 @@ void C2_HOOK_CDECL BrMatrix34Copy(br_matrix34* A, const br_matrix34* B) {
     A(3, 2) = B(3, 2);
 }
 
+#ifdef C2_ASM_BrMatrix34Mul
+#define BrMatrix34Mul BrMatrix34MulC /* core/math/sh4/matrix.S falls back to it */
+#endif
 // FUNCTION: CARMA2_HW 0x00532620
 void C2_NAKED C2_HOOK_CDECL BrMatrix34Mul(br_matrix34* A, const br_matrix34* B, const br_matrix34* C) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -254,6 +257,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34Mul(br_matrix34* A, const br_matrix34* B, 
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34Mul
+#undef BrMatrix34Mul
+#endif
 
 // FUNCTION: CARMA2_HW 0x005327c0
 void C2_HOOK_CDECL BrMatrix34Identity(br_matrix34* mat) {
@@ -531,6 +537,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34Rotate(br_matrix34* mat, br_angle r, const
 }
 
 // FUNCTION: CARMA2_HW 0x00532a90
+#ifdef C2_ASM_BrMatrix34Translate
+#define BrMatrix34Translate BrMatrix34TranslateC
+#endif
 void C2_HOOK_CDECL BrMatrix34Translate(br_matrix34* mat, br_scalar dx, br_scalar dy, br_scalar dz) {
 
     M(0, 0) = 1.f;
@@ -546,6 +555,9 @@ void C2_HOOK_CDECL BrMatrix34Translate(br_matrix34* mat, br_scalar dx, br_scalar
     M(3, 1) = dy;
     M(3, 2) = dz;
 }
+#ifdef C2_ASM_BrMatrix34Translate
+#undef BrMatrix34Translate
+#endif
 
 // FUNCTION: CARMA2_HW 0x00532ad0
 void C2_HOOK_CDECL BrMatrix34Scale(br_matrix34* mat, br_scalar sx, br_scalar sy, br_scalar sz) {
@@ -616,6 +628,9 @@ void C2_HOOK_CDECL BrMatrix34ShearZ(br_matrix34* mat, br_scalar sx, br_scalar sy
 }
 
 // FUNCTION: CARMA2_HW 0x00532bd0
+#ifdef C2_ASM_BrMatrix34Inverse
+#define BrMatrix34Inverse BrMatrix34InverseC
+#endif
 br_scalar C2_NAKED C2_HOOK_CDECL BrMatrix34Inverse(br_matrix34* B, const br_matrix34* A) {
 #ifndef CARPOCALYPSE2_MATCHING
     float idet;
@@ -1081,6 +1096,9 @@ br_scalar C2_NAKED C2_HOOK_CDECL BrMatrix34Inverse(br_matrix34* B, const br_matr
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34Inverse
+#undef BrMatrix34Inverse
+#endif
 
 // FUNCTION: CARMA2_HW 0x00532eb0
 void C2_NAKED C2_HOOK_CDECL BrMatrix34LPInverse(br_matrix34* A, const br_matrix34* B) {
@@ -1177,6 +1195,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34LPInverse(br_matrix34* A, const br_matrix3
 }
 
 // FUNCTION: CARMA2_HW 0x00532f60
+#ifdef C2_ASM_BrMatrix34LPNormalise
+#define BrMatrix34LPNormalise BrMatrix34LPNormaliseC
+#endif
 void C2_NAKED C2_HOOK_CDECL BrMatrix34LPNormalise(br_matrix34* A, const br_matrix34* B) {
 #ifndef CARPOCALYPSE2_MATCHING
 
@@ -1364,6 +1385,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34LPNormalise(br_matrix34* A, const br_matri
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34LPNormalise
+#undef BrMatrix34LPNormalise
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533100
 void C2_NAKED C2_HOOK_CDECL BrMatrix34RollingBall(br_matrix34* mat, int dx, int dy, int radius) {
@@ -1838,6 +1862,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34Apply(br_vector3* A, const br_vector4* B, 
 #endif
 }
 
+#ifdef C2_ASM_BrMatrix34ApplyP
+#define BrMatrix34ApplyP BrMatrix34ApplyPC /* core/math/sh4/matrix.S falls back to it */
+#endif
 // FUNCTION: CARMA2_HW 0x005334a0
 void C2_NAKED C2_HOOK_CDECL BrMatrix34ApplyP(br_vector3* A, const br_vector3* B, const br_matrix34* C) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -1901,7 +1928,13 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34ApplyP(br_vector3* A, const br_vector3* B,
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34ApplyP
+#undef BrMatrix34ApplyP
+#endif
 
+#ifdef C2_ASM_BrMatrix34ApplyV
+#define BrMatrix34ApplyV BrMatrix34ApplyVC /* core/math/sh4/matrix.S falls back to it */
+#endif
 // FUNCTION: CARMA2_HW 0x00533520
 void C2_NAKED C2_HOOK_CDECL BrMatrix34ApplyV(br_vector3* A, const br_vector3* B, const br_matrix34* C) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -1962,6 +1995,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34ApplyV(br_vector3* A, const br_vector3* B,
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34ApplyV
+#undef BrMatrix34ApplyV
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533590
 void C2_NAKED C2_HOOK_CDECL BrMatrix34TApply(br_vector4* A, const br_vector4* B, const br_matrix34* C) {
@@ -2040,6 +2076,9 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34TApply(br_vector4* A, const br_vector4* B,
 #endif
 }
 
+#ifdef C2_ASM_BrMatrix34TApplyP
+#define BrMatrix34TApplyP BrMatrix34TApplyPC /* core/math/sh4/matrix.S falls back to it */
+#endif
 // FUNCTION: CARMA2_HW 0x00533620
 void C2_NAKED C2_HOOK_CDECL BrMatrix34TApplyP(br_vector3* A, const br_vector3* B, const br_matrix34* C) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -2101,7 +2140,13 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34TApplyP(br_vector3* A, const br_vector3* B
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34TApplyP
+#undef BrMatrix34TApplyP
+#endif
 
+#ifdef C2_ASM_BrMatrix34TApplyV
+#define BrMatrix34TApplyV BrMatrix34TApplyVC /* core/math/sh4/matrix.S falls back to it */
+#endif
 // FUNCTION: CARMA2_HW 0x00533690
 void C2_NAKED C2_HOOK_CDECL BrMatrix34TApplyV(br_vector3* A, const br_vector3* B, const br_matrix34* C) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -2163,20 +2208,35 @@ void C2_NAKED C2_HOOK_CDECL BrMatrix34TApplyV(br_vector3* A, const br_vector3* B
     }
 #endif
 }
+#ifdef C2_ASM_BrMatrix34TApplyV
+#undef BrMatrix34TApplyV
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533700
+#ifdef C2_ASM_BrMatrix34Pre
+#define BrMatrix34Pre BrMatrix34PreC
+#endif
 void C2_HOOK_CDECL BrMatrix34Pre(br_matrix34* mat, const br_matrix34* A) {
 
     BrMatrix34Mul(&mattmp1, A, mat);
     BrMatrix34Copy(mat, &mattmp1);
 }
+#ifdef C2_ASM_BrMatrix34Pre
+#undef BrMatrix34Pre
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533730
+#ifdef C2_ASM_BrMatrix34Post
+#define BrMatrix34Post BrMatrix34PostC
+#endif
 void C2_HOOK_CDECL BrMatrix34Post(br_matrix34* mat, const br_matrix34* A) {
 
     BrMatrix34Mul(&mattmp1, mat, A);
     BrMatrix34Copy(mat, &mattmp1);
 }
+#ifdef C2_ASM_BrMatrix34Post
+#undef BrMatrix34Post
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533760
 void C2_HOOK_CDECL BrMatrix34PreRotateX(br_matrix34* mat, br_angle rx) {
@@ -2243,12 +2303,18 @@ void C2_HOOK_CDECL BrMatrix34PostRotate(br_matrix34* mat, br_angle r, const br_v
 }
 
 // FUNCTION: CARMA2_HW 0x00533dc0
+#ifdef C2_ASM_BrMatrix34PreTranslate
+#define BrMatrix34PreTranslate BrMatrix34PreTranslateC
+#endif
 void C2_HOOK_CDECL BrMatrix34PreTranslate(br_matrix34* mat, br_scalar x, br_scalar y, br_scalar z) {
 
     BrMatrix34Translate(&mattmp2, x, y, z);
     BrMatrix34Mul(&mattmp1, &mattmp2, mat);
     BrMatrix34Copy(mat, &mattmp1);
 }
+#ifdef C2_ASM_BrMatrix34PreTranslate
+#undef BrMatrix34PreTranslate
+#endif
 
 // FUNCTION: CARMA2_HW 0x00533e60
 void C2_HOOK_CDECL BrMatrix34PostTranslate(br_matrix34* mat, br_scalar x, br_scalar y, br_scalar z) {

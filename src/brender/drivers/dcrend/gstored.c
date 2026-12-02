@@ -10,6 +10,8 @@
  * as in commonrend/brender.{vert,frag}.glsl: with DEBUG_DISABLE_LIGHTS set
  * there, a group's colour is constant unless the surface is prelit.
  */
+#include <malloc.h>
+#include <stdlib.h>
 #include "drv.h"
 
 #include "brassert.h"
@@ -355,12 +357,16 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     struct v11group* group = groupinfo->group;
     br_renderer_state_stored* stored = groupinfo->stored;
     br_device_pixelmap* target;
-    shader_data_model model;
+    shader_data_model model; /* only what FillModelTexture writes is used */
     br_buffer_stored* tex;
     br_boolean filter_linear, palette_dirty, blended, keyed, depth_off, one_sided, prelit;
     const br_uint_32* palette_entries;
     br_vector4* clip;
-    void* scratch;
+    static br_uint_8* work; /* clip-space and projected vertices, grow-only */
+    static size_t work_size;
+    size_t need;
+    const state_surface* surf;
+    br_boolean lighting;
     pvr_list_t list;
     dc_view view;
     br_uint_32 argb, alpha_bits;
@@ -391,15 +397,6 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         state->prim = groupinfo->default_state->state.prim;
         state->cull = groupinfo->default_state->state.cull;
     }
-    /* Only what is read below starts at zero (an invalid state part is not
-     * filled): zeroing the whole block, matrices included, showed in profiles. */
-    model.surface_colour.v[0] = model.surface_colour.v[1] = model.surface_colour.v[2] = 0.0f;
-    model.map_transform.m[0][0] = model.map_transform.m[0][1] = 0.0f;
-    model.map_transform.m[1][0] = model.map_transform.m[1][1] = 0.0f;
-    model.map_transform.m[2][0] = model.map_transform.m[2][1] = 0.0f;
-    model.ka = 0.0f;
-    model.prelit = model.lighting = 0;
-    StateDCFillModel(state, MASK_STATE_PRIMITIVE | MASK_STATE_SURFACE, &model);
     StateDCFillModelTexture(state, MASK_STATE_PRIMITIVE | MASK_STATE_SURFACE, &model, &tex, &filter_linear,
         &palette_dirty, &palette_entries);
     if (tex != NULL && (palette_dirty || tex->txr == NULL)) {
@@ -419,38 +416,56 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         || ((state->valid & BR_STATE_OUTPUT) && state->output.depth == NULL);
     one_sided = (state->valid & MASK_STATE_CULL) && state->cull.type == BRT_ONE_SIDED;
 
-    /* Group colour, following fragmain() and main() of the shaders. */
-    prelit = model.prelit && group->vertex_colours != NULL;
-    if (model.lighting && !prelit) {
-        if (cache->scene.num_lights == 0) {
-            float k = model.ka;
-            r = (model.disable_texture ? model.surface_colour.v[0] : 1.0f) * k;
-            g = (model.disable_texture ? model.surface_colour.v[1] : 1.0f) * k;
-            b = (model.disable_texture ? model.surface_colour.v[2] : 1.0f) * k;
-        } else {
-            r = model.surface_colour.v[0];
-            g = model.surface_colour.v[1];
-            b = model.surface_colour.v[2];
+    /* Group colour, following fragmain() and main() of the shaders and
+     * StateFillModel() of commonrend, read straight from the state: filling its
+     * block (matrix included) for every group showed in profiles. An invalid
+     * surface part counts as all zero. */
+    surf = (state->valid & MASK_STATE_SURFACE) ? &state->surface : NULL;
+    prelit = surf != NULL && (surf->prelighting || surf->colour_source == BRT_GEOMETRY) && group->vertex_colours != NULL;
+    lighting = surf != NULL && surf->lighting;
+    r = g = b = 1.0f;
+    if (model.disable_texture || (lighting && !prelit)) {
+        float sr = 0.0f, sg = 0.0f, sb = 0.0f;
+
+        if (surf != NULL) {
+            sr = sg = sb = 1.0f;
+            if (surf->colour_source == BRT_SURFACE) {
+                sr = BR_RED(surf->colour) * (1.0f / 255.0f);
+                sg = BR_GRN(surf->colour) * (1.0f / 255.0f);
+                sb = BR_BLU(surf->colour) * (1.0f / 255.0f);
+            }
         }
-    } else {
-        r = g = b = 1.0f;
-    }
-    if (model.disable_texture) { /* the "texture" of an untextured face is the surface colour */
-        r *= model.surface_colour.v[0];
-        g *= model.surface_colour.v[1];
-        b *= model.surface_colour.v[2];
+        if (lighting && !prelit) {
+            if (cache->scene.num_lights == 0) {
+                float k = surf->ka;
+                r = (model.disable_texture ? sr : 1.0f) * k;
+                g = (model.disable_texture ? sg : 1.0f) * k;
+                b = (model.disable_texture ? sb : 1.0f) * k;
+            } else {
+                r = sr;
+                g = sg;
+                b = sb;
+            }
+        }
+        if (model.disable_texture) { /* the "texture" of an untextured face is the surface colour */
+            r *= sr;
+            g *= sg;
+            b *= sb;
+        }
     }
     argb = PackColour(model.alpha, r, g, b);
     alpha_bits = argb & 0xff000000;
 
-    /* Texture coordinate transform: a br_matrix23 copied into a 4x4 by
-     * BrMatrix4Copy23, translation in row 2. */
-    mu = model.map_transform.m[0][0];
-    mv = model.map_transform.m[1][0];
-    mtu = model.map_transform.m[2][0];
-    nu = model.map_transform.m[0][1];
-    nv = model.map_transform.m[1][1];
-    mtv = model.map_transform.m[2][1];
+    /* Texture coordinate transform: a br_matrix23, translation in row 2. */
+    mu = mv = mtu = nu = nv = mtv = 0.0f;
+    if (surf != NULL) {
+        mu = surf->map_transform.m[0][0];
+        mv = surf->map_transform.m[1][0];
+        mtu = surf->map_transform.m[2][0];
+        nu = surf->map_transform.m[0][1];
+        nv = surf->map_transform.m[1][1];
+        mtv = surf->map_transform.m[2][1];
+    }
 
     /* Screen mapping for the colour target (BRender: +y up, w = -z_view). */
     target = (state->valid & BR_STATE_OUTPUT) && state->output.colour != NULL ? state->output.colour : renderer->pixelmap;
@@ -474,6 +489,15 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
      * front dropped whole road sections and cars with the list far from full. */
     tri_max = (1 + nplanes) * 4;
     tri_bytes = (size_t)tri_max * sizeof(pvr_vertex_t);
+    need = group->nvertices * (sizeof(br_vector4) + sizeof(pvr_vertex_t)) + 32;
+    if (need > work_size) {
+        free(work);
+        work = memalign(32, need);
+        work_size = work != NULL ? need : 0;
+        if (work == NULL) {
+            return;
+        }
+    }
     room = DCVideoListRoom(hVideo, list);
     if (room < sizeof(pvr_poly_hdr_t) + tri_bytes) {
         return; /* list full for this frame */
@@ -490,8 +514,7 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         cache->model.mvp.m[1][0], cache->model.mvp.m[1][1], cache->model.mvp.m[1][3],
         cache->model.mvp.m[2][0], cache->model.mvp.m[2][1], cache->model.mvp.m[2][3]);
 
-    scratch = BrScratchAllocate(group->nvertices * (sizeof(br_vector4) + sizeof(pvr_vertex_t)) + 64);
-    clip = (br_vector4*)(((uintptr_t)scratch + 31) & ~(uintptr_t)31);
+    clip = (br_vector4*)work;
     DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
     if (nplanes == 0) {
         dc_projection p = { view.near_w, view.hw, -view.hh, view.cx, view.cy,
@@ -558,7 +581,6 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         out += nplanes == 0 ? EmitTriangle(out, tri, &view)
                             : EmitClippedTriangle(out, tri, planes, nplanes, &view);
     }
-    BrScratchFree(scratch);
 
     /* A header with no vertices after it would corrupt the list. */
     if ((br_uint_8*)out > base + sizeof(pvr_poly_hdr_t)) {
@@ -624,6 +646,13 @@ static br_error BR_CMETHOD_DECL(br_geometry_stored_dc, render)(br_geometry_store
         groupinfo.group = self->model->groups + i;
         groupinfo.stored = (br_renderer_state_stored*)groupinfo.group->stored;
         groupinfo.default_state = default_state;
+        if (i + 1 < self->model->ngroups && self->model->groups[i + 1].stored != NULL) {
+            /* the next group's material, copied in after this group's work */
+            br_renderer_state_stored* next = (br_renderer_state_stored*)self->model->groups[i + 1].stored;
+            __builtin_prefetch(&next->state.surface);
+            __builtin_prefetch(&next->state.prim);
+            __builtin_prefetch(&next->state.prim.colour_map);
+        }
         StoredDCRenderGroup(self, renderer, &groupinfo);
     }
     renderer->frame_stats.model_count++;

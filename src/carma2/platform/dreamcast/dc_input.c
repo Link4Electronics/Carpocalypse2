@@ -2,7 +2,9 @@
 #include <kos.h>
 #include <stdlib.h>
 
+#include "dc_padmap.h"
 #include "globvars.h"
+#include "globvrpb.h"
 #include "joystick.h"
 #include "platform.h"
 
@@ -46,8 +48,35 @@ void DCCursorDrawn(void) {
     gCursor_drawn_at = timer_ms_gettime64();
 }
 
+/* The stick moved the pointer and the D-pad was not used since: A is then the
+ * mouse button, as the menus expect (hovering alone selects nothing in some,
+ * such as the main menu's race list). */
+static int gPointer_used;
+static int gClick; /* A is down as the mouse button */
+static int gPointer_x = 320, gPointer_y = 240;
+extern int gMouse_in_use;
+extern tFrontend_spec* gCurrent_frontend_spec;
+extern int C2_HOOK_FASTCALL GetItemAtMousePos(tFrontend_spec* pFrontend, int pX, int pY);
+
+/* L+R+A+X, once per press: the win chord, which in the main menu opens the race
+ * selector (interface.c) */
+int DCWinChord(void) {
+    static int last;
+    maple_device_t* dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+    const cont_state_t* pad = dev != NULL ? (cont_state_t*)maple_dev_status(dev) : NULL;
+    const int now = pad != NULL && pad->ltrig > 200 && pad->rtrig > 200 && (pad->buttons & (CONT_A | CONT_B | CONT_X)) == (CONT_A | CONT_X);
+    const int fire = now && !last;
+
+    last = now;
+    return fire;
+}
+
 static int InMenu(void) {
     return gCursor_drawn_at != 0 && timer_ms_gettime64() - gCursor_drawn_at < 250;
+}
+
+int DCInMenu(void) { /* dc_options.c */
+    return InMenu();
 }
 
 /* Pixels moved in dt ms: quadratic past the dead zone, for fine aim near the
@@ -72,29 +101,73 @@ static int HidDown(const kbd_state_t* pKbd, int pCode) {
     return pKbd->key_states[pCode].is_down;
 }
 
-/* Controller buttons: the key each one presses outside a race, the game action
- * (index into gKey_mapping) it triggers while driving, and the one it triggers
- * with the full map open. kPause is the Escape key itself. */
-enum { kPause = -1 };
-static const struct { unsigned int button; int menu_key, race, map; } kPad_map[] = {
-    { CONT_START,      kKey_return, kPause, kPause },
-    { CONT_A,          kKey_return, 54, 54 }, /* handbrake */
-    { CONT_B,          kKey_escape, 45, 45 }, /* repair (hold) */
-    { CONT_X,          kKey_space,  72, 72 }, /* camera */
-    { CONT_Y,          kKey_tab,    57, 57 }, /* map */
-    { CONT_DPAD_UP,    kKey_up,     60, 31 }, /* recover car; map window up */
-    { CONT_DPAD_DOWN,  kKey_down,   46, 32 }, /* cockpit view */
-    { CONT_DPAD_LEFT,  kKey_left,   35, 33 }, /* minimap */
-    { CONT_DPAD_RIGHT, kKey_right,  76, 34 }, /* HUD detail */
+/* Controller buttons, in dc_padmap.h's order, and the key each one presses
+ * outside a race. */
+static const struct { unsigned int button; int menu_key; } kPad_map[PAD_BUTTONS] = {
+    { CONT_START,      kKey_return },
+    { CONT_A,          kKey_return },
+    { CONT_B,          kKey_escape },
+    { CONT_X,          kKey_space },
+    { CONT_Y,          kKey_tab },
+    { CONT_DPAD_UP,    kKey_up },
+    { CONT_DPAD_DOWN,  kKey_down },
+    { CONT_DPAD_LEFT,  kKey_left },
+    { CONT_DPAD_RIGHT, kKey_right },
 };
-#define PAD_BUTTONS (sizeof(kPad_map) / sizeof(kPad_map[0]))
+
+/* The key of a driving action, -1 if it has none. */
+static int ActionKey(int pAction) {
+    extern int gKey_mapping[77];
+    int key = pAction == PAD_PAUSE ? kKey_escape : gKey_mapping[pAction];
+
+    return key >= 0 && key < 151 ? key : -1;
+}
+
+/* far below INT_MAX, so that what a race still adds to it cannot overflow */
+#define CHEAT_CREDITS 999999999
+
+/* Cheats, with both triggers fully down: A+B wastes every opponent and fills the
+ * credits, A+X wins the race. Called once a race frame (dc_stats.c). */
+void DCCheats(void) {
+    extern int C2_HOOK_FASTCALL GetCarCount(tVehicle_type pCategory);
+    extern tCar_spec* C2_HOOK_FASTCALL GetCarSpec(tVehicle_type pCategory, int pIndex);
+    extern void C2_HOOK_FASTCALL KnackerThisCar(tCar_spec* pCar);
+    extern void C2_HOOK_FASTCALL RaceCompleted(tRace_over_reason pReason);
+    extern int gAction_replay_mode;
+    static unsigned int last;
+    cont_state_t* pad = Pad(0);
+    const unsigned int chord = pad != NULL && pad->ltrig > 200 && pad->rtrig > 200
+        ? pad->buttons & (CONT_A | CONT_B | CONT_X) : 0;
+    const int fresh = chord != last;
+    int i;
+
+    last = chord;
+    if (!fresh || gRace_finished || gAction_replay_mode || gNet_mode != eNet_mode_none) {
+        return;
+    }
+    if (chord == (CONT_A | CONT_B)) {
+        /* first the credits: the last wreck ends the race, which notes them */
+        gProgram_state.credits = CHEAT_CREDITS;
+        for (i = 0; i < GetCarCount(eVehicle_opponent); i++) {
+            tCar_spec* car = GetCarSpec(eVehicle_opponent, i);
+
+            if (!car->knackered) {
+                KnackerThisCar(car);
+            }
+        }
+    } else if (chord == (CONT_A | CONT_X)) {
+        RaceCompleted(eRace_over_0);
+    }
+}
 
 void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
-    /* ponytail: fixed layout; make it configurable once the game's own
+    /* shortcut: fixed layout; make it configurable once the game's own
      * key-binding screen is reachable on the console. */
-    /* key index + 1 chosen when the button went down, 0 while it is up: Start
-     * opens the pause menu without then activating an item in it */
+    /* what was chosen when the button went down, 0 while it is up: key index + 1,
+     * -1 no key (the mouse button), PAD_SHIFT a held shift. Start opens the
+     * pause menu without then activating an item in it */
     static int held[PAD_BUTTONS];
+    static tPad_shift shift = PAD_SHIFT_INIT;
     maple_device_t* dev = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
     const kbd_state_t* kbd = dev != NULL ? (kbd_state_t*)maple_dev_status(dev) : NULL;
     cont_state_t* pad = Pad(0);
@@ -116,23 +189,58 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
         extern int gKey_mapping[77];
         extern int gMap_view;
         const int racing = DCRaceActive() && !InMenu();
+        const unsigned long long now = timer_ms_gettime64();
 
+        const int chording = pad->ltrig > 200 && pad->rtrig > 200; /* a cheat chord: no menu key */
+
+        if (gPointer_used && !racing) {
+            gMouse_in_use = 1; /* the pointer stays on screen across menu changes */
+        }
         for (j = 0; j < PAD_BUTTONS; j++) {
             if (!(pad->buttons & kPad_map[j].button)) {
+                if (held[j] == PAD_SHIFT) {
+                    DCPadRelease(&shift, j, now);
+                }
                 held[j] = 0;
+                gClick = kPad_map[j].button == CONT_A ? 0 : gClick;
                 continue;
+            }
+            if (held[j] == 0 && !racing && chording) {
+                continue;
+            }
+            if (held[j] == 0 && !racing) {
+                if (kPad_map[j].button & (CONT_DPAD_UP | CONT_DPAD_DOWN | CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {
+                    gPointer_used = 0;
+                } else if (kPad_map[j].button == CONT_A && gPointer_used
+                        && gCurrent_frontend_spec != NULL && GetItemAtMousePos(gCurrent_frontend_spec, gPointer_x, gPointer_y) != -1) {
+                    /* menus clear gMouse_in_use when they change: the first tap would
+                     * then go as Return and needed a second one */
+                    gMouse_in_use = 1;
+                    held[j] = -1; /* no key until let go */
+                    gClick = 1;
+                } else if (kPad_map[j].button == CONT_A) {
+                    gPointer_used = 0; /* the pointer is over nothing: A is Return, as Start is */
+                }
             }
             if (held[j] == 0) {
                 int key = kPad_map[j].menu_key;
-                if (racing) {
-                    int action = gMap_view == 2 ? kPad_map[j].map : kPad_map[j].race;
-                    key = action == kPause ? kKey_escape : gKey_mapping[action];
+                /* the race is over and the bonus counts up: A skips it (Return) */
+                if (racing && !(gRace_finished && kPad_map[j].button == CONT_A)) {
+                    int action = DCPadPress(&shift, j, gMap_view == 2);
+                    if (action == PAD_SHIFT) {
+                        held[j] = PAD_SHIFT;
+                        continue;
+                    }
+                    key = ActionKey(action);
                 }
-                held[j] = key + 1;
+                held[j] = key < 0 ? -1 : key + 1;
             }
             if (held[j] > 0 && held[j] <= 151) {
                 down[held[j] - 1] = 1;
             }
+        }
+        if (racing && now < shift.tap_until && ActionKey(shift.tap) >= 0) {
+            down[ActionKey(shift.tap)] = 1;
         }
         /* driving, on the stick and triggers only: whatever keys the game binds
          * to steer left/right, accelerate and brake */
@@ -175,8 +283,7 @@ void C2_HOOK_FASTCALL PDClearKeyboardBuffer(void) {
     }
 }
 
-/* The analog stick is the mouse; A presses what it points at, since the menus
- * select on hover and A is also Return. */
+/* The analog stick is the mouse (A is its button, see PDSetKeyArray). */
 void C2_HOOK_FASTCALL PDGetMousePosition(int* pX, int* pY) {
     static float x = 320.0f, y = 240.0f;
     static unsigned long long last;
@@ -186,17 +293,20 @@ void C2_HOOK_FASTCALL PDGetMousePosition(int* pX, int* pY) {
 
     last = now;
     if (pad != NULL) {
-        x += PointerStep(pad->joyx, dt);
-        y += PointerStep(pad->joyy, dt);
+        float dx = PointerStep(pad->joyx, dt), dy = PointerStep(pad->joyy, dt);
+
+        gPointer_used |= (dx != 0.0f || dy != 0.0f) && !(DCRaceActive() && !InMenu());
+        x += dx;
+        y += dy;
         x = x < 0.0f ? 0.0f : x > 639.0f ? 639.0f : x;
         y = y < 0.0f ? 0.0f : y > 479.0f ? 479.0f : y;
     }
-    *pX = (int)x;
-    *pY = (int)y;
+    *pX = gPointer_x = (int)x;
+    *pY = gPointer_y = (int)y;
 }
 
 void C2_HOOK_FASTCALL PDMouseButtons(int* pLeftButtonDown, int* pRightButtonDown) {
-    *pLeftButtonDown = 0;
+    *pLeftButtonDown = gClick;
     if (pRightButtonDown != NULL) {
         *pRightButtonDown = 0;
     }

@@ -23,6 +23,10 @@ typedef struct br_buffer_stored {
     /* 8-bit sources are converted with the device CLUT; these track when
      * the palette changed and the texture has to be converted again. */
     br_boolean paletted_source_dirty;
+
+    /* texels at the quarter points, kept when the pixels are freed */
+    br_uint_16 samples[4];
+    br_boolean sampled;
     br_uint_32 palette_revision;
     struct br_device_clut* palette_pointer;
 

@@ -110,6 +110,12 @@ if(NOT MSVC)
     add_compile_options(-Wno-format-overflow)
 endif()
 
+option(CARPOCALYPSE2_DC_STRICT "Dreamcast test build: MMU, garbage in fresh memory, memory log" OFF)
+if(CARPOCALYPSE2_DC_STRICT)
+    add_compile_definitions(CARPOCALYPSE2_DC_STRICT)
+    add_compile_options(-ftrivial-auto-var-init=pattern)
+endif()
+
 if(CARPOCALYPSE2_VENDORED)
     add_subdirectory(external/libtiff EXCLUDE_FROM_ALL)
     add_subdirectory(external/zlib EXCLUDE_FROM_ALL)

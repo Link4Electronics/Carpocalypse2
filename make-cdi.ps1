@@ -1,13 +1,23 @@
 # Builds build-dc\carpocalypse2.cdi from the compiled game and a PC install's DATA folder.
 # The first run compresses the textures into build-dc\disc (a few minutes); later runs reuse them.
-param([string]$Game = 'G:\Carmageddon 2 Carpocalypse Now', [string]$Sdk = 'G:\DreamSDK')
+# -Iso builds build-dc\carma2-dma.iso instead: a single-session image for a console
+# running DreamShell's loader (SD card, IDE or serial adapter), as TRX does it.
+param([string]$Game = 'G:\Carmageddon 2 Carpocalypse Now', [string]$Sdk = 'G:\DreamSDK', [switch]$Iso, [string]$Build = 'build-dc')
 $ErrorActionPreference = 'Stop'
 $dc = "$Sdk\opt\toolchains\dc"
+# the first python on the path that has Pillow (the SDK's own, often ahead, does not)
+$python = Get-Command python -All -ErrorAction SilentlyContinue | ForEach-Object Source |
+    Where-Object { & $_ -c "import importlib.util, sys; sys.exit(not importlib.util.find_spec('PIL'))"; $LASTEXITCODE -eq 0 } |
+    Select-Object -First 1
 $env:PATH = "$Sdk\mingw64\bin;$Sdk\usr\bin;$env:PATH" # runtime DLLs of the SDK tools
 function Invoke-Tool($exe) { & $exe @args; if ($LASTEXITCODE) { throw "$exe failed ($LASTEXITCODE)" } }
 
+# Assembly that only a real console rejects (no disc with it).
+if ($python) { Invoke-Tool $python -I "$PSScriptRoot\tools\dreamcast\slotcheck.py" "$PSScriptRoot\src" }
+else { Write-Warning 'No Python: the SH4 delay slot check was skipped' }
+
 if (-not (Test-Path "$Game\DATA")) { throw "No DATA folder in $Game" }
-Push-Location "$PSScriptRoot\build-dc"
+Push-Location "$PSScriptRoot\$Build"
 try {
     Invoke-Tool "$dc\sh-elf\bin\sh-elf-objcopy.exe" -R .stack -O binary carpocalypse2 carpocalypse2.bin
     Invoke-Tool "$dc\kos\utils\scramble\scramble.exe" carpocalypse2.bin 1ST_READ.BIN
@@ -21,6 +31,15 @@ try {
     $packed = 'CARS', 'DRONES', 'PEDS', 'RACES' # packs whose PIXIES are world textures
     robocopy $source $staged /MIR /XD @($packed | ForEach-Object { "$source\$_" }) @($packed | ForEach-Object { "$staged\$_" }) /NJH /NJS /NFL /NDL /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
+    # the options menu gets a music slider (interface-options.c)
+    if (-not $python) { throw 'Python is needed to patch INTRFACE\options.txt' }
+    & $python -I "$PSScriptRoot/tools/dreamcast/options.py" "$source\INTRFACE\options.txt" "$staged\INTRFACE\options.txt"
+    if ($LASTEXITCODE) { throw 'options.py failed' }
+    # the menus' backdrops as VQ textures instead of the 1.8 MB pack (interface.c, video.c)
+    Remove-Item "$staged\INTRFACE\Backdrop\*.TWT" -Force
+    foreach ($file in Get-ChildItem "$source\INTRFACE\Backdrop\*.TWT") {
+        Invoke-Tool .\pretex.exe --backdrop $file.FullName "$staged\INTRFACE\Backdrop\$($file.BaseName).dcb"
+    }
     $tool = (Get-Item pretex.c.stamp -ErrorAction SilentlyContinue).LastWriteTimeUtc
     $sources = Get-Item "$PSScriptRoot\tools\dreamcast\pretex.c", "$PSScriptRoot\src\brender\drivers\dcrend\vq.h"
     $changed = ($sources | Measure-Object LastWriteTimeUtc -Maximum).Maximum
@@ -36,6 +55,9 @@ try {
         }
     }
     Set-Content pretex.c.stamp ''
+    # The font pages, tinted and packed here instead of at every start (font.c).
+    New-Item -ItemType Directory -Force "$staged\DCFONTS" | Out-Null
+    Invoke-Tool .\pretex.exe --fonts $source "$staged\DCFONTS"
 
     # The PC version's music (MUSIC\Track02.ogg, ...) goes on the disc as headerless
     # AICA ADPCM, which the game streams (dc_music.c reads this rate).
@@ -63,10 +85,36 @@ try {
         Remove-Item "$out.wav"
     }
 
+    # The loading screens (dc_loading.c): the controls pages and the runner on the
+    # bar, a pedestrian of the game; need Python with Pillow.
+    Remove-Item disc/SCREENS -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force disc/SCREENS | Out-Null
+    foreach ($script in 'controls.py', 'peds.py') {
+        if ($python) { & $python -I "$PSScriptRoot/tools/dreamcast/$script" $Game "$PWD/disc/SCREENS" }
+        if (-not $python -or $LASTEXITCODE) { Write-Warning "Python with Pillow not found or failed: $script left no loading pictures" }
+    }
+
     $data = $staged -replace '\\', '/'
     $tracks = "$PWD\disc\MUSIC" -replace '\\', '/'
-    Invoke-Tool "$Sdk\usr\bin\mkisofs.exe" -quiet -C '0,11702' -V CARMA2 -G IP.BIN -r -J -l -graft-points -o carpocalypse2.iso 1ST_READ.BIN=1ST_READ.BIN "DATA=$data" "MUSIC=$tracks"
-    Invoke-Tool "$Sdk\usr\bin\cdi4dc.exe" carpocalypse2.iso carpocalypse2.cdi | Out-Null
-    Remove-Item carpocalypse2.iso, carpocalypse2.bin
-    Get-Item carpocalypse2.cdi
+    $screens = "$PWD\disc\SCREENS" -replace '\\', '/'
+    # What the disc holds, so the game does not search it for what it does not (dc_disc.c).
+    $root = "$PWD\disc"
+    $names = @(Get-ChildItem disc\DATA, disc\MUSIC, disc\SCREENS -Recurse | ForEach-Object { $_.FullName.Substring($root.Length + 1) -replace '\\', '/' })
+    [IO.File]::WriteAllText("$root\FILES.LST", (($names + 'DATA', 'MUSIC', 'SCREENS', '1ST_READ.BIN', 'FILES.LST') -join "`n") + "`n")
+    # a CDI's data is its second session, so its extents carry that offset (-C)
+    $session = if ($Iso) { @() } else { @('-C', '0,11702') }
+    $image = if ($Iso) { 'carma2-dma.iso' } else { 'carpocalypse2.iso' }
+    # The start-up load's files lie on the disc in the order it reads them
+    # (bootorder.txt, from a log of the files opened), so a drive need not seek.
+    $order = @(Get-Content "$PSScriptRoot\tools\dreamcast\bootorder.txt")
+    $root = "$PWD/disc" -replace '\\', '/'
+    Set-Content -Encoding Ascii sort.txt (0..($order.Count - 1) | ForEach-Object { "$root/$($order[$_]) $($order.Count - $_)" })
+    Invoke-Tool "$Sdk\usr\bin\mkisofs.exe" -quiet @session -sort sort.txt -V CARMA2 -G IP.BIN -r -J -l -graft-points -o $image 1ST_READ.BIN=1ST_READ.BIN "DATA=$data" "MUSIC=$tracks" "SCREENS=$screens" "FILES.LST=$PWD/disc/FILES.LST"
+    if (-not $Iso) {
+        Invoke-Tool "$Sdk\usr\bin\cdi4dc.exe" $image carpocalypse2.cdi | Out-Null
+        Remove-Item $image
+        $image = 'carpocalypse2.cdi'
+    }
+    Remove-Item carpocalypse2.bin
+    Get-Item $image
 } finally { Pop-Location }

@@ -2479,7 +2479,23 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_CreateMenu(tFrontend_spec* pFrontend_spec
     }
     name = pFrontend_spec->backdrop_name;
 #ifdef __DREAMCAST__
-    name = NULL; // shortcut: no RAM for the 1.8 MB backdrop pack, menus are drawn over black
+    /* the backdrop is a VQ texture made for the disc (pretex --backdrop, name.dcb)
+     * that the video driver draws behind the scene; a menu without one is over black */
+    {
+        extern void DCBackdrop(const char* pPath); /* video.c of the renderer */
+
+        if (name != NULL && strlen(name) > 4) {
+            PathCat(s2, gApplication_path, "INTRFACE");
+            PathCat(s2, s2, "BACKDROP");
+            strcpy(s, name);
+            strcpy(s + strlen(s) - 4, ".dcb");
+            PathCat(s2, s2, s);
+            DCBackdrop(s2);
+        } else {
+            DCBackdrop(NULL);
+        }
+        name = NULL;
+    }
 #endif
     gFrontend_count_brender_items = 0;
     count_items = pFrontend_spec->count_items;
@@ -5657,6 +5673,27 @@ int C2_HOOK_FASTCALL FrontEndProcessMenus(tFrontendMenuType pFrontendType) {
             gFrontend_interpolate_steps_left -= 1;
         }
         PDScreenBufferSwap(0);
+#ifdef __DREAMCAST__
+        /* a race picked in the start selector: once the main menu is up (it
+         * loads what races need), it is left as by its own start option */
+        if (gCurrent_frontend_spec == &gFrontend_MAIN && gFrontend_interpolate_steps_left == 0) {
+            extern int DCTakeStartRace(void); /* dc_select.c */
+            extern void C2_HOOK_FASTCALL InitGame(int pStart_race);
+            extern int DCWinChord(void); /* dc_input.c */
+            extern void DCSelectStart(void); /* dc_select.c */
+            int race;
+
+            if (DCWinChord()) {
+                DCSelectStart(); /* the win chord of the cheats: pick a race */
+            }
+            race = DCTakeStartRace();
+
+            if (race >= 0) {
+                InitGame(race);
+                gCurrent_frontend_spec->unknownLastInt = 1;
+            }
+        }
+#endif
         if (gCurrent_frontend_spec->unknownLastInt == 1 && gCurrent_frontend_spec != &gFrontend_START_GAME) {
             FRONTEND_DestroyMenu(gCurrent_frontend_spec);
             strcpy(gFrontend_START_GAME.backdrop_name, gCurrent_frontend_spec->backdrop_name);
@@ -5674,7 +5711,14 @@ int C2_HOOK_FASTCALL FrontEndProcessMenus(tFrontendMenuType pFrontendType) {
             if (gFrontend_backdrop != NULL) {
                 BrMapRemove(gFrontend_backdrop);
                 BrPixelmapFree(gFrontend_backdrop);
+                gFrontend_backdrop = NULL;
             }
+#ifdef __DREAMCAST__
+            {
+                extern void DCBackdrop(const char* pPath);
+                DCBackdrop(NULL);
+            }
+#endif
             DisposeInterfaceFonts();
             return gCurrent_frontend_spec->unknownLastInt != 2;
         }
@@ -10752,6 +10796,11 @@ void C2_HOOK_FASTCALL SaveKeyMapping(void) {
     the_path[strlen(the_path) - 5] = '0' + gKey_map_index;
     PDFileUnlock(the_path);
     f = DRfopen(the_path, "wb");
+#ifdef __DREAMCAST__
+    if (f == NULL) {
+        return; /* the disc is read-only: leaving the controls menu must not end the game */
+    }
+#endif
     if (f == NULL) {
         FatalError(kFatalError_CouldNotOpenKeyMapFile);
     }

@@ -734,6 +734,7 @@ int C2_HOOK_FASTCALL MatrixProcess(br_scalar* pR, br_scalar* pQ, int pDim) {
     return FUN_004c5830((int)pR, pDim, (undefined4*)pQ);
 }
 
+#ifndef C2_ASM_RqBackSub /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004c5b60
 void C2_HOOK_FASTCALL RqBackSub(const br_scalar* pR, const br_scalar* pQ, const br_scalar* pRhs, br_scalar* pX, int pDim) {
     br_scalar intermediate[100];
@@ -769,6 +770,7 @@ void C2_HOOK_FASTCALL RqBackSub(const br_scalar* pR, const br_scalar* pQ, const 
         }
     }
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004c5c70
 C2_NAKED void* C2_HOOK_FASTCALL GetPhysicsScratchPointer(int pSize) {
@@ -2716,6 +2718,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004c4850(float* param_1, int param_2, int par
 #endif
 }
 
+#ifndef C2_ASM_FUN_004c4f40 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004c4f40
 void C2_NAKED C2_HOOK_FASTCALL FUN_004c4f40(void* pA, undefined4 pArg1, int pCount, void* pB, void* pTableArg) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -3128,6 +3131,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004c4f40(void* pA, undefined4 pArg1, int pCou
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004c5220
 void C2_NAKED C2_HOOK_FASTCALL FUN_004c5220(int pParam1, int pParam2, undefined4 pArg1, undefined4* pArg2, int* pArg3, tU8* pArg4, int pArg5, int** pArg6, int pCount) {
@@ -3392,7 +3396,8 @@ C2_NAKED tCollision_shape_polyhedron* C2_HOOK_FASTCALL AllocateShapePolyhedron(i
     C2_HOOK_BUG_ON(sizeof(tPolyhedron_edge_indexes) != 2);
     count_edges = (pCount_points - 2) * 3;
     result = BrMemAllocate(sizeof(tCollision_shape_polyhedron) + pCount_points * sizeof(br_vector3)
-        + count_edges * sizeof(tPolyhedron_edge_indexes) + (pCount_points - 2) * 2 * sizeof(br_vector4), (br_uint_8)pType);
+        + count_edges * sizeof(tPolyhedron_edge_indexes) + (pCount_points - 2) * 2 * sizeof(br_vector4)
+        + 3 /* the planes are aligned below */, (br_uint_8)pType);
     raw_memory = (tU8*)result + sizeof(tCollision_shape_polyhedron);
 
     result->polyhedron.points = (br_vector3*)raw_memory;
@@ -3401,7 +3406,8 @@ C2_NAKED tCollision_shape_polyhedron* C2_HOOK_FASTCALL AllocateShapePolyhedron(i
     result->polyhedron.edges = (tPolyhedron_edge_indexes*)raw_memory;
     raw_memory += count_edges * sizeof(tPolyhedron_edge_indexes);
 
-    result->polyhedron.planes = (br_vector4*)raw_memory;
+    /* an odd number of 2-byte edges leaves this at 2 mod 4: an address error on SH4 and ARM */
+    result->polyhedron.planes = (br_vector4*)(((uintptr_t)raw_memory + 3) & ~(uintptr_t)3);
 
     result->polyhedron.count_points = 0;
     result->polyhedron.count_edges = 0;
@@ -4002,6 +4008,11 @@ static br_scalar C2_HOOK_FASTCALL PlaneValue(const br_vector4* pPlane, const br_
     return BrVector3Dot(pPlane, pP) + pPlane->v[3];
 }
 
+#ifdef C2_ASM_ProcessTetrahedronPolyhedronCollisionShape
+#include <stddef.h>
+_Static_assert(offsetof(tCollision_shape_polyhedron_data, count_points) == 0 && offsetof(tCollision_shape_polyhedron_data, count_edges) == 4 && offsetof(tCollision_shape_polyhedron_data, count_planes) == 8 && offsetof(tCollision_shape_polyhedron_data, points) == 12 && offsetof(tCollision_shape_polyhedron_data, edges) == 16 && offsetof(tCollision_shape_polyhedron_data, planes) == 20 && sizeof(tPolyhedron_edge_indexes) == 2 && sizeof(br_vector4) == 16, "ProcessTetrahedronPolyhedronCollisionShape offsets");
+#endif
+#ifndef C2_ASM_ProcessTetrahedronPolyhedronCollisionShape /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004211f0
 tPhysicsError C2_NAKED C2_HOOK_FASTCALL ProcessTetrahedronPolyhedronCollisionShape(tCollision_shape_polyhedron_data* pPolyhedron, tPolyhedron_edge_indexes* pEdges) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -4642,6 +4653,7 @@ tPhysicsError C2_NAKED C2_HOOK_FASTCALL ProcessTetrahedronPolyhedronCollisionSha
     }
 #endif
 }
+#endif
 
 static tPlane_side calculate_plane_side(br_vector4* pPlane, br_vector3* pPoint) {
     br_scalar s;
@@ -6910,6 +6922,10 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00422030(br_model* pModel, int pCount_vertices
 #endif
 }
 
+#if defined(__vita__) || defined(__DREAMCAST__)
+tCollision_shape_polyhedron_data* C2_HOOK_FASTCALL FUN_00421fd0(int pCount_points);
+#endif
+
 // FUNCTION: CARMA2_HW 0x004222c0
 int C2_NAKED C2_HOOK_FASTCALL FUN_004222c0(int* pOut_point_count, int* pVertex_indices, br_model* pModel, int pMin_point_count, int pMax_point_count) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6939,7 +6955,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004222c0(int* pOut_point_count, int* pVertex_i
         pMin_point_count = pMax_point_count;
     }
 
-#ifdef __vita__
+#if defined(__vita__) || defined(__DREAMCAST__)
     /* The retail compiler inlined the same packed allocation here. */
     allocation_result = FUN_00421fd0(pMax_point_count);
     polyhedron = allocation_result;
@@ -17079,6 +17095,7 @@ LAB_004c4320:
 #endif
 }
 
+#ifndef C2_ASM_FUN_004c5830 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004c5830
 undefined4 C2_NAKED C2_HOOK_FASTCALL FUN_004c5830(int param_1, int param_2, undefined4* param_3) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -17483,6 +17500,7 @@ undefined4 C2_NAKED C2_HOOK_FASTCALL FUN_004c5830(int param_1, int param_2, unde
     }
 #endif
 }
+#endif
 
 #pragma inline_depth(0)
 // FUNCTION: CARMA2_HW 0x004c5d00
@@ -23168,6 +23186,7 @@ void C2_HOOK_FASTCALL ResetOmegaTree(tPhysics_object* pObject) {
     }
 }
 
+#ifndef C2_ASM_FUN_004c0430 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004c0430
 int C2_NAKED C2_HOOK_FASTCALL FUN_004c0430(float* pFactors, void* pContact_list, int pCapacity, int pCount) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -23906,6 +23925,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004c0430(float* pFactors, void* pContact_list,
     }
 #endif
 }
+#endif
 
 #pragma auto_inline(off)
 #pragma inline_depth(0)
@@ -31452,7 +31472,7 @@ tCollision_shape_polyhedron_data* C2_HOOK_FASTCALL FUN_00421fd0(int pCount_point
     count_minus_two = pCount_points - 2;
     count_plus_two = pCount_points + 2;
     count_edges = count_minus_two * 3;
-#ifdef __vita__
+#if defined(__vita__) || defined(__DREAMCAST__)
     result = BrMemAllocate(sizeof(*result) + pCount_points * sizeof(br_vector3)
         + count_edges * sizeof(tPolyhedron_edge_indexes) + 2 * count_minus_two * sizeof(br_vector4) + 3, 0x80);
 #else
@@ -31467,7 +31487,7 @@ tCollision_shape_polyhedron_data* C2_HOOK_FASTCALL FUN_00421fd0(int pCount_point
     result->edges = (tPolyhedron_edge_indexes*)(result->points + pCount_points);
     result->count_planes = 0;
     result->planes = (br_vector4*)(result->edges + count_edges);
-#ifdef __vita__
+#if defined(__vita__) || defined(__DREAMCAST__)
     result->planes = (br_vector4*)(((uintptr_t)result->planes + 3) & ~(uintptr_t)3);
 #endif
     return result;
@@ -31653,6 +31673,11 @@ int C2_HOOK_FASTCALL CopyPhysicsJointData(tPhysics_joint_data* pDestination, int
     return pDestination_index;
 }
 
+#ifdef C2_ASM_FUN_004bc190
+#include <stddef.h>
+_Static_assert(sizeof(br_matrix34) == 48 && sizeof(void*) == 4, "FUN_004bc190 offsets");
+#endif
+#ifndef C2_ASM_FUN_004bc190 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004bc190
 void C2_NAKED C2_HOOK_FASTCALL FUN_004bc190(int* pObject_list, float* pVectors, int pCount, int pUnused) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -32585,6 +32610,7 @@ LAB_004bc7a6:
     }
 #endif
 }
+#endif
 
 #pragma auto_inline(on)
 // FUNCTION: CARMA2_HW 0x004b7250
@@ -33913,6 +33939,7 @@ C2_NAKED tPhysics_object* C2_HOOK_FASTCALL FUN_004be550(br_vector3* pAngular_del
 #undef local_10
 #undef local_4
 
+#ifndef C2_ASM_FUN_004becf0 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004becf0
 C2_NAKED tPhysics_object* C2_HOOK_FASTCALL FUN_004becf0(br_vector3* pAngular_delta, br_vector3* pLinear_delta, br_vector3* pAngular_delta_other, br_vector3* pLinear_delta_other, tPhysics_object* pObject) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -34731,6 +34758,7 @@ C2_NAKED tPhysics_object* C2_HOOK_FASTCALL FUN_004becf0(br_vector3* pAngular_del
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004b7960
 void C2_NAKED C2_HOOK_FAKE_THISCALL FUN_004b7960(tPhysics_joint_data* pJoint_data, float pDt) {
@@ -35852,7 +35880,8 @@ C2_NAKED tCollision_shape_polyhedron* C2_HOOK_FASTCALL AllocateShapeWireframePol
     result->polyhedron.points = (br_vector3*)((tU8*)result + sizeof(tCollision_shape_polyhedron));
     result->polyhedron.count_points = pCount_points;
     result->polyhedron.edges = (tPolyhedron_edge_indexes*)(result->polyhedron.points + pCount_points);
-    result->polyhedron.planes = (br_vector4*)((tU8*)result->polyhedron.edges + pCount_points * sizeof(tPolyhedron_edge_indexes));
+    /* aligned; the block has bytes to spare */
+    result->polyhedron.planes = (br_vector4*)(((uintptr_t)(result->polyhedron.edges + pCount_points) + 3) & ~(uintptr_t)3);
     result->polyhedron.count_edges = 0;
     result->polyhedron.count_planes = 0;
     result->common.type = kCollisionShapeType_Wireframe_Polyhedron;
@@ -36077,6 +36106,15 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004be350(float* pDestination, const float* pS
 #endif
 }
 
+#ifdef C2_ASM_FUN_004b77b0
+#include <stddef.h>
+_Static_assert(offsetof(tPhysics_joint_data, object1) == 4 && offsetof(tPhysics_joint_data, object2) == 8
+        && offsetof(tPhysics_joint_data, anchor1) == 20 && offsetof(tPhysics_joint_data, anchor2) == 32
+        && offsetof(tPhysics_joint_data, axis1) == 44 && offsetof(tPhysics_joint_data, axis2) == 56
+        && offsetof(tPhysics_joint_data, field_0x5c) == 92 && offsetof(tPhysics_object, omega) == 116
+        && offsetof(tPhysics_object, velocity_car_space) == 424, "sh4/physics.S offsets");
+#endif
+#ifndef C2_ASM_FUN_004b77b0 /* sh4/physics.S */
 // FUNCTION: CARMA2_HW 0x004b77b0
 void C2_NAKED C2_HOOK_FASTCALL FUN_004b77b0(int* pDestination, int* pJoint_data, int pCount) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -36310,6 +36348,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_004b77b0(int* pDestination, int* pJoint_data,
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004b9650
 int C2_NAKED C2_HOOK_FASTCALL FUN_004b9650(tPhysics_object* pObject, tPhysics_object* pParent_context) {

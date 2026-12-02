@@ -1345,6 +1345,7 @@ void C2_HOOK_FASTCALL InitBoner(tPedForms_vtable* pTable) {
     gPed_retain_root_mode = 0;
 }
 
+#ifndef C2_ASM_DRVector3SafeCross /* sh4/geom.S */
 // FUNCTION: CARMA2_HW 0x00403f90
 void C2_NAKED C2_HOOK_FASTCALL DRVector3SafeCross(br_vector3* pDest, const br_vector3* pA, const br_vector3* pB) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -1531,6 +1532,7 @@ void C2_NAKED C2_HOOK_FASTCALL DRVector3SafeCross(br_vector3* pDest, const br_ve
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00404290
 void C2_NAKED C2_HOOK_FAKE_THISCALL ScaleModelXYZ(br_model* pModel, int pArg2, float pX, float pY, float pZ) {
@@ -2950,6 +2952,11 @@ void C2_HOOK_CDECL TurnLimbsOnAndOff(br_actor* actor, br_model* model, br_materi
 }
 
 #pragma auto_inline(off)
+#ifdef C2_ASM_MorphCharacterBonePositions
+#include <stddef.h>
+_Static_assert(offsetof(tPed_character_instance, field_0xbc) == 0xbc && offsetof(tPed_character_instance, field_0xe8) == 0xe8 && offsetof(tPed_character_instance, field_0x8c) == 0x8c && offsetof(tPed_character_instance, field_0x5c) == 0x5c && offsetof(tPed_character_instance, field_0x1c) == 28 && offsetof(tPed_character_instance, field_0x14) == 20 && offsetof(tPed_character_instance, field_0xc) == 12 && offsetof(tPed_personality, bones) == 44 && offsetof(tPed_form, moves) == 64 && offsetof(tPed_form, bones) == 60 && offsetof(tPed_form, count_bones) == 41 && offsetof(tPed_move, frames) == 76 && sizeof(tPed_move_frame) == 52 && sizeof(tPed_form_bone) == 52 && sizeof(tPed_personality_bone) == 60 && offsetof(tPed_form_bone, indices) == 40 && offsetof(tPed_personality_bone, field_0x20) == 32 && offsetof(tPed_morph, field_0x2d) == 45, "MorphCharacterBonePositions offsets");
+#endif
+#ifndef C2_ASM_MorphCharacterBonePositions /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004097b0
 int C2_NAKED C2_HOOK_FASTCALL MorphCharacterBonePositions(tPed_character_instance* pPed, tU32 pArg2) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -3450,8 +3457,10 @@ int C2_NAKED C2_HOOK_FASTCALL MorphCharacterBonePositions(tPed_character_instanc
     }
 #endif
 }
+#endif
 #pragma auto_inline(on)
 
+#ifndef C2_ASM_SetBoner /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x00407e70
 void C2_NAKED C2_HOOK_FASTCALL SetBoner(tPed_character_instance* pPed, br_matrix34* pMat, br_matrix34* pParent_mat, br_matrix34* pArg4, tU8 pAngle_x, tU8 pAngle_y, tU8 pAngle_z, br_vector3* pArg8, br_vector3* pParg9) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -3742,6 +3751,7 @@ void C2_NAKED C2_HOOK_FASTCALL SetBoner(tPed_character_instance* pPed, br_matrix
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x00407b30
 void C2_NAKED C2_HOOK_FASTCALL SetCharacterBonePositions(tPed_character_instance* pPed, undefined4 pArg2, undefined4 pArg3) {
@@ -5468,6 +5478,7 @@ void C2_NAKED C2_HOOK_FASTCALL OrthogonalVector(br_vector3* pDest, const br_vect
 #endif
 }
 
+#ifndef C2_ASM_SetCharacterDirection /* sh4/ped.S */
 // FUNCTION: CARMA2_HW 0x0040a730
 void C2_NAKED C2_HOOK_FASTCALL SetCharacterDirection(tPed_character_instance* pPed, const br_vector3* pDir, const br_vector3* pUp) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6168,6 +6179,7 @@ void C2_NAKED C2_HOOK_FASTCALL SetCharacterDirection(tPed_character_instance* pP
     }
 #endif
 }
+#endif
 
 #define ORIENTATION_CHANGED(o1, o2, cos) \
     (BrVector3Dot((br_vector3*)(o1)->m[0], (br_vector3*)(o2)->m[0]) < (cos) \
@@ -11102,6 +11114,34 @@ void C2_HOOK_FASTCALL MungePedHeadAnim(tPedestrian* pPed, tU32 pTime) {
     }
 }
 
+#ifdef __DREAMCAST__
+static int DCRamPointer(const void* p) {
+    return (uintptr_t)p >> 24 == 0x8c && !((uintptr_t)p & 3);
+}
+
+/* A console crashed with a pedestrian's data damaged (bone 110, of the 32 the
+ * masks hold): such a one is left alone and reported, to find who does it. */
+static int DCPedDamaged(const tPedestrian* pPed) {
+    const void* character = pPed->character;
+    const void* form = NULL;
+    int bones = -1;
+    char text[80];
+    void DCWarn(const char* pText); /* dc_stats.c */
+
+    if (DCRamPointer(character) && DCRamPointer(pPed->character->personality)
+            && DCRamPointer(pPed->character->personality->form)) {
+        form = pPed->character->personality->form;
+        bones = pPed->character->personality->form->count_bones;
+        if (bones <= 32) {
+            return 0;
+        }
+    }
+    snprintf(text, sizeof(text), "peaton %p dibujo %p forma %p huesos %d", (const void*)pPed, character, form, bones);
+    DCWarn(text);
+    return 1;
+}
+#endif
+
 void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
     // GLOBAL: CARMA2_HW 0x006a0428
     static tU32 last_bleed_giblet_time;
@@ -11127,12 +11167,27 @@ void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
             }
         }
         for (i = 1; i < pPed->character->personality->form->count_bones; i++) {
+#ifdef __DREAMCAST__
+            if (DCPedDamaged(pPed)) { /* again each bone: a spurt runs in between */
+                break;
+            }
+#endif
             if ((pPed->character->field_0xc & gPow2_array[i]) && !(pPed->character->field_0x10 & gPow2_array[i])) {
                 tPhysics_object* object;
                 br_vector3* bone_v;
                 int other_bone_index;
 
                 object = pPed->character->personality->form->boned_physicing[pPed->character->field_0x6].collision_infos[i];
+#ifdef __DREAMCAST__
+                if (!DCRamPointer(object)) { /* what the console tripped on */
+                    char text[64];
+                    void DCWarn(const char* pText);
+
+                    snprintf(text, sizeof(text), "peaton %p hueso %d objeto %p", (void*)pPed, i, (void*)object);
+                    DCWarn(text);
+                    break;
+                }
+#endif
                 if (pPed->field_0x0c->field_0x23[i] < gPed_spurty_lumps_count && BrVector3Length(&object->v) == 0.f) {
                     pPed->field_0x0c->field_0x23[i] = 0;
                 } else {
@@ -11198,6 +11253,63 @@ void C2_HOOK_FASTCALL ScarePedestrian(tPedestrian* pPed, tU32 pTime, int pArg3, 
     pPed->field_0x28 = pTime;
 }
 
+#ifdef __DREAMCAST__
+/* The two loops of MungePedestrians that walk the whole array (sh4/ai.S). */
+typedef struct {
+    float cam[3];
+    float process, process_inner, popup, popup_inner;
+    tU32 time;
+    int nearness, walking, max_scared, stride;
+    tPedestrian** scared;
+} tDCPed_cull;
+
+_Static_assert(offsetof(tPedestrian, character) == 0 && offsetof(tPedestrian, flags) == 8
+    && offsetof(tPedestrian, field_0x0c) == 12 && offsetof(tPedestrian, action) == 16 && sizeof(tPed_action) == 4
+    && offsetof(tPedestrian, pos) == 28 && offsetof(tPed_cache_006944c0, field_0x8c) == 0x8c
+    && offsetof(tPed_character_instance, field_0x4) == 4, "sh4/ai.S");
+
+int DCPedCull(tPedestrian* ped, int count, const tDCPed_cull* a);
+int DCPedSkip(const tPedestrian* ped, int n, int replay, int stride);
+
+#ifndef C2_ASM_DCPedCull
+int DCPedCull(tPedestrian* ped, int count, const tDCPed_cull* a) {
+    int i, scared = 0;
+
+    for (i = 0; i < count; i++, ped++) {
+        float dx = fabsf(a->cam[0] - ped->pos.v[0]);
+        float dy = fabsf(a->cam[1] - ped->pos.v[1]);
+        float dz = fabsf(a->cam[2] - ped->pos.v[2]);
+
+        if ((((ped->flags & 0x80) || dx >= a->process || dy >= a->process_inner || dz >= a->process)
+                    && (ped->field_0x0c == NULL || ped->field_0x0c->field_0x8c == 0 || a->time - ped->field_0x0c->field_0x8c >= 7500))
+                || (!(ped->flags & 0x1) && !a->nearness && dx <= a->popup && dy <= a->popup_inner && dz <= a->popup)) {
+            ped->flags &= ~0x1;
+        } else {
+            ped->flags |= 0x1;
+            if (scared < a->max_scared && (int)ped->action == a->walking) {
+                a->scared[scared++] = ped;
+            }
+        }
+    }
+    return scared;
+}
+#endif
+
+#ifndef C2_ASM_DCPedSkip
+int DCPedSkip(const tPedestrian* ped, int n, int replay, int stride) {
+    int i;
+
+    (void)stride;
+    for (i = 0; i < n; i++) {
+        if ((ped[i].flags & 0x1) || (!replay && ped[i].character->field_0x4 >= 0)) {
+            break;
+        }
+    }
+    return i;
+}
+#endif
+#endif
+
 // FUNCTION: CARMA2_HW 0x004d3740
 void C2_NAKED C2_HOOK_FASTCALL MungePedestrians(void) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -11230,6 +11342,14 @@ void C2_NAKED C2_HOOK_FASTCALL MungePedestrians(void) {
         scare_now = 0;
     }
     if (!gAction_replay_mode) {
+#ifdef __DREAMCAST__
+        tDCPed_cull cull = { { gCamera_to_world.m[3][0], gCamera_to_world.m[3][1], gCamera_to_world.m[3][2] },
+            gPed_process_distance, gPed_process_distance_inner, gPed_popup_distance, gPed_popup_distance_inner,
+            the_time, gPed_nearness, ePed_action_walking,
+            scare_now ? (int)CARPOCALYPSE2_ASIZE(scared_pedestrians) : 0, sizeof(tPedestrian), scared_pedestrians };
+
+        count_scared_pedestrians = DCPedCull(gPedestrian_array, gPed_count, &cull);
+#else
         for (i = 0; i < gPed_count; i++) {
             tPedestrian* ped;
             br_vector3 ped_distance;
@@ -11254,10 +11374,19 @@ void C2_NAKED C2_HOOK_FASTCALL MungePedestrians(void) {
                 }
             }
         }
+#endif
     }
     for (i = 0; i < gPed_count; i++) {
-        tPedestrian* ped = &gPedestrian_array[i];
+        tPedestrian* ped;
         br_vector3* ped_pos;
+
+#ifdef __DREAMCAST__
+        i += DCPedSkip(&gPedestrian_array[i], gPed_count - i, gAction_replay_mode, sizeof(tPedestrian));
+        if (i >= gPed_count) {
+            break;
+        }
+#endif
+        ped = &gPedestrian_array[i];
 
         if (!(ped->flags & 0x1)) {
             tPed_character_instance *character;
@@ -11299,6 +11428,12 @@ void C2_NAKED C2_HOOK_FASTCALL MungePedestrians(void) {
             }
             continue;
         }
+#ifdef __DREAMCAST__
+        if (DCPedDamaged(ped)) { /* not drawn, moved or collided this frame */
+            ped->flags &= ~0x1;
+            continue;
+        }
+#endif
         if (ped->character->field_0x4 < 0 && !gAction_replay_mode) {
             /* FIXME: should MakeCharacterRenderable return an enum? */
             if (MakeCharacterRenderable(ped->character) == 1) {
@@ -17755,6 +17890,9 @@ tPed_remap* C2_HOOK_FASTCALL ReadRemap(const char *pFile_name) {
         }
         GetALineAndDontArgue(f, s);
     }
+    /* the original leaves it open: each one keeps its buffer for the rest of the
+     * game, out of 16 MB */
+    PFfclose(f);
     strcpy(remap->name, pFile_name);
     for (i = 0; i < 10; i++) {
         if (gPed_remaps[i] == NULL) {
@@ -26150,6 +26288,11 @@ double gPed_face_normal_threshold = 0.99;
 
 #pragma auto_inline(on)
 
+#ifdef C2_ASM_RecacheAndSetFace
+#include <stddef.h>
+_Static_assert(offsetof(tPedestrian, field_0x0c) == 12 && offsetof(tPed_character_instance, field_0x4) == 4 && offsetof(tPed_character_instance, field_0x2c) == 0x2c && offsetof(tPed_character_instance, field_0xe8) == 0xe8 && offsetof(tPed_cache_006944c0, field_0xb0) == 0xb0 && offsetof(tPed_face_cache_0x34, bounds) == 0x18 && offsetof(tPed_face_cache_0x34, field_0x30) == 0x30 && offsetof(tFace_ref, normal) == 0x34 && offsetof(tPed_personality, moves) == 0x30, "RecacheAndSetFace offsets");
+#endif
+#ifndef C2_ASM_RecacheAndSetFace /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004d1d70
 C2_NAKED tPed_face_cache_0x34* C2_HOOK_FASTCALL RecacheAndSetFace(tPedestrian* pPed, int* pArg2, int* pArg3, br_vector3* pArg4, int pArg5, tU32 pTime) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -26496,6 +26639,7 @@ C2_NAKED tPed_face_cache_0x34* C2_HOOK_FASTCALL RecacheAndSetFace(tPedestrian* p
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x0040bae0
 float C2_HOOK_FASTCALL GetClearanceFromCharacterInstance(tPed_character_instance* pCharacter, int pMoveNum) {
@@ -26828,6 +26972,11 @@ void C2_NAKED C2_HOOK_FASTCALL SetCharacterPosition(tPed_character_instance* pCh
 #endif
 }
 
+#ifdef C2_ASM_SetPedXZDirection
+#include <stddef.h>
+_Static_assert(sizeof(tPedestrian) == 84 && offsetof(tPedestrian, field_0x06) == 6 && offsetof(tPedestrian, field_0x0c) == 12 && offsetof(tPed_cache_006944c0, field_0x48) == 0x48 && offsetof(tPed_cache_006944c0, field_0x54) == 0x54 && offsetof(tPed_cache_006944c0, field_0x60) == 0x60 && offsetof(tPed_cache_006944c0, field_0x6c) == 0x6c && offsetof(tPed_cache_006944c0, field_0x70) == 0x70 && offsetof(tPed_face_cache_0x34, field_0x30) == 0x30 && offsetof(tFace_ref, normal) == 0x34 && offsetof(tPed_character_instance, field_0x14) == 0x14 && offsetof(tPed_character_instance, field_0x1e) == 0x1e && offsetof(tPed_character_instance, field_0xc0) == 0xc0 && offsetof(tPed_character_instance, field_0xcc) == 0xcc && offsetof(tPed_character_instance, field_0xd8) == 0xd8 && offsetof(tPed_character_instance, ped) == 0xe4 && offsetof(tPed_personality, form) == 40 && offsetof(tPed_form, count_bones) == 41 && offsetof(tPed_form, boned_physicing) == 52 && offsetof(tPed_form, simple_physicing) == 56 && sizeof(((tPed_form*)0)->boned_physicing[0]) == 8 && sizeof(((tPed_form*)0)->simple_physicing[0]) == 8 && offsetof(tPhysics_object, shape) == 32 && offsetof(tPhysics_object, transform_matrix) == 0x8c && offsetof(tPhysics_object, flags) == 0x19c && offsetof(tProgram_state, racing) == 40, "SetPedXZDirection offsets");
+#endif
+#ifndef C2_ASM_SetPedXZDirection /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004cc2c0
 void C2_NAKED C2_HOOK_FASTCALL SetPedXZDirection(tPedestrian* pPed, br_vector3* pDir, float pArg3, tU32 pTime) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -27232,6 +27381,7 @@ void C2_NAKED C2_HOOK_FASTCALL SetPedXZDirection(tPedestrian* pPed, br_vector3* 
     }
 #endif
 }
+#endif
 
 #define PedNormaliseVector3(v1, v2)                              \
     do {                                                         \

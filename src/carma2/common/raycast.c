@@ -13,6 +13,7 @@ extern const double gDouble_00589fe0;
 #include "spark.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <brender/brender.h>
 
 #include "carpocalypse2_macros.h"
@@ -218,6 +219,9 @@ extern char gMatchFloat_0058ad2c[];
 extern char gMatchFloat_0058ad54[];
 #endif
 // FUNCTION: CARMA2_HW 0x004e3a30
+#ifdef C2_ASM_PickBoundsTestRay__raycast
+#define PickBoundsTestRay__raycast PickBoundsTestRay__raycastC
+#endif
 int C2_NAKED C2_HOOK_FASTCALL PickBoundsTestRay__raycast(br_bounds* b, br_vector3* rp, br_vector3* rd, br_scalar t_near, br_scalar t_far, br_scalar* new_t_near, br_scalar* new_t_far) {
 #ifndef CARPOCALYPSE2_MATCHING
     int i;
@@ -424,8 +428,14 @@ int C2_NAKED C2_HOOK_FASTCALL PickBoundsTestRay__raycast(br_bounds* b, br_vector
     }
 #endif
 }
+#ifdef C2_ASM_PickBoundsTestRay__raycast
+#undef PickBoundsTestRay__raycast
+#endif
 
 // FUNCTION: CARMA2_HW 0x004e3840
+#ifdef C2_ASM_ActorPick2D
+#define ActorPick2D ActorPick2DC
+#endif
 int C2_HOOK_FASTCALL ActorPick2D(br_actor* ap, br_model* model, br_material* material, dr_pick2d_cbfn* callback, void* arg) {
     br_actor* a;
     br_model* this_model;
@@ -499,6 +509,9 @@ done:
     gPick_model_to_view__raycast = m_to_v;
     return r;
 }
+#ifdef C2_ASM_ActorPick2D
+#undef ActorPick2D
+#endif
 
 int C2_HOOK_FASTCALL DRActorToRoot(br_actor* a, br_actor* world, br_matrix34* m) {
 
@@ -718,6 +731,9 @@ static br_material* DrGroupMaterial(br_model* model, v11group* group, br_materia
 #endif
 
 // FUNCTION: CARMA2_HW 0x004e3d90
+#ifdef C2_ASM_DRModelPick2D_raycast
+#define DRModelPick2D_raycast DRModelPick2D_raycastC
+#endif
 int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D_raycast(br_model* model, br_material* material, br_vector3* ray_pos, br_vector3* ray_dir, br_scalar t_near, br_scalar t_far, dr_modelpick2d_raycast_cbfn* callback, void* arg) {
 #ifndef CARPOCALYPSE2_MATCHING
     int f;
@@ -1345,6 +1361,9 @@ int C2_NAKED C2_HOOK_FASTCALL DRModelPick2D_raycast(br_model* model, br_material
     }
 #endif
 }
+#ifdef C2_ASM_DRModelPick2D_raycast
+#undef DRModelPick2D_raycast
+#endif
 
 // FUNCTION: CARMA2_HW 0x004e4570
 int C2_HOOK_CDECL FindYVerticallyBelowCallBack(br_actor* pActor, br_model* pModel, br_material* pMaterial, br_vector3* pRay_pos, br_vector3* pRay_dir, float pT_near, float pT_far, void* pArg) {
@@ -1983,6 +2002,9 @@ C2_NAKED tFace_ref* C2_HOOK_FASTCALL FUN_004226d0(const br_vector3* pRay_pos, co
 // FindYVerticallyBelow2
 
 // FUNCTION: CARMA2_HW 0x004228b0
+#ifdef C2_ASM_FUN_004228b0
+#define FUN_004228b0 FUN_004228b0C
+#endif
 int C2_NAKED C2_HOOK_FASTCALL FUN_004228b0(tPhysics_object* pObject, void* pCollision_buffer, int pIndex) {
 #ifndef CARPOCALYPSE2_MATCHING
     int collision_count;
@@ -2734,6 +2756,9 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004228b0(tPhysics_object* pObject, void* pColl
     }
 #endif
 }
+#ifdef C2_ASM_FUN_004228b0
+#undef FUN_004228b0
+#endif
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x00422fe0
@@ -3192,6 +3217,9 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00422fe0(float* pCollision_list, float* pConta
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x00423320
+#ifdef C2_ASM_FUN_00423320
+#define FUN_00423320 FUN_00423320C
+#endif
 int C2_NAKED C2_HOOK_FASTCALL FUN_00423320(tPhysics_object* pCar, tPhysics_shape* pPart, br_matrix34* pPart_matrix) {
 #ifndef CARPOCALYPSE2_MATCHING
     int face_count;
@@ -3657,9 +3685,17 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00423320(tPhysics_object* pCar, tPhysics_shape
     }
 #endif
 }
+#ifdef C2_ASM_FUN_00423320
+#undef FUN_00423320
+#endif
 #pragma auto_inline(on)
 
 #pragma auto_inline(off)
+#ifdef C2_ASM_FUN_004236a0
+#include <stddef.h>
+_Static_assert(offsetof(tPhysics_object, actor) == 0 && offsetof(tPhysics_object, cmpos) == 20 && offsetof(tPhysics_object, transform_matrix) == 0x8c && offsetof(tPhysics_object, box_face_start) == 0x174 && offsetof(tPhysics_object, box_face_end) == 0x176 && offsetof(br_actor, t.t.mat) == 44 && offsetof(tPhysics_shape, common.type) == 0 && kCollisionShapeType_Sphere == 4 && sizeof(tFace_ref) == 80 && offsetof(tCollision_shape_test_data, point_flags) == 0x600 && offsetof(tCollision_shape_test_data, edge_count) == 0x702 && offsetof(tCollision_shape_test_data, edges) == 0x704 && sizeof(tPolyhedron_edge_indexes) == 2, "FUN_004236a0 offsets");
+#endif
+#ifndef C2_ASM_FUN_004236a0 /* sh4/ray.S */
 // FUNCTION: CARMA2_HW 0x004236a0
 int C2_NAKED C2_HOOK_FASTCALL FUN_004236a0(tPhysics_object* pObject, tPhysics_shape* pShape, void* pCollision_slot, int pCollision_count, int pMax_collisions, tCollision_shape_test_data* pShape_data, void* pScratch, int* pHas_collision) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -4250,6 +4286,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004236a0(tPhysics_object* pObject, tPhysics_sh
     }
 #endif
 }
+#endif
 #pragma auto_inline(on)
 
 // FUNCTION: CARMA2_HW 0x00423c00
@@ -4520,6 +4557,9 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00423ce0(br_vector3* pStart, br_vector3* pEnd,
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x00423ed0
+#ifdef C2_ASM_FUN_00423ed0
+#define FUN_00423ed0 FUN_00423ed0C
+#endif
 int C2_NAKED C2_HOOK_FASTCALL FUN_00423ed0(tPhysics_object* pObject, tPhysics_shape* pShape, void* pCollision_slot, int pCollision_count, int pMax_collisions, tCollision_shape_test_data* pShape_data, void* pScratch) {
 #ifndef CARPOCALYPSE2_MATCHING
     int point_index;
@@ -4799,9 +4839,15 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00423ed0(tPhysics_object* pObject, tPhysics_sh
     }
 #endif
 }
+#ifdef C2_ASM_FUN_00423ed0
+#undef FUN_00423ed0
+#endif
 #pragma auto_inline(on)
 
 // FUNCTION: CARMA2_HW 0x00424140
+#ifdef C2_ASM_FUN_00424140
+#define FUN_00424140 FUN_00424140C
+#endif
 int C2_HOOK_FASTCALL FUN_00424140(tPhysics_object* pObject, tPhysics_shape* pBounds_shape, tPhysics_shape* pRay_shape, int pCollision_count, undefined4 pArg5, tU8* pPolyhedron_data, undefined4 pArg7) {
     br_vector3 actor_translation;
     int face_index;
@@ -4840,9 +4886,15 @@ int C2_HOOK_FASTCALL FUN_00424140(tPhysics_object* pObject, tPhysics_shape* pBou
     }
     return pCollision_count;
 }
+#ifdef C2_ASM_FUN_00424140
+#undef FUN_00424140
+#endif
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x00424270
+#ifdef C2_ASM_FUN_00424270
+#define FUN_00424270 FUN_00424270C
+#endif
 int C2_NAKED C2_HOOK_FASTCALL FUN_00424270(float* pStart, float* pEnd, int* volatile param_3, int param_4, undefined4 param_5, int param_6, int param_7, int param_8) {
 #ifndef CARPOCALYPSE2_MATCHING
     /* original stack frame layout (0x170..0x0 below the frame top): the raw code addresses vectors across
@@ -5676,9 +5728,42 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00424270(float* pStart, float* pEnd, int* vola
     }
 #endif
 }
+#ifdef C2_ASM_FUN_00424270
+#undef FUN_00424270
+#endif
 #pragma auto_inline(on)
 
 #pragma auto_inline(off)
+#ifdef C2_ASM_FUN_00424990
+/* sh4/ray.S uses these offsets */
+_Static_assert(offsetof(tPhysics_object, actor) == 0, "ray.S: actor");
+_Static_assert(offsetof(tPhysics_object, transform_matrix) == 0x8c, "ray.S: transform_matrix");
+_Static_assert(offsetof(br_actor, t.t.mat) == 44, "ray.S: actor matrix");
+_Static_assert(offsetof(tPhysics_object, cmpos) == 20 && offsetof(tPhysics_object, shape) == 32 &&
+        offsetof(tPhysics_object, omega) == 0x74 && offsetof(tPhysics_object, field_0xed) == 0xed &&
+        offsetof(tPhysics_object, box_face_start) == 0x174 && offsetof(tPhysics_object, box_face_end) == 0x176 &&
+        offsetof(tPhysics_object, rotate_omega) == 0x1c0, "ray.S: object");
+_Static_assert(offsetof(tPhysics_shape, common.next) == 52 && offsetof(tPhysics_shape, box.common.bb) == 4 &&
+        offsetof(tPhysics_shape, polyhedron.polyhedron.count_points) == 56 &&
+        offsetof(tPhysics_shape, polyhedron.polyhedron.count_edges) == 60 &&
+        offsetof(tPhysics_shape, polyhedron.polyhedron.points) == 68 &&
+        offsetof(tPhysics_shape, polyhedron.polyhedron.edges) == 72 &&
+        offsetof(tPhysics_shape, wireframe.wireframe.count_points) == 56 &&
+        offsetof(tPhysics_shape, wireframe.wireframe.count_lines) == 60 &&
+        offsetof(tPhysics_shape, wireframe.wireframe.points) == 64 &&
+        offsetof(tPhysics_shape, wireframe.wireframe.lines) == 68 &&
+        offsetof(tPhysics_shape, sphere.sphere.radius) == 56 && offsetof(tPhysics_shape, sphere.sphere.center) == 60, "ray.S: shape");
+_Static_assert(offsetof(tCollision_shape_test_data, point_flags) == 0x600 &&
+        offsetof(tCollision_shape_test_data, point_count) == 0x700 && offsetof(tCollision_shape_test_data, edges) == 0x704 &&
+        sizeof(tCollision_shape_test_data) == 0x708 && sizeof(tFace_ref) == 80, "ray.S: shape test data");
+_Static_assert(offsetof(br_actor, children) == 8 && offsetof(br_actor, type) == 18 && offsetof(br_actor, model) == 24 &&
+        offsetof(br_actor, material) == 28 && offsetof(br_actor, render_style) == 32 && offsetof(br_actor, t) == 40 &&
+        offsetof(br_actor, type_data) == 92 && offsetof(br_model, faces) == 12 && offsetof(br_model, bounds) == 52 &&
+        offsetof(br_material, flags) == 32 && sizeof(br_face) == 36 && offsetof(br_face, material) == 8, "ray.S: brender");
+_Static_assert(offsetof(v11group, faces) == 4 && offsetof(v11group, vertices) == 16 && offsetof(v11group, face_user) == 12 &&
+        offsetof(v11group, nfaces) == 28 && sizeof(v11group) == 36 && sizeof(v11face) == 16 && sizeof(*((v11group*)0)->vertices) == 20, "ray.S: v11");
+#define FUN_00424990 FUN_00424990C
+#endif
 // FUNCTION: CARMA2_HW 0x00424990
 int C2_NAKED C2_HOOK_FASTCALL FUN_00424990(float* p1, float* p2, float* p3, float* p4, float* p5, float* p6, float* p7, undefined4 p8, int p9, int p10) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -6941,6 +7026,13 @@ fallback:
 #pragma auto_inline(on)
 
 #pragma auto_inline(off)
+#ifdef C2_ASM_FUN_00424990
+#undef FUN_00424990
+#endif
+
+#ifdef C2_ASM_FUN_00425630
+#define FUN_00425630 FUN_00425630C
+#endif
 // FUNCTION: CARMA2_HW 0x00425630
 int C2_NAKED C2_HOOK_FASTCALL FUN_00425630(const br_vector3* param_1, const br_vector3* param_2, register const br_vector3* param_3, register const br_vector3* param_4, const br_vector3* param_5, const br_vector3* param_6, const br_vector3* param_7, const br_vector3* param_8, register float* param_9, undefined4 param_10, const tPhysics_object* param_11, const tPhysics_object* param_12) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -7570,4 +7662,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_00425630(const br_vector3* param_1, const br_v
     }
 #endif
 }
+#ifdef C2_ASM_FUN_00425630
+#undef FUN_00425630
+#endif
 #pragma auto_inline(on)

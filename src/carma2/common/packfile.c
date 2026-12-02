@@ -105,6 +105,18 @@ static int gSlotKey[51];
 static int gCacheKey;
 static tU8* gCacheData;
 
+/* The pack last read from stays open: a font alone is over a hundred members,
+ * and each open is a search of the disc's directories. */
+static FILE* gPackReader;
+static int gPackReaderTwt;
+
+static void DropPackReader(void) {
+    if (gPackReader != NULL) {
+        fclose(gPackReader);
+        gPackReader = NULL;
+    }
+}
+
 static void DropPackCache(void) {
     if (gCacheData != NULL) {
         BrMemFree(gCacheData);
@@ -229,6 +241,7 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
         fileSize = ReadU32(f);
 #ifdef __DREAMCAST__
         DropPackCache();
+        DropPackReader();
         strcpy(gPackFilePaths[twt], twatFilePath);
         fileSize = sizeof(tTwatHeader) + ReadU32(f) * sizeof(tTwatFileHeader);
 #endif
@@ -404,6 +417,7 @@ void C2_HOOK_FASTCALL ClosePackFile(tTWTVFS twt) {
     if (twt >= 0) {
 #ifdef __DREAMCAST__
         DropPackCache();
+        DropPackReader();
 #endif
         BrMemFree(gTwatVfsMountPoints[twt].header);
         gTwatVfsMountPoints[twt].header = NULL;
@@ -429,7 +443,9 @@ int C2_HOOK_FASTCALL PFfclose(FILE* pFile) {
 // Windows gets neither this fallback nor the dirent.h it is built on: MSVC
 // has no dirent.h, and its filesystem is case-insensitive, so the exact-name
 // fopen below already succeeds on retail case.
-#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32)
+/* The Dreamcast's disc is case-insensitive as well: there the search only
+ * read whole directories for every file that does not exist. */
+#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32) && !defined(__DREAMCAST__)
 #include <dirent.h>
 
 // Case-insensitive filesystem fallback helper. The retail game assumed a
@@ -512,7 +528,6 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
     int file_index;
     size_t twt_path_len;
 #ifdef __DREAMCAST__
-    FILE* pack;
     tU32 size;
 #endif
 
@@ -538,17 +553,18 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
                         } else {
                             data = BrMemAllocate(size + 1, kMem_packed_file);
                             data[size] = 0;
-                            pack = fopen(gPackFilePaths[twt], "rb");
-                            if (pack == NULL
-                                || fseek(pack, gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, SEEK_SET) != 0
-                                || fread(data, 1, size, pack) != size) {
-                                if (pack != NULL) {
-                                    fclose(pack);
-                                }
+                            if (gPackReader == NULL || gPackReaderTwt != twt) {
+                                DropPackReader();
+                                gPackReader = fopen(gPackFilePaths[twt], "rb");
+                                gPackReaderTwt = twt;
+                            }
+                            if (gPackReader == NULL
+                                || fseek(gPackReader, gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, SEEK_SET) != 0
+                                || fread(data, 1, size, gPackReader) != size) {
+                                DropPackReader();
                                 BrMemFree(data);
                                 return NULL;
                             }
-                            fclose(pack);
                         }
 #endif
                         gTwatVfsFiles[file_index].start = data;
@@ -567,7 +583,7 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
         if (disk != NULL) {
             return disk;
         }
-#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32)
+#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32) && !defined(__DREAMCAST__)
         return CI_FopenCaseInsensitive(pPath, mode);
 #else
         return NULL;

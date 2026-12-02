@@ -3133,10 +3133,13 @@ void C2_HOOK_FASTCALL SetSoundVolumes(int pCD_audio) {
     DRS3SetOutletVolume(gPedestrians_outlet, gProgram_state.effects_volume);
     if (gINT_00595c44) {
         dr_dprintf("CD: Setting volume to %d", gProgram_state.music_volume);
+#ifdef __DREAMCAST__
+        PDS3UpdateCDAVolume(NULL, gProgram_state.music_volume); /* a level, not on/off */
+#endif
         if (!gCDA_started_playing && !pCD_audio) {
             dr_dprintf("CD: Hasn't played yet, so not stopping/starting it");
         } else {
-            if (gProgram_state.music_volume < 128) {
+            if (gProgram_state.music_volume <= 0) {
                 StopMusic();
             } else {
                 StartMusic();
@@ -3217,7 +3220,7 @@ void C2_HOOK_FASTCALL DRS3StopCDA(void) {
 // FUNCTION: CARMA2_HW 0x004568c0
 void C2_HOOK_FASTCALL StartMusic(void) {
 
-    if (!gINT_00595c44 || gProgram_state.music_volume >= 128) {
+    if (!gINT_00595c44 || gProgram_state.music_volume > 0) {
         if (!S3IsCDAPlaying()) {
             gNext_track_finished_check = PDGetTotalTime() + 10000;
             dr_dprintf("CDINFO: StartMusic(): New gNext_track_finished_check %d", gNext_track_finished_check);
@@ -3642,7 +3645,7 @@ void C2_HOOK_FASTCALL StartMusicTrack(int pMusic_track) {
         gINT_00684554 = 0;
         gINT_00684568 = 0;
     }
-    if (!gINT_00595c44 || gProgram_state.music_volume >= 128) {
+    if (!gINT_00595c44 || gProgram_state.music_volume > 0) {
         gNext_track_finished_check = PDGetTotalTime() + 10000;
         dr_dprintf("CDINFO: StartMusicTrack(): New gNext_track_finished_check %d", gNext_track_finished_check);
         gINT_00684568 = DRS3StartCDA(pMusic_track);

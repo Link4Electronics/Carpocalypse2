@@ -8,6 +8,7 @@
 
 #include "sbuffer_dc.h"
 #include "vq.h"
+#include "fontpal.h"
 
 void BufferStoredDCInitFields(struct br_buffer_stored* self) {
     self->txr = NULL;
@@ -260,6 +261,13 @@ static const br_uint_8* Precompressed(const br_pixelmap* pm, br_uint_32* size) {
     return *size == (br_uint_32)(VQ_CODES * 8 + pm->width * pm->height / 4) ? p + 8 : NULL;
 }
 
+/* A track can want more textures than the video RAM holds, and a failed one is
+ * tried again whenever it is drawn: KallistiOS would report each try over the
+ * serial line, which stalls the frame. */
+static pvr_ptr_t TextureAlloc(size_t size) {
+    return pvr_mem_available() >= size + 64 ? pvr_mem_malloc(size) : NULL;
+}
+
 static br_error UploadPrecompressed(struct br_buffer_stored* self, const br_uint_8* data, br_uint_32 size) {
     br_pixelmap* pm = self->source;
     br_uint_8* aligned = memalign(32, (size + 31) & ~31);
@@ -267,7 +275,7 @@ static br_error UploadPrecompressed(struct br_buffer_stored* self, const br_uint
     if (self->txr != NULL) {
         pvr_mem_free(self->txr);
     }
-    self->txr = aligned != NULL ? pvr_mem_malloc((size + 31) & ~31) : NULL;
+    self->txr = aligned != NULL ? TextureAlloc((size + 31) & ~31) : NULL;
     if (self->txr == NULL) {
         free(aligned);
         return BRE_FAIL;
@@ -320,7 +328,7 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
         pvr_mem_free(self->txr);
         self->txr = NULL;
     }
-    if (self->txr == NULL && (self->txr = pvr_mem_malloc(uw * uh * 2)) == NULL) {
+    if (self->txr == NULL && (self->txr = TextureAlloc(uw * uh * 2)) == NULL) {
         return BRE_FAIL;
     }
     self->width = uw;
@@ -370,51 +378,14 @@ void BufferStoredDCResetPalette(int bank) {
     pvr_set_pal_entry(bank * 16, 0);
 }
 
-/* Nearest opaque entry of the bank; *dist stays huge while the bank is empty. */
-static int FontPaletteNearest(int bank, br_uint_16 c, int* dist) {
-    int i, best = 0;
+/* A baked font brings its whole palette (font.c). */
+void BufferStoredDCSetPalette(int bank, const br_uint_16* pal) {
+    int i;
 
-    *dist = 0x7FFFFFFF;
-    for (i = 1; i < gFontPaletteUsed[bank]; i++) {
-        br_uint_16 p = gFontPalettes[bank][i];
-        int r = ((c >> 8) & 15) - ((p >> 8) & 15);
-        int g = ((c >> 4) & 15) - ((p >> 4) & 15);
-        int b = (c & 15) - (p & 15);
-        if (r * r + g * g + b * b < *dist) {
-            *dist = r * r + g * g + b * b;
-            best = i;
-        }
-    }
-    return best;
-}
-
-/* Gives free entries to the page colours furthest from those already in the
- * bank, until all are within one step on two channels or the bank is full. */
-static void FontPaletteExtend(int bank, const br_pixelmap* pm) {
-    int x, y, dist;
-
-    while (gFontPaletteUsed[bank] < 16) {
-        br_uint_16 furthest = 0, previous = 0;
-        int worst = 2;
-
-        for (y = 0; y < pm->height; y++) {
-            const br_uint_16* row = (const br_uint_16*)((const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes) + pm->base_x;
-            for (x = 0; x < pm->width; x++) {
-                if ((row[x] >> 12) && row[x] != previous) { /* runs of one colour are common */
-                    previous = row[x];
-                    FontPaletteNearest(bank, row[x], &dist);
-                    if (dist > worst) {
-                        worst = dist;
-                        furthest = row[x];
-                    }
-                }
-            }
-        }
-        if (furthest == 0) {
-            return;
-        }
-        gFontPalettes[bank][gFontPaletteUsed[bank]] = furthest;
-        pvr_set_pal_entry(bank * 16 + gFontPaletteUsed[bank], furthest);
+    gFontPaletteUsed[bank] = 1;
+    for (i = 1; i < 16 && pal[i] != 0; i++) {
+        gFontPalettes[bank][i] = pal[i];
+        pvr_set_pal_entry(bank * 16 + i, pal[i]);
         gFontPaletteUsed[bank]++;
     }
 }
@@ -426,8 +397,8 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     struct br_buffer_stored* self;
     pvr_ptr_t small;
     br_uint_8* tmp;
-    int x, y, w, h, dist, nearest = 0;
-    br_uint_16 previous = 0;
+    const br_uint_16* pixels;
+    int i, used, w, h;
 
     if (pm == NULL || pm->pixels == NULL || pm->type != BR_PMT_RGBA_4444) {
         return;
@@ -441,24 +412,16 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     if (w != self->width || h != self->height) {
         return; /* a stretched page: the 16-bit copy stays in use */
     }
-    small = pvr_mem_malloc(w * h / 2);
+    small = TextureAlloc(w * h / 2);
     if (small != NULL) { /* else the 16-bit copy stays in use */
-        FontPaletteExtend(bank, pm);
-        tmp = BrScratchAllocate(w * h / 2);
-        memset(tmp, 0, w * h / 2);
-        for (y = 0; y < h; y++) {
-            const br_uint_16* row = (const br_uint_16*)((const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes) + pm->base_x;
-            for (x = 0; x < w; x++) {
-                if (row[x] >> 12) {
-                    /* even x is the low nibble */
-                    if (row[x] != previous) {
-                        previous = row[x];
-                        nearest = FontPaletteNearest(bank, row[x], &dist);
-                    }
-                    tmp[(y * w + x) >> 1] |= nearest << ((x & 1) * 4);
-                }
-            }
+        pixels = (const br_uint_16*)((const br_uint_8*)pm->pixels + pm->base_y * pm->row_bytes) + pm->base_x;
+        used = FontPaletteGrow(gFontPalettes[bank], gFontPaletteUsed[bank], pixels, pm->row_bytes, w, h);
+        for (i = gFontPaletteUsed[bank]; i < used; i++) {
+            pvr_set_pal_entry(bank * 16 + i, gFontPalettes[bank][i]);
         }
+        gFontPaletteUsed[bank] = used;
+        tmp = BrScratchAllocate(w * h / 2);
+        FontPaletteIndex(gFontPalettes[bank], used, pixels, pm->row_bytes, w, h, tmp);
         Twiddle4(tmp, (br_uint_16*)small, w, h);
         BrScratchFree(tmp);
         pvr_mem_free(self->txr);
@@ -467,6 +430,40 @@ void BufferStoredDCCompactPage(br_pixelmap* pm, int bank) {
     }
     BrResFree(pm->pixels);
     pm->pixels = NULL;
+}
+
+/* The game still reads four texels of a water texture (the underwater tint):
+ * pretex stored them behind compressed data, else they come from the pixels. */
+static void KeepSamples(struct br_buffer_stored* self, const br_pixelmap* pm) {
+    br_uint_32 size;
+    const br_uint_8* data = Precompressed(pm, &size);
+    int i, bpp = pm->type == BR_PMT_INDEX_8 ? 1 : 2;
+
+    if (data != NULL) {
+        memcpy(self->samples, data + size, sizeof(self->samples));
+    } else if (pm->type == BR_PMT_INDEX_8 || pm->type == BR_PMT_RGB_565 || pm->type == BR_PMT_RGB_555
+            || pm->type == BR_PMT_RGBA_4444) {
+        for (i = 0; i < 4; i++) {
+            int x = (i & 1) ? pm->width - pm->width / 4 : pm->width / 4;
+            int y = (i & 2) ? pm->height - pm->height / 4 : pm->height / 4;
+            const br_uint_8* p = (const br_uint_8*)pm->pixels + (pm->base_y + y) * pm->row_bytes + (pm->base_x + x) * bpp;
+
+            self->samples[i] = bpp == 1 ? *p : *(const br_uint_16*)p;
+        }
+    } else {
+        return;
+    }
+    self->sampled = BR_TRUE;
+}
+
+int BufferStoredDCSamples(const br_pixelmap* pm, br_uint_16 out[4]) {
+    const struct br_buffer_stored* self = pm != NULL ? (const struct br_buffer_stored*)pm->stored : NULL;
+
+    if (self == NULL || !self->sampled) {
+        return 0;
+    }
+    memcpy(out, self->samples, sizeof(self->samples));
+    return 1;
 }
 
 /* For a loaded world texture the game only draws: replaces its video copy with
@@ -494,7 +491,7 @@ void BufferStoredDCCompressTexture(br_pixelmap* pm) {
         if (texels != NULL && vq != NULL && ConvertPixels(self, pm, texels) && VQEncode(vq, texels, w, h, blended)) {
             /* the 16-bit copy goes first: video memory may be nearly full */
             pvr_mem_free(self->txr);
-            self->txr = pvr_mem_malloc(size);
+            self->txr = TextureAlloc(size);
             if (self->txr != NULL) {
                 pvr_txr_load(vq, self->txr, size);
                 self->txr_fmt = (blended ? PVR_TXRFMT_ARGB4444 : PVR_TXRFMT_ARGB1555) | PVR_TXRFMT_VQ_ENABLE;
@@ -508,6 +505,7 @@ void BufferStoredDCCompressTexture(br_pixelmap* pm) {
         }
     }
     self->palette_pointer = NULL;
+    KeepSamples(self, pm);
     BrResFree(pm->pixels);
     pm->pixels = NULL;
 }

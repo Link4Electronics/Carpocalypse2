@@ -246,9 +246,7 @@ tS3_error_codes C2_HOOK_FASTCALL PDS3PlayCDAChannel(tS3_channel* pChannel) {
     if (track > gLast_track) {
         track = 2 + (track - 2) % (gLast_track - 1);
     }
-    if (pChannel->owner_outlet != NULL) {
-        PDS3UpdateCDAVolume(pChannel, pChannel->owner_outlet->volume);
-    }
+    /* the volume is the options' music level (SetSoundVolumes), not the outlet's */
     Request(track);
     return eS3_error_none;
 }

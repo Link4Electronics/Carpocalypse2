@@ -63,6 +63,8 @@ C2_NORETURN void C2_HOOK_FASTCALL PDFatalError(const char* pThe_str) {
     dr_dprintf("FATAL ERROR: %s", pThe_str);
     dbglog(DBG_CRITICAL, "carpocalypse2 fatal error: %s\n", pThe_str);
     gExit_code = 700;
+    void DCCrashFatal(const char* pMessage); /* dc_crash.c */
+    DCCrashFatal(pThe_str);
     if (gBr_initialized) {
         DRBrEnd();
     }
@@ -154,8 +156,7 @@ void C2_HOOK_FASTCALL PDGetCurrentTime(char* pTimeStr) {
 /* ---- files ----
  * Game data lives on the disc under /cd (see dc_main.c). The ISO9660 driver
  * of KOS matches names case-insensitively, so no case fix-up is needed.
- * ponytail: /cd is read-only, so OPTIONS.TXT and saved games are not written
- * yet; redirect those writes to the VMU (/vmu) when saving is implemented. */
+ * /cd is read-only: OPTIONS.TXT and the saved games go to a VMU (dc_options.c). */
 
 void C2_HOOK_FASTCALL PDSetFileVariables(void) {
     gDir_separator = "/";
@@ -346,7 +347,12 @@ void C2_HOOK_FASTCALL PDAllocateScreenAndBack(void) {
 }
 
 void C2_HOOK_FASTCALL PDScreenBufferSwap(int pRendering_area_only) {
+    extern int DCLoadingOwnsScreen(void); /* dc_loading.c */
+
     (void)pRendering_area_only;
+    if (!DCLoadingOwnsScreen()) {
+        return;
+    }
     BrPixelmapDoubleBuffer(gScreen, gBack_screen);
 }
 

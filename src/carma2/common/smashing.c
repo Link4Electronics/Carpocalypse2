@@ -4117,23 +4117,23 @@ void C2_NAKED C2_HOOK_FASTCALL ApplyInitialMovement(undefined4* pArg1, br_vector
     pArg3->v[2] = f[2] * pArg2->v[2];
 
     if (pArg7 != NULL && pArg8 != NULL) {
-        if (!f[0] && !f[4]) {
-            w = (float)sqrt((pArg7->v[0] - pArg8->v[0]) * (pArg7->v[0] - pArg8->v[0]) + (pArg7->v[1] - pArg8->v[1]) * (pArg7->v[1] - pArg8->v[1]) + (pArg7->v[2] - pArg8->v[2]) * (pArg7->v[2] - pArg8->v[2]));
-            unit.v[0] = FRandomBetween(f[0], f[4]) / f[4] * unit.v[0];
-            unit.v[1] = FRandomBetween(f[0], f[4]) / f[4] * unit.v[1];
-            unit.v[2] = FRandomBetween(f[0], f[4]) / f[4] * unit.v[2];
-            pArg3->v[0] += unit.v[0];
-            pArg3->v[1] += unit.v[1];
-            pArg3->v[2] += unit.v[2];
+        if (f[0] != 0.f && f[1] != 0.f) {
+            /* away from pArg8, towards pArg7, at a speed between f[0] and f[1] */
+            BrVector3Sub(&unit, pArg7, pArg8);
+            len = (float)sqrt(unit.v[0] * unit.v[0] + unit.v[1] * unit.v[1] + unit.v[2] * unit.v[2]);
+            for (i = 0; i < 3; i++) {
+                unit.v[i] = FRandomBetween(f[0], f[1]) / len * unit.v[i];
+                pArg3->v[i] += unit.v[i];
+            }
         }
     }
 
     for (i = 0; i < 3; i++) {
-        pArg3->v[i] = (FRandomPosNeg(f[0xc]) + pArg3->v[i]) * w;
+        pArg3->v[i] = (FRandomPosNeg(f[3]) + pArg3->v[i]) * w;
         pArg4->v[i] = FRandomBetween(0.0f, 1.0f);
     }
 
-    pArg3->v[1] += FRandomBetween(0.0f, f[0x10]);
+    pArg3->v[1] += FRandomBetween(0.0f, f[4]);
 
     len = (float)sqrt(pArg6->v[0] * pArg6->v[0] + pArg6->v[1] * pArg6->v[1] + pArg6->v[2] * pArg6->v[2]);
     if (len > 2.3841858e-07f) {
@@ -4146,9 +4146,9 @@ void C2_NAKED C2_HOOK_FASTCALL ApplyInitialMovement(undefined4* pArg1, br_vector
         unit.v[1] = 0.0f;
         unit.v[2] = 0.0f;
     }
-    unit.v[0] = FRandomBetween(0.0f, f[0x14]) * unit.v[0];
-    unit.v[1] = FRandomBetween(0.0f, f[0x14]) * unit.v[1];
-    unit.v[2] = FRandomBetween(0.0f, f[0x14]) * unit.v[2];
+    unit.v[0] = FRandomBetween(0.0f, f[5]) * unit.v[0];
+    unit.v[1] = FRandomBetween(0.0f, f[5]) * unit.v[1];
+    unit.v[2] = FRandomBetween(0.0f, f[5]) * unit.v[2];
     pArg3->v[0] += unit.v[0];
     pArg3->v[1] += unit.v[1];
     pArg3->v[2] += unit.v[2];
@@ -4165,9 +4165,9 @@ void C2_NAKED C2_HOOK_FASTCALL ApplyInitialMovement(undefined4* pArg1, br_vector
         pArg4->v[2] = 0.0f;
     }
 
-    pArg4->v[0] *= FRandomPosNeg(w * f[0x18]);
-    pArg4->v[1] *= FRandomPosNeg(w * f[0x18]);
-    pArg4->v[2] *= FRandomPosNeg(w * f[0x18]);
+    pArg4->v[0] *= FRandomPosNeg(w * f[6]);
+    pArg4->v[1] *= FRandomPosNeg(w * f[6]);
+    pArg4->v[2] *= FRandomPosNeg(w * f[6]);
 #else
     __asm {
             sub esp, 0xc

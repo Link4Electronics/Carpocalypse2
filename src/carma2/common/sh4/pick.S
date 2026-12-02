@@ -126,3 +126,100 @@ _DCBoxPickScan:
     .long   0x38800200          ! 1.0f / 16383.0f
     .size _DCBoxPickScan, .-_DCBoxPickScan
 #endif
+
+#ifdef C2_ASM_DCRayPickScan
+! int DCRayPickScan(const v11face* faces,   r4
+!                   int n,                  r5
+!                   const float* ray)       r6  pos xyz, t_near, dir xyz, t_far
+! Returns the index of the first face the ray may hit, or n.
+    .align 2
+    .globl _DCRayPickScan
+    .type _DCRayPickScan, @function
+_DCRayPickScan:
+    fmov.s  fr12, @-r15         ! fr12-fr15 are callee-saved
+    fmov.s  fr13, @-r15
+    fmov.s  fr14, @-r15
+    fmov.s  fr15, @-r15
+    fmov.s  @r6+, fr8           ! position
+    fmov.s  @r6+, fr9
+    fmov.s  @r6+, fr10
+    fmov.s  @r6+, fr14          ! t_near
+    fmov.s  @r6+, fr4           ! direction
+    fmov.s  @r6+, fr5
+    fmov.s  @r6+, fr6
+    fmov.s  @r6, fr15           ! t_far
+    fldi0   fr7
+    mov.l   .Lrscale, r0
+    lds     r0, fpul
+    fsts    fpul, fr12          ! 1 / 16383
+    mov.l   .Lreps, r0
+    lds     r0, fpul
+    fsts    fpul, fr13          ! 2^-22
+    cmp/pl  r5
+    bf/s    .Lrfound            ! n <= 0 gives 0
+    mov     r5, r7              ! (delay slot)
+.Lrface:
+    mov     r4, r3
+    add     #32, r3
+    pref    @r3                 ! two faces ahead
+    add     #-26, r3            ! packed normal
+    mov.w   @r3+, r2
+    shar    r2
+    lds     r2, fpul
+    float   fpul, fr0
+    mov.w   @r3+, r2
+    shar    r2
+    lds     r2, fpul
+    float   fpul, fr1
+    mov.w   @r3+, r2
+    shar    r2
+    lds     r2, fpul
+    float   fpul, fr2
+    fmul    fr12, fr0
+    fmul    fr12, fr1
+    fmul    fr12, fr2
+    fldi0   fr3
+    fipr    fv4, fv0            ! fr3 = normal . direction
+    fmov    fr3, fr11           ! kept; fr3 = 0 below, so it adds nothing
+    fabs    fr3
+    fcmp/gt fr3, fr13           ! T: edge on
+    bt      .Lrnext
+    fldi0   fr3
+    fipr    fv8, fv0            ! fr3 = normal . position
+    mov     r4, r3
+    add     #12, r3
+    fmov.s  @r3, fr0            ! d
+    fsub    fr0, fr3
+    fdiv    fr11, fr3
+    fneg    fr3                 ! t
+    fcmp/gt fr3, fr14           ! T: t_near > t
+    bt      .Lrnext
+    fcmp/gt fr15, fr3           ! T: t > t_far
+    bf      .Lrdone
+.Lrnext:
+    dt      r5
+    bf/s    .Lrface
+    add     #16, r4             ! (delay slot) next face
+.Lrfound:
+    mov     r7, r0              ! none left (or n <= 0)
+    cmp/pl  r7
+    bt      3f
+    mov     #0, r0
+3:  bra     .Lrout
+    nop
+.Lrdone:
+    mov     r7, r0
+    sub     r5, r0
+.Lrout:
+    fmov.s  @r15+, fr15
+    fmov.s  @r15+, fr14
+    fmov.s  @r15+, fr13
+    rts
+    fmov.s  @r15+, fr12         ! (delay slot)
+    .align 2
+.Lrscale:
+    .long   0x38800200          ! 1.0f / 16383.0f
+.Lreps:
+    .long   0x34800000          ! 2^-22
+    .size _DCRayPickScan, .-_DCRayPickScan
+#endif

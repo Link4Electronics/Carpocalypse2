@@ -148,6 +148,12 @@ br_pixelmap* gPalette_0074a670;
 
 #include "c2_string.h"
 
+#ifdef __DREAMCAST__
+/* platform/dreamcast/dc_options.c: the disc is read-only, the options go to a VMU */
+const char* DCOptionsLoad(void);
+void DCOptionsStore(void);
+#endif
+
 void C2_HOOK_FASTCALL LoadInRegisteeDir(const char *pRoot, const char *pSubDir, int pInitialize_palettes) {
     tPath_name the_path;
     tPath_name the_path2;
@@ -2769,6 +2775,9 @@ int C2_HOOK_FASTCALL SaveOptions(void) {
     }
 
     PathCat(the_path, gApplication_path, "OPTIONS.TXT");
+#ifdef __DREAMCAST__
+    strcpy(the_path, "/ram/OPTIONS.TXT");
+#endif
     PDFileUnlock(the_path);
     f = DRfopen(the_path, "wt");
     if (f == NULL) {
@@ -2835,6 +2844,9 @@ int C2_HOOK_FASTCALL SaveOptions(void) {
 #undef BAIL_IF_NEGATIVE
 
     if (PFfclose(f) == 0) {
+#ifdef __DREAMCAST__
+        DCOptionsStore();
+#endif
         return 1;
     }
 fail:
@@ -2870,6 +2882,15 @@ int C2_HOOK_FASTCALL RestoreOptions(void) {
     SetQuickTimeDefaults();
 
     PathCat(the_path, gApplication_path, "OPTIONS.TXT");
+#ifdef __DREAMCAST__
+    {
+        const char* saved = DCOptionsLoad();
+
+        if (saved != NULL) {
+            strcpy(the_path, saved);
+        }
+    }
+#endif
     f = DRfopen(the_path, "rt");
     if (f == NULL) {
         return 0;

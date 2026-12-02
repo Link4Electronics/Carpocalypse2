@@ -2197,6 +2197,11 @@ void C2_NAKED C2_HOOK_FASTCALL CalcPlayerConspicuousness(tOpponent_spec* pOppone
 #endif
 }
 
+#ifdef C2_ASM_ProcessPursueAndTwat
+#include <stddef.h>
+_Static_assert(offsetof(tOpponent_spec, index) == 0 && offsetof(tOpponent_spec, current_objective) == 4 && offsetof(tOpponent_spec, car_spec) == 8 && offsetof(tOpponent_spec, distance_from_home) == 20 && offsetof(tOpponent_spec, player_to_oppo_d) == 24 && offsetof(tOpponent_spec, field_0xb4) == 0xb4 && offsetof(tOpponent_spec, follow_path_data.section_no) == 0xe8 && offsetof(tOpponent_spec, pursue_car_data) == 0x114 && offsetof(tPursue_car_data, direct_line_nodes) == 24 && offsetof(tPursue_car_data, direct_line_section) == 88 && offsetof(tPursue_car_data, state) == 108 && sizeof(tPath_node) == 32 && offsetof(tPath_node, sections) == 12 && offsetof(tPath_node, number_of_sections) == 28 && offsetof(tPath_section, width) == 8 && offsetof(tPath_section, length) == 12 && offsetof(tPath_section, type) == 16 && offsetof(tCar_spec, car_ID) == 0x80 && offsetof(tCar_spec, curvature) == 0x1254 && offsetof(tCar_spec, acc_force) == 0x12b8 && offsetof(tCar_spec, brake_force) == 0x12c0 && offsetof(tCar_spec, my_trail.number_of_nodes) == 0x1538 && offsetof(tCar_spec, my_trail.nodes_shifted_this_frame) == 0x153a && offsetof(__typeof__(*((tCar_spec*)0)->collision_info), M) == 4 && sizeof(gOpponents[0]) == 0x1c0 && offsetof(__typeof__(gOpponents[0]), psyche.grudge_against_player) == 0x1b8, "ProcessPursueAndTwat offsets");
+#endif
+#ifndef C2_ASM_ProcessPursueAndTwat /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004ab190
 void C2_NAKED C2_HOOK_FASTCALL ProcessPursueAndTwat(tOpponent_spec* pOpponent_spec, tProcess_objective_command pCommand) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -3200,6 +3205,7 @@ void C2_NAKED C2_HOOK_FASTCALL ProcessPursueAndTwat(tOpponent_spec* pOpponent_sp
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004a9c50
 void C2_HOOK_FASTCALL DisposeOpponentPaths(void) {
@@ -6741,6 +6747,11 @@ void C2_HOOK_FASTCALL StartRecordingTrail(tCar_spec* pPursuee) {
     }
 }
 
+#ifdef C2_ASM_RecordNextTrailNode
+#include <stddef.h>
+_Static_assert(offsetof(tCar_spec, car_master_actor) == 16 && offsetof(tCar_spec, direction) == 112 && offsetof(tCar_spec, my_trail.trail_nodes) == 0x13f8 && offsetof(tCar_spec, my_trail.base_heading) == 0x1524 && offsetof(tCar_spec, my_trail.time_of_next_recording) == 0x1530 && offsetof(tCar_spec, my_trail.number_of_nodes) == 0x1538 && offsetof(tCar_spec, my_trail.has_deviated_recently) == 0x1539 && offsetof(tCar_spec, my_trail.nodes_shifted_this_frame) == 0x153a, "RecordNextTrailNode offsets");
+#endif
+#ifndef C2_ASM_RecordNextTrailNode /* sh4/ai.S */
 void C2_HOOK_FASTCALL RecordNextTrailNode(tCar_spec* pPursuee) {
     tPursuee_trail* trail;
     br_scalar length;
@@ -6799,6 +6810,7 @@ void C2_HOOK_FASTCALL RecordNextTrailNode(tCar_spec* pPursuee) {
     }
     BrVector3Copy(&trail->trail_nodes[trail->number_of_nodes - 1], &pPursuee->car_master_actor->t.t.translate.t);
 }
+#endif
 
 void C2_HOOK_FASTCALL ClearTwattageOccurrenceVariables(tOpponent_spec* pOpponent_spec) {
 
@@ -7367,6 +7379,75 @@ tS16 C2_HOOK_FASTCALL FindNearestPathSection(br_vector3* pActor_coords, br_vecto
     return FindNearestGeneralSection(NULL, pActor_coords, pPath_direction, pIntersect, pDistance);
 }
 
+#ifdef __DREAMCAST__
+/* The loop of WeightedFindNearestNodeAndSection (sh4/ai.S). */
+typedef struct {
+    const br_vector3* actor;
+    float weight;
+    const br_vector3* trail; /* a car's trail, or NULL for the AI paths */
+    const tPath_section* sections;
+    const tPath_node* nodes;
+    int count;
+    tS16* node;
+    tS16* section;
+    br_scalar* t;
+    int section_stride, node_stride;
+    br_scalar closest, projected;
+    int nearest;
+} tDCSection_scan;
+
+_Static_assert(offsetof(tPath_section, node_indices) == 0 && offsetof(tPath_node, pos) == 0
+    && offsetof(tDCSection_scan, closest) == 44 && offsetof(tDCSection_scan, nearest) == 52, "sh4/ai.S");
+
+void DCSectionScan(tDCSection_scan* s);
+
+#ifndef C2_ASM_DCSectionScan
+void DCSectionScan(tDCSection_scan* s) {
+    int i;
+
+    for (i = 0; i < s->count; i++) {
+        const br_vector3* start;
+        const br_vector3* finish;
+        br_vector3 a, p;
+        br_scalar d, length_squared_a, t;
+
+        if (s->trail != NULL) {
+            start = &s->trail[i];
+            finish = &s->trail[i + 1];
+        } else {
+            start = &s->nodes[s->sections[i].node_indices[0]].pos;
+            finish = &s->nodes[s->sections[i].node_indices[1]].pos;
+        }
+        BrVector3Sub(&a, finish, start);
+        a.v[1] *= s->weight;
+        BrVector3Sub(&p, s->actor, start);
+        p.v[1] *= s->weight;
+        d = Vector3DistanceSquared(&p, &a);
+        if (d < s->closest) {
+            *s->node = s->trail != NULL ? i : s->sections[i].node_indices[1];
+            s->nearest = i;
+            s->closest = d;
+        }
+        d = BrVector3LengthSquared(&p);
+        if (d < s->closest) {
+            *s->node = s->trail != NULL ? i + 1 : s->sections[i].node_indices[0];
+            s->nearest = i;
+            s->closest = d;
+        }
+        length_squared_a = BrVector3LengthSquared(&a);
+        if (length_squared_a >= 0.0001f) {
+            t = BrVector3Dot(&p, &a) / length_squared_a;
+            if (t >= 0 && t <= 1.f) {
+                *s->section = i;
+                *s->t = t;
+                s->projected = d;
+            }
+        }
+    }
+}
+#endif
+#endif
+
 void C2_HOOK_FASTCALL WeightedFindNearestNodeAndSection(tCar_spec* pCar, br_vector3* pActor_coords, tS16* pNearest_node_section_no, tS16* pNearest_node, br_scalar* pT, float pWeight) {
     int section_no;
     int no_sections;
@@ -7392,6 +7473,25 @@ void C2_HOOK_FASTCALL WeightedFindNearestNodeAndSection(tCar_spec* pCar, br_vect
     } else {
         no_sections = gProgram_state.AI_vehicles.number_of_path_sections;
     }
+#ifdef __DREAMCAST__
+    (void)section_no;
+    (void)the_distance_squared;
+    (void)t;
+    (void)length_squared_a;
+    (void)a;
+    (void)p;
+    {
+        tDCSection_scan scan = { pActor_coords, pWeight, pCar != NULL ? pCar->my_trail.trail_nodes : NULL,
+            gProgram_state.AI_vehicles.path_sections, gProgram_state.AI_vehicles.path_nodes, no_sections,
+            pNearest_node, pNearest_node_section_no, pT, sizeof(tPath_section), sizeof(tPath_node),
+            closest_distance_squared, nearest_node_distance_squared, -1 };
+
+        DCSectionScan(&scan);
+        closest_distance_squared = scan.closest;
+        nearest_node_distance_squared = scan.projected;
+        nearest_section = scan.nearest;
+    }
+#else
     for (section_no = 0; section_no < no_sections; section_no++) {
         br_vector3* start;
         br_vector3* finish;
@@ -7437,6 +7537,7 @@ void C2_HOOK_FASTCALL WeightedFindNearestNodeAndSection(tCar_spec* pCar, br_vect
             }
         }
     }
+#endif
     if (nearest_node_distance_squared <= closest_distance_squared) {
         *pNearest_node = -1;
     } else {
@@ -7444,6 +7545,15 @@ void C2_HOOK_FASTCALL WeightedFindNearestNodeAndSection(tCar_spec* pCar, br_vect
     }
 }
 
+#ifdef C2_ASM_FindNearestGeneralSection
+#include <stddef.h>
+_Static_assert(offsetof(tProgram_state, AI_vehicles.path_nodes) == 0x5ec0, "FindNearestGeneralSection offsets");
+_Static_assert(offsetof(tProgram_state, AI_vehicles.path_sections) == 0x5ec4, "FindNearestGeneralSection offsets");
+_Static_assert(sizeof(tPath_node) == 32, "FindNearestGeneralSection offsets");
+_Static_assert(sizeof(tPath_section) == 20, "FindNearestGeneralSection offsets");
+_Static_assert(offsetof(tCar_spec, my_trail.trail_nodes) == 0x13f8, "FindNearestGeneralSection offsets");
+#endif
+#ifndef C2_ASM_FindNearestGeneralSection /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004a82d0
 tS16 C2_NAKED C2_HOOK_FASTCALL FindNearestGeneralSection(tCar_spec* pCar, const br_vector3* pActor_coords, br_vector3* pPath_direction, br_vector3* pIntersect, br_scalar* pDistance) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -7936,6 +8046,7 @@ tS16 C2_NAKED C2_HOOK_FASTCALL FindNearestGeneralSection(tCar_spec* pCar, const 
     }
 #endif
 }
+#endif
 
 // FUNCTION: CARMA2_HW 0x004ae9e0
 int C2_HOOK_FASTCALL GetOpponentsRealSection(tOpponent_spec* pOpponent_spec, int pSection_no) {
@@ -12531,6 +12642,11 @@ void C2_NAKED C2_HOOK_FASTCALL ProcessGetNearPlayer(tOpponent_spec* pOpponent_sp
 #endif
 }
 
+#ifdef C2_ASM_ProcessLevitate
+#include <stddef.h>
+_Static_assert(offsetof(tOpponent_spec, car_spec) == 8 && offsetof(tOpponent_spec, levitate_data) == 0x184 && offsetof(tLevitate_data, time_started) == 4 && sizeof(tLevitate_data) == 12 && offsetof(tCar_spec, collision_info) == 8 && offsetof(tCar_spec, car_master_actor) == 16 && offsetof(tCar_spec, has_been_stolen) == 0x1cc && offsetof(tCar_spec, acc_force) == 0x12b8 && offsetof(tCar_spec, brake_force) == 0x12c0 && offsetof(br_actor, t.t.translate.t) == 80 && offsetof(tPhysics_object, v) == 104 && offsetof(tPhysics_object, omega) == 116, "ProcessLevitate offsets");
+#endif
+#ifndef C2_ASM_ProcessLevitate /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004ac540
 void C2_NAKED C2_HOOK_FASTCALL ProcessLevitate(tOpponent_spec* pOpponent_spec, tProcess_objective_command pCommand) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -12849,6 +12965,7 @@ void C2_NAKED C2_HOOK_FASTCALL ProcessLevitate(tOpponent_spec* pOpponent_spec, t
     }
 #endif
 }
+#endif
 
 #pragma auto_inline(off)
 // FUNCTION: CARMA2_HW 0x004a87a0
@@ -16261,6 +16378,11 @@ int C2_HOOK_FASTCALL SearchForSection(tRoute_section* pTemp_store, tRoute_sectio
 
 // ShiftOpponentsProjectedRoute
 
+#ifdef C2_ASM_NewCalcGetNearPlayerRoute
+#include <stddef.h>
+_Static_assert(offsetof(tOpponent_spec, car_spec) == 8 && offsetof(tOpponent_spec, nnext_sections) == 124 && offsetof(tOpponent_spec, next_sections) == 128 && offsetof(tOpponent_spec, players_section_when_last_calced_full_path) == 120 && offsetof(tCar_spec, collision_info) == 8 && offsetof(tCar_spec, car_master_actor) == 16 && offsetof(tCar_spec, field_0x1540) == 0x1540 && offsetof(tCar_spec, field_0x155c) == 0x155c && offsetof(__typeof__(*((tCar_spec*)0)->collision_info), v) == 104 && offsetof(br_actor, t.t.mat) == 44 && sizeof(tRoute_section) == 4 && offsetof(tRoute_section, direction) == 2 && sizeof(((tProgram_state*)0)->AI_vehicles.path_sections[0]) == 20 && offsetof(__typeof__(((tProgram_state*)0)->AI_vehicles.path_sections[0]), node_indices) == 0 && offsetof(__typeof__(((tProgram_state*)0)->AI_vehicles.path_sections[0]), length) == 12 && sizeof(((tProgram_state*)0)->AI_vehicles.path_nodes[0]) == 32 && offsetof(__typeof__(((tProgram_state*)0)->AI_vehicles.path_nodes[0]), pos) == 0 && offsetof(tProgram_state, AI_vehicles.path_nodes) == 0x5ec0 && offsetof(tProgram_state, AI_vehicles.path_sections) == 0x5ec4 && sizeof(gOpponents[0]) == 0x1c0 && offsetof(__typeof__(gOpponents[0]), strength_rating) == 0x19c, "NewCalcGetNearPlayerRoute offsets");
+#endif
+#ifndef C2_ASM_NewCalcGetNearPlayerRoute /* sh4/ai.S */
 // FUNCTION: CARMA2_HW 0x004ac9e0
 void C2_NAKED C2_HOOK_FASTCALL NewCalcGetNearPlayerRoute(tOpponent_spec* pOpponent_spec, tCar_spec* pPursuee, int pForce) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -16743,6 +16865,7 @@ void C2_NAKED C2_HOOK_FASTCALL NewCalcGetNearPlayerRoute(tOpponent_spec* pOppone
     }
 #endif
 }
+#endif
 
 // CalcReturnToStartPointRoute
 

@@ -889,15 +889,6 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     }
     BRPM_convert(pRace_info->map_image, gBack_screen->type);
 #ifdef __DREAMCAST__
-    /* some tracks ship the 600 KB map twice (names differ in case): keep the one in use */
-    for (i = 0; i < gTrack_storage_space.pixelmaps_count; i++) {
-        br_pixelmap* other = gTrack_storage_space.pixelmaps[i];
-
-        if (other != pRace_info->map_image && other->width == 640 && other->height == 480 && other->pixels != NULL) {
-            BrResFree(other->pixels);
-            other->pixels = NULL;
-        }
-    }
     /* read-only from here on: the race map, the loading screens and the large tables */
     DCPixelsToVRAM(pRace_info->map_image);
     DCPixelsToVRAM(BrMapFind("loadsclo"));

@@ -2737,6 +2737,7 @@ void C2_NAKED C2_HOOK_FASTCALL InitDepthEffects(void) {
     LoadDepthTable("DEPTHCUE.TAB", &gDepth_shade_table, &gDepth_shade_table_power);
     LoadDepthTable("FOG.TAB", &gFog_shade_table, &gFog_shade_table_power);
     LoadDepthTable("ACIDFOG.TAB", &gAcid_shade_table, &gAcid_shade_table_power);
+    GenerateSmokeShades();
 
     horizon_material = BrMaterialAllocate("Horizon");
     horizon_material->flags |= BR_MATF_MAP_INTERPOLATION;

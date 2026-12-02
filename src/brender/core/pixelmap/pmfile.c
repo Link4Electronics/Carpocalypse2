@@ -153,6 +153,19 @@ int C2_HOOK_STDCALL FopRead_PIXELS(br_datafile* df, br_uint_32 id, br_uint_32 le
 
     pp = DfTop(DF_PIXELMAP, NULL);
     size = pmTypeInfo[pp->type].file_size;
+#ifdef __DREAMCAST__
+    {
+        extern int DCRaceLoading(void); /* carma2/platform/dreamcast/dc_loading.c */
+        extern int DCReadPixelsToVRAM(br_pixelmap* pMap, void* pFile, int pCount); /* dc_vram.c */
+
+        /* the race map, which the game only copies from */
+        if (pp->type == BR_PMT_RGB_565 && pp->width == 640 && pp->height == 480 && pp->row_bytes == 1280
+                && DCRaceLoading() && DCReadPixelsToVRAM(pp, df->h, 640 * 480)) {
+            pp->flags |= BR_PMF_LINEAR;
+            return 0;
+        }
+    }
+#endif
     df->res = pp;
     pp->pixels = df->prims->block_read(df, NULL, &icount, size, BR_MEMORY_PIXELS);
     pp->flags |= BR_PMF_LINEAR;

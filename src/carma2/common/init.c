@@ -4663,11 +4663,28 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
 
 #ifdef __DREAMCAST__
 /* the start-up load takes several seconds on a black screen */
-#define BOOT_CLEAR() (BrPixelmapFill(gBack_screen, 0), DrawLoadingBar(0))
 #define BOOT_PROGRESS(pPercent) DrawLoadingBar(pPercent)
+/* the start selector needs only the screen and the race list: it comes before
+ * the rest of the load, which waits for a choice */
+#define BOOT_SELECT() \
+    do { \
+        extern void DCSelectStart(void); /* dc_select.c */ \
+        extern void DCBootLoadBegin(void); /* dc_loading.c */ \
+        LoadRaces(gRace_list, &gNumber_of_races, -1); \
+        DCSelectStart(); \
+        DCBootLoadBegin(); \
+    } while (0)
+#define BOOT_LOAD_RACES()
+#define BOOT_DONE() \
+    do { \
+        extern void DCLoadingEnd(void); /* dc_loading.c */ \
+        DCLoadingEnd(); \
+    } while (0)
 #else
-#define BOOT_CLEAR()
+#define BOOT_SELECT()
 #define BOOT_PROGRESS(pPercent)
+#define BOOT_DONE()
+#define BOOT_LOAD_RACES() LoadRaces(gRace_list, &gNumber_of_races, -1)
 #endif
 
 // void InitialiseApplication(int argc, char **argv);
@@ -4709,7 +4726,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         PDSaveOriginalPalette(); \
         PDInitScreen(); \
         InitializeBRenderEnvironment(); \
-        BOOT_CLEAR(); \
+        BOOT_SELECT(); \
         PrintMemoryDump(0, "AFTER INITIALISING BRENDER"); \
         CheckTimedDemo(); \
         InitDRFonts(); \
@@ -4775,7 +4792,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         PrintMemoryDump(0, "AFTER INITING AI WORLD"); \
         LoadPowerups(); \
         PrintMemoryDump(0, "AFTER LOADING POWERUPS"); \
-        LoadRaces(gRace_list, &gNumber_of_races, -1); \
+        BOOT_LOAD_RACES(); \
         BOOT_PROGRESS(85); \
         PrintMemoryDump(0, "AFTER LOADING RACES"); \
         InitPaletteAnimate(); \
@@ -4809,6 +4826,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         gCD_is_in_drive = TestForOriginalCarmaCDinDrive(); \
         LoadHeadupImages(); \
         BOOT_PROGRESS(100); \
+        BOOT_DONE();        \
         InitGame(gDev_initial_race); \
         BrMatrix34Identity(&gCamera_to_world); \
         BrMatrix34Identity(&gRearview_camera_to_world); \

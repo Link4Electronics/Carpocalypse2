@@ -5,6 +5,7 @@
 #include <brassert.h>
 #include <dc/sq.h>
 #include <malloc.h>
+#include <stdio.h>
 #include <string.h>
 
 /*
@@ -55,6 +56,10 @@ HVIDEO DCVideoOpen(HVIDEO hVideo) {
         .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16 },
         .vertex_buf_size = 640 * 1024,
         .dma_enabled = 1,
+        /* Room for tiles with more than 16 polygons (KallistiOS' and TRX's 3).
+         * With none a console drops polygons tile by tile; Flycast does not.
+         * Costs 337 KB of video memory. */
+        .opb_overflow_count = 3,
     };
     size_t i;
 
@@ -351,6 +356,10 @@ static void UploadKeyed(HVIDEO hVideo, int rows, int blocks) {
     sq_unlock();
 }
 
+/* the rows of a full picture that changed since the last upload: all of them,
+ * unless the loading screens say otherwise (dc_loading.c) */
+int gDCOverlayTop, gDCOverlayBottom = DC_OVERLAY_ROWS;
+
 static void UploadOverlay(HVIDEO hVideo, int keyed) {
     const br_uint_8* src = hVideo->lockedPixels;
     br_uint_8* dst = (br_uint_8*)hVideo->overlayTexture;
@@ -365,11 +374,80 @@ static void UploadOverlay(HVIDEO hVideo, int keyed) {
     }
     memset(gClear, 0, sizeof(gClear));
     memset(gDCHudDirty, 0xff, sizeof(gDCHudDirty)); /* a full picture is in the buffer */
-    for (y = 0; y < rows; y++) {
+    src += gDCOverlayTop * hVideo->pm_row_bytes;
+    dst += gDCOverlayTop * DC_OVERLAY_STRIDE * 2;
+    for (y = gDCOverlayTop; y < rows && y < gDCOverlayBottom; y++) {
         pvr_txr_load(src, dst, cols * 2);
         src += hVideo->pm_row_bytes;
         dst += DC_OVERLAY_STRIDE * 2;
     }
+}
+
+static pvr_ptr_t gBackdropTxr;
+static char gBackdropPath[128];
+
+void DCBackdrop(const char* pPath) {
+    FILE* f;
+    uint8_t head[8];
+    uint32_t size;
+    uint8_t* data;
+
+    if (pPath == NULL || strcmp(pPath, gBackdropPath) != 0) {
+        if (gBackdropTxr != NULL) {
+            pvr_mem_free(gBackdropTxr);
+            gBackdropTxr = NULL;
+        }
+        gBackdropPath[0] = ' ';
+    }
+    if (pPath == NULL || gBackdropPath[0] != ' ' || strlen(pPath) >= sizeof(gBackdropPath)) {
+        return;
+    }
+    strcpy(gBackdropPath, pPath); /* tried once, loaded or not */
+    f = fopen(pPath, "rb");
+    if (f == NULL) {
+        return;
+    }
+    if (fread(head, 1, 8, f) == 8 && memcmp(head, "DCBK", 4) == 0) {
+        size = head[4] | head[5] << 8 | head[6] << 16 | (uint32_t)head[7] << 24;
+        data = size > 0 && size < 1024 * 1024 ? memalign(32, (size + 31) & ~31) : NULL;
+        if (data != NULL && fread(data, 1, size, f) == size && pvr_mem_available() >= size + 4096) {
+            gBackdropTxr = pvr_mem_malloc((size + 31) & ~31);
+            if (gBackdropTxr != NULL) {
+                pvr_txr_load(data, gBackdropTxr, (size + 31) & ~31);
+            }
+        }
+        free(data);
+    }
+    fclose(f);
+}
+
+/* The picture behind everything: farthest depth, where the overlay is clear. */
+static void BackdropQuad(HVIDEO hVideo) {
+    struct {
+        pvr_poly_hdr_t hdr;
+        pvr_vertex_t v[4];
+    } *quad = DCVideoListReserve(hVideo, PVR_LIST_OP_POLY, sizeof(*quad));
+    pvr_poly_cxt_t cxt;
+    int i;
+
+    if (quad == NULL) {
+        return;
+    }
+    pvr_poly_cxt_txr(&cxt, PVR_LIST_OP_POLY, PVR_TXRFMT_ARGB1555 | PVR_TXRFMT_VQ_ENABLE, 1024, 512, gBackdropTxr, PVR_FILTER_NONE);
+    pvr_poly_compile(&quad->hdr, &cxt);
+    for (i = 0; i < 4; i++) {
+        pvr_vertex_t* v = &quad->v[i];
+
+        v->flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v->x = (i & 1) ? 640.0f : 0.0f;
+        v->y = (i & 2) ? 480.0f : 0.0f;
+        v->z = DC_Z_BACK;
+        v->u = (i & 1) ? 640.0f / 1024 : 0.0f;
+        v->v = (i & 2) ? 480.0f / 512 : 0.0f;
+        v->argb = 0xffffffff;
+        v->oargb = 0;
+    }
+    DCVideoListCommit(hVideo, PVR_LIST_OP_POLY, sizeof(*quad));
 }
 
 void DCVideoPresent(HVIDEO hVideo) {
@@ -384,6 +462,9 @@ void DCVideoPresent(HVIDEO hVideo) {
     int i;
 
     FrameBegin(hVideo);
+    if (keyed && gBackdropTxr != NULL) {
+        BackdropQuad(hVideo);
+    }
     if (hVideo->lockedPixels != NULL && hVideo->pm_type == BR_PMT_RGB_565
         && (quad = DCVideoListReserve(hVideo, list, sizeof(*quad))) != NULL) {
         float u = (float)hVideo->pm_width / DC_OVERLAY_TEX_W;
