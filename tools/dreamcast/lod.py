@@ -16,6 +16,7 @@ it with the rest of the pack and draws "L" from one to two times the retail dist
 (brucetrk.c). Tried and gaining little, because the columns are made of loose polygons: edge
 collapse (meshoptimizer), and removing only whole small pieces (14 to 18 % of the faces).
 """
+import json
 import math
 import os
 import re
@@ -29,6 +30,18 @@ COLUMN = re.compile(r'^-?\d+ -?\d+$')
 KEEP = re.compile(r'wat|^!|lava|slime|fire|glass', re.I)  # materials the game animates or blends: left as they are
 # m2: smaller faces are not in the "L" and "M" models
 MIN_AREAS = tuple(float(a) for a in os.environ.get('C2_LOD_AREA', '4,12').split(','))
+GROUND = True  # keep the faces that look up (road, terrain) whatever their size
+CFG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lod_cfg')
+
+
+def config(pack):
+    """(areas of L and M, keep the ground) of a race pack: lod_cfg/<NAME>.json from lodtool.py, else the defaults."""
+    name = os.path.splitext(os.path.basename(pack))[0].upper()
+    try:
+        cfg = json.load(open(os.path.join(CFG_DIR, name + '.json')))
+    except OSError:
+        return MIN_AREAS, GROUND
+    return (tuple(float(a) for a in cfg['areas']) if 'C2_LOD_AREA' not in os.environ else MIN_AREAS), bool(cfg.get('ground', True))
 
 
 def area(v, f):
@@ -91,6 +104,40 @@ def faces_of(payload):
     return [struct.unpack_from('>3HHB', payload, 4 + 9 * i) for i in range(n)]
 
 
+def patch_areas(verts, faces, fm):
+    """Per face, the area of its patch: the faces of one material on one plane that touch each other (a facade
+    made of many small quads is one big patch, so it stays; a window or a sign on its own is a small one)."""
+    parent = list(range(len(faces)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    first, areas = {}, []
+    for i, f in enumerate(faces):
+        a, b, c = (verts[v] for v in f[:3])
+        u = [b[k] - a[k] for k in range(3)]
+        w = [c[k] - a[k] for k in range(3)]
+        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        length = math.sqrt(sum(x * x for x in n))
+        areas.append(length / 2)
+        if length == 0:
+            continue
+        n = [x / length for x in n]
+        if next(x for x in n if abs(x) > 1e-6) < 0:  # a plane has two sides: one key for both
+            n = [-x for x in n]
+        plane = (fm[i], *(round(x * 20) for x in n), round(sum(n[k] * a[k] for k in range(3)) / 0.25))
+        for v in f[:3]:
+            j = first.setdefault((plane, tuple(round(x, 3) for x in verts[v])), i)
+            parent[find(i)] = find(j)
+    total = {}
+    for i, a in enumerate(areas):
+        total[find(i)] = total.get(find(i), 0) + a
+    return [total[find(i)] for i in range(len(faces))]
+
+
 def simplify_model(parts, min_area, blended=()):
     """(chunks of the far model, faces before, faces after), or None when nothing is gained.
     The faces under min_area go (windows, signs, kerbs: seen from far in the fog they only cost
@@ -105,10 +152,11 @@ def simplify_model(parts, min_area, blended=()):
         pos = end + 1
     faces = faces_of(parts[0x35])
     fm = list(struct.unpack_from('>%dH' % len(faces), parts[0x1a], 8)) if 0x1a in parts else [0] * len(faces)
+    patch = patch_areas(verts, faces, fm)
     kept = []  # (v0, v1, v2, smoothing, flags, material)
-    for f, m in zip(faces, fm):
+    for i, (f, m) in enumerate(zip(faces, fm)):
         name = names[m - 1] if 0 < m <= len(names) else ''
-        if KEEP.search(name) or name.upper() in blended or is_ground(verts, f[:3]) or area(verts, f[:3]) >= min_area:
+        if KEEP.search(name) or name.upper() in blended or (GROUND and is_ground(verts, f[:3])) or patch[i] >= min_area:
             kept.append((*f, m))
     if len(kept) > 0.9 * len(faces):
         return None
@@ -161,6 +209,8 @@ def write_model(name, flags, parts):
 
 
 def gen(src, dst):
+    global GROUND
+    areas, GROUND = config(src)
     raw = open(src, 'rb').read()
     head, count = raw[:4], struct.unpack_from('<I', raw, 4)[0]
     entries, off = [], 8 + count * 56
@@ -180,12 +230,12 @@ def gen(src, dst):
         return False
     body = struct.pack('>II', 0x12, 8) + struct.pack('>II', 0xface, 2)  # file header of a model file
     blended = blended_materials(entries)
-    total = [[0, 0, 0] for _ in MIN_AREAS]
+    total = [[0, 0, 0] for _ in areas]
     for name, parts, flags in chunk_stream(level[1]):
         if not COLUMN.match(name) or 0x35 not in parts or 0x17 not in parts:
             continue
         last = None  # faces of the previous level: a farther one never has more
-        for i, (prefix, min_area) in enumerate(zip('LM', MIN_AREAS)):
+        for i, (prefix, min_area) in enumerate(zip('LM', areas)):
             res = simplify_model(parts, min_area, blended)
             if res is None:
                 continue
@@ -195,7 +245,7 @@ def gen(src, dst):
             last = after
             body += write_model(prefix + name, flags, new)
             total[i] = [total[i][0] + 1, total[i][1] + before, total[i][2] + after]
-    for (n, before, after), min_area in zip(total, MIN_AREAS):
+    for (n, before, after), min_area in zip(total, areas):
         print(f'{os.path.basename(src)}: {n} models without faces under {min_area:g} m2, faces {before} -> {after}')
     if not any(t[0] for t in total):
         return False
