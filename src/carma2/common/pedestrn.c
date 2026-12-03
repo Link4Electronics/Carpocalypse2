@@ -3751,6 +3751,12 @@ void C2_NAKED C2_HOOK_FASTCALL SetBoner(tPed_character_instance* pPed, br_matrix
 }
 #endif
 
+#ifdef __DREAMCAST__
+/* a pedestrian being spawned stands on a point of the face it was spawned on: no need to look for the
+ * ground (a ray through nine columns, for every one of a thousand) */
+static int gDCPed_spawning;
+#endif
+
 // FUNCTION: CARMA2_HW 0x00407b30
 void C2_NAKED C2_HOOK_FASTCALL SetCharacterBonePositions(tPed_character_instance* pPed, undefined4 pArg2, undefined4 pArg3) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -4139,7 +4145,11 @@ void C2_HOOK_FASTCALL ResetAnimation(tPed_character_instance* pPed) {
 void C2_HOOK_FASTCALL SetOnGroundVector(tPed_character_instance* pPed, br_vector3* pPos, br_vector3* pNew_pos) {
     float cast_y;
 
+#ifdef __DREAMCAST__
+    cast_y = gDCPed_spawning ? pPos->v[1] : FindYVerticallyBelow2(pPos);
+#else
     cast_y = FindYVerticallyBelow2(pPos);
+#endif
     pNew_pos->v[0] = pPos->v[0];
     pNew_pos->v[1] = cast_y + pPed->personality->moves[pPed->field_0x7].grounding_offset;
     pNew_pos->v[2] = pPos->v[2];
@@ -6573,11 +6583,17 @@ void C2_HOOK_FASTCALL BuildPedestrian(tPedestrian* pPed, const char* pGroup_name
     pPed->movement_spec = pMovement_spec;
     pPed->speed_factor = 1.f;
     pPed->exclusion_spec = pExclusion_spec;
+#ifdef __DREAMCAST__
+    gDCPed_spawning = 1;
+#endif
     if (pMovement_spec->max_walk_speed_factor != 0.f) {
         SetPedMove(pPed, 30, IRandomBetween((int)pMovement_spec->min_walk_speed_factor, (int)pMovement_spec->max_walk_speed_factor), 0, 0, 0, 0);
     } else {
         SetPedMove(pPed, 0, -1, 0, 0, 0, 0);
     }
+#ifdef __DREAMCAST__
+    gDCPed_spawning = 0;
+#endif
     BrVector3Normalise(pDir, pDir);
     SetCharacterDirectionAR(pPed->character, pDir, &y_unit_vector);
     BrVector3Copy(&pPed->pos, pPos);
@@ -18134,6 +18150,17 @@ C2_NAKED tPed_move* C2_HOOK_FASTCALL ReadMove(const char* pName, tPed_form* pFor
         PFfread(bone_names[i], 1, 33, f);
         PFfseek(f, sizeof(tU32) * ReadS32(f), SEEK_CUR);
     }
+#ifdef __DREAMCAST__
+    /* each animation bone's form bone, found once instead of in every frame */
+    int bone_of[50];
+    for (i = 0; i < count_bones_in_anim_file; i++) {
+        for (bone_of[i] = 0; bone_of[i] < pForm->count_bones; bone_of[i]++) {
+            if (strcmp(pForm->bones[bone_of[i]].name, bone_names[i]) == 0) {
+                break;
+            }
+        }
+    }
+#endif
     BrVector3Set(&move_pos, 0.f, 0.f, 0.f);
     move->frames = BrMemAllocate(move->count_frames * sizeof(tPed_move_frame), kMem_boner_type_frames);
     for (i = 0; i < move->count_frames; i++) {
@@ -18145,6 +18172,10 @@ C2_NAKED tPed_move* C2_HOOK_FASTCALL ReadMove(const char* pName, tPed_form* pFor
             int k = 0;
             const char* bone_name_anim_file = bone_names[j];
 
+#ifdef __DREAMCAST__
+            PFfread(mat.m, sizeof(float), 12, f); /* the matrix in one read */
+            for (k = bone_of[j]; k < pForm->count_bones; k++) {
+#else
             for (k = 0; k < 4; k++) {
                 int l;
 
@@ -18153,6 +18184,7 @@ C2_NAKED tPed_move* C2_HOOK_FASTCALL ReadMove(const char* pName, tPed_form* pFor
                 }
             }
             for (k = 0; k < pForm->count_bones; k++) {
+#endif
                 if (strcmp(pForm->bones[k].name, bone_name_anim_file) == 0) {
                     br_euler e;
                     br_matrix34 mat_lp;

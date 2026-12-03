@@ -29,12 +29,15 @@ try {
     $source = (Resolve-Path "$Game\DATA").Path
     $staged = "$PWD\disc\DATA"
     $packed = 'CARS', 'DRONES', 'PEDS', 'RACES' # packs whose PIXIES are world textures
-    robocopy $source $staged /MIR /XD @($packed | ForEach-Object { "$source\$_" }) @($packed | ForEach-Object { "$staged\$_" }) /NJH /NJS /NFL /NDL /NP | Out-Null
+    robocopy $source $staged /MIR /XD @($packed | ForEach-Object { "$source\$_" }) @($packed | ForEach-Object { "$staged\$_" }) "$source\SOUND" "$staged\SOUND" /NJH /NJS /NFL /NDL /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
     # the options menu gets a music slider (interface-options.c)
     if (-not $python) { throw 'Python is needed to patch INTRFACE\options.txt' }
     & $python -I "$PSScriptRoot/tools/dreamcast/options.py" "$source\INTRFACE\options.txt" "$staged\INTRFACE\options.txt"
     if ($LASTEXITCODE) { throw 'options.py failed' }
+    # the sounds already as AICA ADPCM, so loading one only copies it (dc_audio.c)
+    & $python -I "$PSScriptRoot/tools/dreamcast/adpcm.py" "$source\SOUND" "$staged\SOUND"
+    if ($LASTEXITCODE) { throw 'adpcm.py failed' }
     # the menus' backdrops as VQ textures instead of the 1.8 MB pack (interface.c, video.c)
     Remove-Item "$staged\INTRFACE\Backdrop\*.TWT" -Force
     foreach ($file in Get-ChildItem "$source\INTRFACE\Backdrop\*.TWT") {
@@ -79,6 +82,9 @@ try {
         Remove-Item pvswork -Recurse -Force -ErrorAction SilentlyContinue
     }
     Set-Content pretex.c.stamp ''
+    # the textures the game would compress while starting, compressed here (loadtif.c, sbuffer.c)
+    & $python -I "$PSScriptRoot/tools/dreamcast/boottex.py" "$PWD\pretex.exe" $source $staged
+    if ($LASTEXITCODE) { throw 'boottex.py failed' }
     # The font pages, tinted and packed here instead of at every start (font.c).
     New-Item -ItemType Directory -Force "$staged\DCFONTS" | Out-Null
     Invoke-Tool .\pretex.exe --fonts $source "$staged\DCFONTS"

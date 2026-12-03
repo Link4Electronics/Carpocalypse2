@@ -91,6 +91,28 @@ int C2_HOOK_FASTCALL PDS3Return0_C(tS3_channel* pChannel) { (void)pChannel; retu
 
 const char* C2_HOOK_FASTCALL PDS3GetWorkingDirectory(void) { return "."; }
 
+/* Uploads pCount ADPCM samples, each one of every pStep of a pRate sound. */
+static tDC_sample* Store(const uint8_t* pADPCM, int pStep, int pCount, int pRate) {
+    size_t size = (pCount / 2 + 31) & ~31;
+    tDC_sample* sample = malloc(sizeof(*sample));
+    uint8_t* buffer = memalign(32, size);
+
+    if (sample != NULL && buffer != NULL && pStep > 0) {
+        memset(buffer, 0, size);
+        memcpy(buffer, pADPCM, pCount / 2);
+        sample->sfx = snd_sfx_load_raw_buf((char*)buffer, size, pRate / pStep, 4, 1);
+        sample->step = pStep;
+        sample->count = pCount;
+    }
+    free(buffer);
+    if (sample == NULL || buffer == NULL || pStep <= 0 || sample->sfx == SFXHND_INVALID) {
+        printf("sound: could not store a %d sample sound\n", pCount);
+        free(sample);
+        return &gSilent_sample;
+    }
+    return sample;
+}
+
 void* C2_HOOK_FASTCALL PDS3CreateSoundBuffer(tS3_wav_info* pWav_info, void* pWav_buffer) {
     tDC_sample* sample;
     const uint8_t* src;
@@ -109,6 +131,11 @@ void* C2_HOOK_FASTCALL PDS3CreateSoundBuffer(tS3_wav_info* pWav_info, void* pWav
         return &gSilent_sample;
     }
     src = (const uint8_t*)pWav_info->samples;
+    /* converted when the disc was built (adpcm.py): block align holds the decimation step */
+    if (pWav_info->wav_info_header->bits_per_sample == 4) {
+        return Store(src, pWav_info->wav_info_header->data_block_sizee, pWav_info->sample_size * 2,
+            pWav_info->wav_info_header->sample_rate);
+    }
     channels = pWav_info->wav_info_header->number_of_channels;
     bytes = pWav_info->wav_info_header->bits_per_sample / 8;
     if (channels < 1 || (bytes != 1 && bytes != 2)) {

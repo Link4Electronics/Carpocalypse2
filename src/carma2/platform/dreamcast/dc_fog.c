@@ -12,8 +12,9 @@ extern int gDCFogOn; /* dcrend/video.c: world polygons are being drawn */
 /* In-game tuner (L+R+Y, dc_input.c): the fog values by hand, to find by eye what the retail game does. */
 enum { T_R, T_G, T_B, T_A, T_START, T_END, T_CURVE, T_DENS, T_COUNT };
 static int gTune_on, gTune_sel, gTune_set;
+#define FOG_DENSER 1.87f /* chosen by eye with the tuner: the 2x reach thins the fog */
 static unsigned gTune_gen;
-static float gTune[T_COUNT] = { 128, 128, 128, 255, 5, 70, 1, 1 };
+static float gTune[T_COUNT] = { 128, 128, 128, 255, 5, 70, 1, FOG_DENSER };
 static const char* const kTune_name[T_COUNT] = { "R", "G", "B", "A", "INICIO m", "FIN m", "CURVA 0=lin 1=log", "DENS x" };
 static const float kTune_step[T_COUNT] = { 1, 1, 1, 1, 0.5f, 0.5f, 0.05f, 0.1f };
 static const float kTune_min[T_COUNT] = { 0, 0, 0, 0, 0.5f, 1, 0, 0.005f };
@@ -28,7 +29,7 @@ void DCFogTuneEdit(int pToggle, int pSel, int pAdjust, int pReset, float pMult) 
     if (pReset) {
         gTune_set = 0;
         gTune[T_CURVE] = 1;
-        gTune[T_DENS] = 1;
+        gTune[T_DENS] = FOG_DENSER;
         gTune[T_A] = 255;
     }
     gTune_sel = (gTune_sel + pSel + T_COUNT) % T_COUNT;
@@ -126,7 +127,7 @@ static void FogTable(float pStart, float pEnd) {
 
         table[k] = f < 0.0f ? 0.0f : f > 1.0f ? 1.0f : f;
     }
-    FogDensity(gTune_on ? pEnd * gTune[T_DENS] : pEnd);
+    FogDensity(pEnd / (gTune_on ? gTune[T_DENS] : FOG_DENSER)); /* the register is a distance: denser = nearer */
     {
         uint32_t idx, i, valh = (uint32_t)(Alpha() * table[0]) & 0xff;
 

@@ -551,7 +551,62 @@ static int BakeBackdrop(const char* in_path, const char* out_path) {
     return 0;
 }
 
+/* A loose TIFF's pixels (RGB or RGBA bytes) as the ready file loadtif.c reads: "C2VQ", width, height and
+ * BRender type (16 bits each, little-endian), 0, then the pixel block of a compressed pixelmap. The texels
+ * are made as LoadTiff16bit makes them. */
+static int BakeImage(int w, int h, int channels, const char* in_path, const char* out_path) {
+    size_t size;
+    uint8_t* in = ReadWhole(in_path, &size);
+    int blended = channels == 4, i;
+    uint32_t vq_size = VQ_CODES * 8 + w * h / 4, total = 12 + 8 + vq_size + 8;
+    uint16_t *source, *texels;
+    uint8_t* out;
+    FILE* f;
+
+    if (in == NULL || !IsPow2InRange(w) || !IsPow2InRange(h) || w * h < VQ_MIN_TEXELS || (channels != 3 && channels != 4)
+            || size != (size_t)w * h * channels) {
+        fprintf(stderr, "pretex: cannot convert %s\n", out_path);
+        return 1;
+    }
+    source = Need(w * h * 2);
+    texels = Need(w * h * 2);
+    out = Need(total);
+    for (i = 0; i < w * h; i++) {
+        const uint8_t* p = in + i * channels;
+        uint16_t v = blended ? (p[3] >> 4) << 12 | (p[0] >> 4) << 8 | (p[1] >> 4) << 4 | p[2] >> 4
+                             : (p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3;
+
+        source[i] = v;
+        texels[i] = blended ? v : v == 0 ? 0 : 0x8000 | ((v >> 1) & 0x7FE0) | (v & 0x001F);
+    }
+    memset(out, 0, total);
+    memcpy(out, "C2VQ", 4);
+    out[4] = w, out[5] = w >> 8, out[6] = h, out[7] = h >> 8, out[8] = blended ? 18 : 5;
+    memcpy(out + 12, "DCVQ", 4);
+    Put32LE(out + 16, vq_size);
+    if (!VQEncode(out + 20, texels, w, h, blended)) {
+        fprintf(stderr, "pretex: out of memory\n");
+        return 1;
+    }
+    for (i = 0; i < 4; i++) { /* as ConvertPix */
+        uint16_t v = source[((i & 2) ? h - h / 4 : h / 4) * w + ((i & 1) ? w - w / 4 : w / 4)];
+
+        out[20 + vq_size + i * 2] = v;
+        out[20 + vq_size + i * 2 + 1] = v >> 8;
+    }
+    f = fopen(out_path, "wb");
+    if (f == NULL || fwrite(out, 1, total, f) != total || fclose(f) != 0) {
+        fprintf(stderr, "pretex: cannot write %s\n", out_path);
+        return 1;
+    }
+    free(in), free(source), free(texels), free(out);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 7 && strcmp(argv[1], "--image") == 0) {
+        return BakeImage(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), argv[5], argv[6]);
+    }
     if (argc == 4 && strcmp(argv[1], "--backdrop") == 0) {
         return BakeBackdrop(argv[2], argv[3]);
     }

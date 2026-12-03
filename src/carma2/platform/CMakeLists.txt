@@ -122,6 +122,16 @@ elseif(CARPOCALYPSE2_PLATFORM_DREAMCAST)
     foreach(symbol arch_panic arch_abort abort arch_exit_handler fs_open)
         target_link_options(c2_platform PUBLIC "-Wl,--wrap=${symbol}")
     endforeach()
+    if(CARPOCALYPSE2_DC_LOADTIME)
+        target_sources(c2_platform PRIVATE dreamcast/dc_loadtime.c)
+        foreach(symbol fs_seek fs_read BrModelLoadMany BrActorLoadMany BrMaterialLoadMany
+                BrPixelmapLoadMany DRLdImg BrModelUpdate BrMapUpdate BufferStoredDCCompressTexture
+                ReadPedSpecs ExtractColumns FinishUpLoadingPeds BrActorToBounds SaveShadeTables DoGridPosition SetInitialPositions
+                InitRaceHeadups InstantDepthChange ToggleSkyQuietly ToggleDepthCueingQuietly SpawnPedsOnFace SmashFaceMustBeUpdateable BrModelFind
+                BuildCharacterInstance BrMapFind BrMaterialFind BrMaterialUpdate SetModelCallbacks SetCharacterDirectionAR)
+            target_link_options(c2_platform PUBLIC "-Wl,--wrap=${symbol}")
+        endforeach()
+    endif()
     if(CARPOCALYPSE2_DC_STRICT)
         target_sources(c2_platform PRIVATE dreamcast/dc_strict.c)
         target_link_options(c2_platform PUBLIC "-Wl,--wrap=malloc" "-Wl,--wrap=free")

@@ -364,6 +364,12 @@ void C2_HOOK_FASTCALL PrintMemoryDump(int pFlags, char* pTitle) {
     {
         extern unsigned DCRamFree(void); /* platform/dreamcast/dc_sys.c */
         printf("[mem] %s: free %uK\n", pTitle, DCRamFree() / 1024);
+#ifdef CARPOCALYPSE2_DC_LOADTIME
+        {
+            extern void DCLoadTimeReport(void); /* platform/dreamcast/dc_loadtime.c */
+            DCLoadTimeReport();
+        }
+#endif
 #ifdef CARPOCALYPSE2_DC_LODTEST
         {
             int top, i;
