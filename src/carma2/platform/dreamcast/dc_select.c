@@ -70,7 +70,7 @@ void DCSelectStart(void) {
         return;
     }
 #ifdef CARPOCALYPSE2_DC_AUTOPLAY
-    gStart_race = 0; /* unattended test: straight into the first race */
+    gStart_race = 2; /* unattended test: straight into the third race */
     (void)held; (void)count;
     return;
 #endif

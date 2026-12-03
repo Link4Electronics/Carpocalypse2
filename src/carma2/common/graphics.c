@@ -5035,6 +5035,12 @@ static void DCClampYonToFog(br_camera* pCamera_data) {
 
 /* The depth cue the retail game puts on its materials (FogAccordingToGPSCDE),
  * given to the PVR as one fog for the whole world pass. */
+void DCFogTuneApply(int* pColour, float* pStart, float* pEnd); /* dc_fog.c */
+int DCFogTuneActive(void);
+static void DCFogTuneOnly(int* pColour) {
+    *pColour = DCFogTuneActive() ? 0x808080 : -1;
+}
+
 static void DCStartWorldFog(void) {
     int colour;
 
@@ -5050,12 +5056,25 @@ static void DCStartWorldFog(void) {
             gProgram_state.current_depth_effect.colour.green, gProgram_state.current_depth_effect.colour.blue);
         break;
     default:
-        return;
+        DCFogTuneOnly(&colour); /* no fog in this level: only the tuner can add one */
+        if (colour < 0) {
+            return;
+        }
+        break;
     }
     /* Fog starts where the retail game starts it and turns solid at the extended reach:
      * scaling the start too left nothing to see within the length of a street. */
-    DCFogWorldBegin(colour, DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start),
-        DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end) * gDCLodMult);
+    {
+        float start = DepthCueingShiftToDistance(-gProgram_state.current_depth_effect.start);
+        float end = DepthCueingShiftToDistance(gProgram_state.current_depth_effect.end) * gDCLodMult;
+
+        if (gProgram_state.current_depth_effect.type == eDepth_effect_none) {
+            start = 5.0f;
+            end = 70.0f;
+        }
+        DCFogTuneApply(&colour, &start, &end);
+        DCFogWorldBegin(colour, start, end);
+    }
 }
 #endif
 

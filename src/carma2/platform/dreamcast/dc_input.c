@@ -160,6 +160,46 @@ void DCCheats(void) {
     }
 }
 
+/* Fog tuner (dc_fog.c): with both triggers down, Y turns it on and off, up/down choose the value,
+ * left/right change it (faster when held), X goes back to the level's. Called once a race frame. */
+void DCFogTuneEdit(int pToggle, int pSel, int pAdjust, int pReset, float pMult);
+void DCFogTuneInput(void) {
+    static unsigned last;
+    static unsigned long long next, since;
+    cont_state_t* pad = Pad(0);
+    const unsigned long long t = timer_ms_gettime64();
+    unsigned b, pressed;
+
+    if (pad == NULL || pad->ltrig <= 200 || pad->rtrig <= 200) {
+        last = 0;
+        return;
+    }
+    b = pad->buttons;
+    pressed = b & ~last;
+    last = b;
+    if (pressed & CONT_Y) {
+        DCFogTuneEdit(1, 0, 0, 0, 1.0f);
+    }
+    if ((pressed & CONT_X) && !(b & (CONT_A | CONT_B))) {
+        DCFogTuneEdit(0, 0, 0, 1, 1.0f);
+    }
+    if (pressed & CONT_DPAD_UP) {
+        DCFogTuneEdit(0, -1, 0, 0, 1.0f);
+    }
+    if (pressed & CONT_DPAD_DOWN) {
+        DCFogTuneEdit(0, 1, 0, 0, 1.0f);
+    }
+    if (b & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {
+        if (pressed & (CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {
+            since = next = t;
+        }
+        if (t >= next) {
+            DCFogTuneEdit(0, 0, (b & CONT_DPAD_RIGHT) ? 1 : -1, 0, t - since > 600 ? 8.0f : 1.0f);
+            next = t + 80;
+        }
+    }
+}
+
 void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
     /* shortcut: fixed layout; make it configurable once the game's own
      * key-binding screen is reachable on the console. */
