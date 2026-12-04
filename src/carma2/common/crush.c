@@ -19500,74 +19500,51 @@ C2_NAKED br_actor* C2_HOOK_FASTCALL FUN_004f3820(const void* pArg1, const br_ver
 // FUNCTION: CARMA2_HW 0x004f4c70
 int C2_NAKED C2_HOOK_FAKE_THISCALL FUN_004f4c70(void* pThis, void* pArg2, undefined4* pOut, int pFlag) {
 #ifndef CARPOCALYPSE2_MATCHING
-    tU8* p1;
-    tU8* yNode;
-    tU8* zNode;
-    tU8* wNode;
-    tU16* puVar7;
-    int iVar2;
-    int iVar4;
-    tU32 uVar5;
-    tU32 uVar1;
-    tU32 uVar9;
-    int iVar3;
+    /* Typed instead of raw PC offsets: br_vertex, br_face, fmt_vertex and v11face are smaller on the Dreamcast. */
+    tFace_ref* ref = (tFace_ref*)pThis;
+    tFace_ref* out = (tFace_ref*)pOut;
+    br_model* model;
+    int i;
 
-    p1 = (tU8*)pThis;
-    memcpy(pOut, p1, 0x50);
-    yNode = *(tU8**)(*(tU8**)(p1 + 0x48) + 0x18);
-    if (*(short*)(p1 + 0x4c) < 0) {
-        iVar2 = *(int*)(yNode + 8);
-        puVar7 = *(tU16**)(yNode + 0xc);
-        uVar5 = 0;
-        uVar1 = *(tU16*)(yNode + 0x12);
-        if (uVar1 != 0) {
-            while ((pFlag == 0 && uVar5 == *(tU16*)(p1 + 0x4e)) ||
-                   (iVar4 = FUN_004f0d50(pArg2, (const float*)((tU8*)puVar7 + 0x18), *(br_scalar*)((tU8*)puVar7 + 0x24),
-                                         (const float*)(iVar2 + (tU32)puVar7[0] * 0x28),
-                                         (const float*)(iVar2 + (tU32)puVar7[1] * 0x28),
-                                         (const float*)(iVar2 + (tU32)puVar7[2] * 0x28)),
-                    iVar4 == 0)) {
-                uVar5++;
-                puVar7 += 0x14;
-                if ((int)uVar1 <= (int)uVar5) {
-                    return 0;
-                }
+    memcpy(out, ref, sizeof(tFace_ref));
+    model = ref->a->model;
+    if (ref->g < 0) {
+        br_face* face = model->faces;
+
+        for (i = 0; i < model->nfaces; i++, face++) {
+            if ((pFlag != 0 || i != ref->f)
+                    && FUN_004f0d50(pArg2, face->n.v, face->d,
+                        model->vertices[face->vertices[0]].p.v,
+                        model->vertices[face->vertices[1]].p.v,
+                        model->vertices[face->vertices[2]].p.v)) {
+                out->f = (tS16)i;
+                out->normal.v[0] = face->n.v[0];
+                out->normal.v[1] = face->n.v[1];
+                out->normal.v[2] = face->n.v[2];
+                out->d = face->d;
+                out->material = face->material;
+                return 1;
             }
-            *(short*)((tU8*)pOut + 0x4e) = (short)uVar5;
-            pOut[0xd] = *(undefined4*)(puVar7 + 0xc);
-            pOut[0xe] = *(undefined4*)(puVar7 + 0xe);
-            pOut[0xf] = *(undefined4*)(puVar7 + 0x10);
-            pOut[0x11] = *(undefined4*)(puVar7 + 0x12);
-            pOut[0] = *(undefined4*)(puVar7 + 4);
-            return 1;
         }
     } else {
-        iVar3 = (int)*(short*)(p1 + 0x4c);
-        zNode = *(tU8**)(yNode + 0x4c);
-        wNode = *(tU8**)(zNode + 0x18);
-        uVar9 = 0;
-        uVar5 = *(tU16*)(wNode + 0x1c + iVar3 * 0x24);
-        iVar2 = *(int*)(wNode + 0x10 + iVar3 * 0x24);
-        puVar7 = *(tU16**)(wNode + 4 + iVar3 * 0x24);
-        if (uVar5 != 0) {
-            while (uVar9 == *(tU16*)(p1 + 0x4e) ||
-                   (iVar4 = FUN_004f0d50(pArg2, (const float*)((tU8*)puVar7 + 0xc), *(br_scalar*)((tU8*)puVar7 + 0x18),
-                                         (const float*)((tU32)puVar7[0] * 0x20 + iVar2),
-                                         (const float*)((tU32)puVar7[1] * 0x20 + iVar2),
-                                         (const float*)((tU32)puVar7[2] * 0x20 + iVar2)),
-                    iVar4 == 0)) {
-                uVar9++;
-                puVar7 += 0xe;
-                if ((int)uVar5 <= (int)uVar9) {
-                    return 0;
-                }
+        v11group* group = &((v11model*)model->prepared)->groups[ref->g];
+        v11face* face = group->faces;
+
+        for (i = 0; i < group->nfaces; i++, face++) {
+            br_vector4 eqn = V11FacePlane(face);
+
+            if (i != ref->f
+                    && FUN_004f0d50(pArg2, eqn.v, eqn.v[3],
+                        group->vertices[face->vertices[0]].p.v,
+                        group->vertices[face->vertices[1]].p.v,
+                        group->vertices[face->vertices[2]].p.v)) {
+                out->f = (tS16)i;
+                out->normal.v[0] = eqn.v[0];
+                out->normal.v[1] = eqn.v[1];
+                out->normal.v[2] = eqn.v[2];
+                out->d = eqn.v[3];
+                return 1;
             }
-            *(short*)((tU8*)pOut + 0x4e) = (short)uVar9;
-            pOut[0xd] = *(undefined4*)(puVar7 + 6);
-            pOut[0xe] = *(undefined4*)(puVar7 + 8);
-            pOut[0xf] = *(undefined4*)(puVar7 + 10);
-            pOut[0x11] = *(undefined4*)(puVar7 + 0xc);
-            return 1;
         }
     }
     return 0;
@@ -22768,9 +22745,9 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     ppfVar23 = ppfVar23 + 1;
   }
   uVar17 = BrResSize(*(void **)(iVar22 + 8));
-  uVar17 = uVar17 / 0x28;
+  uVar17 = uVar17 / sizeof(br_vertex);
   uVar18 = BrResSize(*(void **)(iVar22 + 0xc));
-  uVar18 = uVar18 / 0x28;
+  uVar18 = uVar18 / sizeof(br_face);
   fVar3 = *(float *)(pCorner_vertex_addresses[1] + 0xc);
   fVar4 = *(float *)(pCorner_vertex_addresses[3] + 0xc);
   fVar5 = *(float *)(pCorner_vertex_addresses[2] + 0xc);
@@ -22806,11 +22783,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_20[0] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_20[0] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
       pfVar25 = pVertex_data;
       pfVar28 = local_20[0];
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22824,11 +22801,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_20[1] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_20[1] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
-      pfVar25 = pVertex_data + 10;
+      pfVar25 = pVertex_data + sizeof(br_vertex) / 4;
       pfVar28 = local_20[1];
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22842,11 +22819,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_20[2] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_20[2] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
-      pfVar25 = pVertex_data + 0x14;
+      pfVar25 = pVertex_data + 2 * (sizeof(br_vertex) / 4);
       pfVar28 = local_20[2];
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22860,11 +22837,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_20[3] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_20[3] = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
-      pfVar25 = pVertex_data + 0x1e;
+      pfVar25 = pVertex_data + 3 * (sizeof(br_vertex) / 4);
       pfVar28 = local_20[3];
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22876,7 +22853,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     if (pClip_flags[1] == 0) {
       pfVar25 = local_20[1];
       pfVar28 = local_58;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22888,11 +22865,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_10 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_10 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
       pfVar19 = local_58;
       pfVar25 = local_10;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar25 = *pfVar19;
         pfVar19 = pfVar19 + 1;
         pfVar25 = pfVar25 + 1;
@@ -22905,7 +22882,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     if (pClip_flags[2] == 0) {
       pfVar25 = local_20[3];
       pfVar28 = local_58;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22917,11 +22894,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_c = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_c = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
       pfVar19 = local_58;
       pfVar25 = local_c;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar25 = *pfVar19;
         pfVar19 = pfVar19 + 1;
         pfVar25 = pfVar25 + 1;
@@ -22934,7 +22911,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     if (pClip_flags[3] == 0) {
       pfVar25 = local_20[2];
       pfVar28 = local_58;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22946,11 +22923,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_8 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_8 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
       pfVar19 = local_58;
       pfVar25 = local_8;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar25 = *pfVar19;
         pfVar19 = pfVar19 + 1;
         pfVar25 = pfVar25 + 1;
@@ -22963,7 +22940,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     if (*pClip_flags == 0) {
       pfVar25 = local_20[0];
       pfVar28 = local_58;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar28 = *pfVar25;
         pfVar25 = pfVar25 + 1;
         pfVar28 = pfVar28 + 1;
@@ -22975,11 +22952,11 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       if (uVar17 <= uVar15) {
         return 0;
       }
-      local_4 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * 0x28);
+      local_4 = (float *)(*(int *)(iVar22 + 8) + (tU32)uVar15 * sizeof(br_vertex));
       *(tU16 *)(iVar22 + 0x10) = uVar15 + 1;
       pfVar19 = local_58;
       pfVar25 = local_4;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *pfVar25 = *pfVar19;
         pfVar19 = pfVar19 + 1;
         pfVar25 = pfVar25 + 1;
@@ -22993,24 +22970,24 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
     *(tU8 *)(*(int *)(pContext + 0x50) + 0x10) = 0;
     iVar20 = (int)local_20[0] - *(int *)(iVar22 + 8);
     **(short **)(pContext + 0x50) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     iVar20 = (int)local_20[1] - *(int *)(iVar22 + 8);
     *(short *)(*(int *)(pContext + 0x50) + 2) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     iVar20 = (int)local_20[3] - *(int *)(iVar22 + 8);
     *(short *)(*(int *)(pContext + 0x50) + 4) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     *(tU32 *)(*(int *)(pContext + 0x80) + 8) = pSurface_token;
     *(tU8 *)(*(int *)(pContext + 0x80) + 0x10) = 0;
     iVar20 = (int)local_20[0] - *(int *)(iVar22 + 8);
     **(short **)(pContext + 0x80) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     iVar20 = (int)local_20[3] - *(int *)(iVar22 + 8);
     *(short *)(*(int *)(pContext + 0x80) + 2) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     iVar20 = (int)local_20[2] - *(int *)(iVar22 + 8);
     *(short *)(*(int *)(pContext + 0x80) + 4) =
-         (short)(iVar20 / 0x28);
+         (short)(iVar20 / (int)sizeof(br_vertex));
     *(tU8 *)(*(int *)(pContext + 0x50) + 0x10) = 4;
     *(tU8 *)(*(int *)(pContext + 0x80) + 0x10) = 1;
     ppfVar23 = local_20;
@@ -23035,17 +23012,17 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       *(tU16 *)(iVar22 + 0x12) = uVar15 + 2;
-      psVar1 = (short *)(puVar26 + (tU32)uVar15 * 10);
-      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * 10);
+      psVar1 = (short *)(puVar26 + (tU32)uVar15 * (sizeof(br_face) / 4));
+      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * (sizeof(br_face) / 4));
       psVar29 = psVar1;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       psVar29 = psVar2;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
@@ -23069,35 +23046,35 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
           (fVar13 - fVar14) * (fVar13 - fVar14) +
           (fVar6 - fVar10) * (fVar6 - fVar10) + (fVar5 - fVar9) * (fVar5 - fVar9)) {
         iVar20 = (int)local_20[0] - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[2] - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_20[0] - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[2] - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
       else {
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[0] - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[2] - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
     }
     if (pClip_flags[1] == 0) {
@@ -23107,17 +23084,17 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       *(tU16 *)(iVar22 + 0x12) = uVar15 + 2;
-      psVar1 = (short *)(puVar26 + (tU32)uVar15 * 10);
-      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * 10);
+      psVar1 = (short *)(puVar26 + (tU32)uVar15 * (sizeof(br_face) / 4));
+      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * (sizeof(br_face) / 4));
       psVar29 = psVar1;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       psVar29 = psVar2;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
@@ -23141,35 +23118,35 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
           (fVar13 - fVar14) * (fVar13 - fVar14) +
           (fVar6 - fVar10) * (fVar6 - fVar10) + (fVar5 - fVar9) * (fVar5 - fVar9)) {
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[1] - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[0] - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
       else {
         iVar20 = (int)local_30[0] - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[1] - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_30[0] - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[1] - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_4 - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
     }
     if (pClip_flags[2] == 0) {
@@ -23178,18 +23155,18 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
         return 0;
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
-      psVar1 = (short *)(puVar26 + (tU32)uVar15 * 10);
+      psVar1 = (short *)(puVar26 + (tU32)uVar15 * (sizeof(br_face) / 4));
       *(tU16 *)(iVar22 + 0x12) = uVar15 + 2;
-      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * 10);
+      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * (sizeof(br_face) / 4));
       psVar29 = psVar1;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       psVar29 = psVar2;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
@@ -23213,35 +23190,35 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
           (fVar13 - fVar14) * (fVar13 - fVar14) +
           (fVar6 - fVar10) * (fVar6 - fVar10) + (fVar5 - fVar9) * (fVar5 - fVar9)) {
         iVar20 = (int)local_30[1] - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[3] - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_30[1] - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[3] - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
       else {
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[1] - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_10 - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[3] - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
     }
     if (pClip_flags[3] == 0) {
@@ -23251,17 +23228,17 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       *(tU16 *)(iVar22 + 0x12) = uVar15 + 2;
-      psVar1 = (short *)(puVar26 + (tU32)uVar15 * 10);
-      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * 10);
+      psVar1 = (short *)(puVar26 + (tU32)uVar15 * (sizeof(br_face) / 4));
+      psVar2 = (short *)(puVar26 + (tU32)(tU16)(uVar15 + 1) * (sizeof(br_face) / 4));
       psVar29 = psVar1;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
       }
       puVar26 = *(tU32 **)(iVar22 + 0xc);
       psVar29 = psVar2;
-      for (iVar20 = 10; iVar20 != 0; iVar20 = iVar20 + -1) {
+      for (iVar20 = sizeof(br_vertex) / 4; iVar20 != 0; iVar20 = iVar20 + -1) {
         *(tU32 *)psVar29 = *puVar26;
         puVar26 = puVar26 + 1;
         psVar29 = psVar29 + 2;
@@ -23285,35 +23262,35 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
           (fVar13 - fVar14) * (fVar13 - fVar14) +
           (fVar6 - fVar10) * (fVar6 - fVar10) + (fVar5 - fVar9) * (fVar5 - fVar9)) {
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[3] - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_20[2] - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
       else {
         iVar20 = (int)local_20[2] - *(int *)(iVar22 + 8);
-        *psVar1 = (short)(iVar20 / 0x28);
+        *psVar1 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_c - *(int *)(iVar22 + 8);
-        psVar1[1] = (short)(iVar20 / 0x28);
+        psVar1[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[3] - *(int *)(iVar22 + 8);
-        psVar1[2] = (short)(iVar20 / 0x28);
+        psVar1[2] = (short)(iVar20 / (int)sizeof(br_vertex));
         *(tU32 *)(psVar2 + 4) = uVar16;
         *(tU8 *)(psVar2 + 8) = 0;
         iVar20 = (int)local_20[2] - *(int *)(iVar22 + 8);
-        *psVar2 = (short)(iVar20 / 0x28);
+        *psVar2 = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_30[3] - *(int *)(iVar22 + 8);
-        psVar2[1] = (short)(iVar20 / 0x28);
+        psVar2[1] = (short)(iVar20 / (int)sizeof(br_vertex));
         iVar20 = (int)local_8 - *(int *)(iVar22 + 8);
-        psVar2[2] = (short)(iVar20 / 0x28);
+        psVar2[2] = (short)(iVar20 / (int)sizeof(br_vertex));
       }
     }
     ppfVar23 = local_20;
@@ -23323,7 +23300,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
       iVar27 = iVar20 + 2;
       ppfVar23 = ppfVar23 + 1;
       *(short *)((int)pOutput_indices + iVar20 + -8) =
-           (short)(iVar24 / 0x28);
+           (short)(iVar24 / (int)sizeof(br_vertex));
       iVar20 = iVar27;
     } while (iVar27 < 0x10);
     return 1;
@@ -23348,7 +23325,7 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
   do {
     iVar20 = (int)*ppfVar23 - *(int *)(iVar22 + 8);
     ppfVar23 = ppfVar23 + 1;
-    *pOutput_indices = (short)(iVar20 / 0x28);
+    *pOutput_indices = (short)(iVar20 / (int)sizeof(br_vertex));
     pOutput_indices = pOutput_indices + 1;
     pClip_flags = (tU8 *)((int)pClip_flags + -1);
   } while (pClip_flags != (tU8 *)0x0);
@@ -23356,24 +23333,24 @@ int C2_NAKED C2_HOOK_FASTCALL FUN_004f39a0(tU8* pContext, tU8* pShape_context, f
   *(tU8 *)(*(int *)(pContext + 0x50) + 0x10) = 0;
   iVar20 = (int)local_30[0] - *(int *)(iVar22 + 8);
   **(short **)(pContext + 0x50) =
-       (short)(iVar20 / 0x28);
+       (short)(iVar20 / (int)sizeof(br_vertex));
   iVar20 = (int)local_30[1] - *(int *)(iVar22 + 8);
   *(short *)(*(int *)(pContext + 0x50) + 2) =
-       (short)(iVar20 / 0x28);
+       (short)(iVar20 / (int)sizeof(br_vertex));
   iVar20 = (int)local_30[3] - *(int *)(iVar22 + 8);
   *(short *)(*(int *)(pContext + 0x50) + 4) =
-       (short)(iVar20 / 0x28);
+       (short)(iVar20 / (int)sizeof(br_vertex));
   *(tU32 *)(*(int *)(pContext + 0x80) + 8) = pSurface_token;
   *(tU8 *)(*(int *)(pContext + 0x80) + 0x10) = 0;
   iVar20 = (int)local_30[0] - *(int *)(iVar22 + 8);
   **(short **)(pContext + 0x80) =
-       (short)(iVar20 / 0x28);
+       (short)(iVar20 / (int)sizeof(br_vertex));
   iVar20 = (int)local_30[3] - *(int *)(iVar22 + 8);
   *(short *)(*(int *)(pContext + 0x80) + 2) =
-       (short)(iVar20 / 0x28);
+       (short)(iVar20 / (int)sizeof(br_vertex));
   iVar22 = (int)local_30[2] - *(int *)(iVar22 + 8);
   *(short *)(*(int *)(pContext + 0x80) + 4) =
-       (short)(iVar22 / 0x28);
+       (short)(iVar22 / (int)sizeof(br_vertex));
   *(tU8 *)(*(int *)(pContext + 0x50) + 0x10) = 4;
   *(tU8 *)(*(int *)(pContext + 0x80) + 0x10) = 1;
   return 1;

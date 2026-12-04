@@ -476,6 +476,8 @@ void* DCNoticeBegin(const char* pPath) {
         for (y = 0; y < PROMPT_H; y++) {
             memcpy(under + y * PROMPT_W, Pixel(PROMPT_X, NOTICE_Y + y), PROMPT_W * 2);
         }
+        /* the menus draw with the PVR, so the back screen holds an old picture (it showed lilac): black */
+        memset(gBack_screen->pixels, 0, gBack_screen->row_bytes * gBack_screen->height);
         DrawBox(NOTICE_Y, text, 160, 8);
         PDScreenBufferSwap(0);
     }

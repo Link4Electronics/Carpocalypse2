@@ -158,7 +158,7 @@ def simplify_model(parts, min_area, blended=()):
         name = names[m - 1] if 0 < m <= len(names) else ''
         if KEEP.search(name) or name.upper() in blended or (GROUND and is_ground(verts, f[:3])) or patch[i] >= min_area:
             kept.append((*f, m))
-    if len(kept) > 0.9 * len(faces):
+    if not kept or len(kept) > 0.9 * len(faces):  # a model with no faces crashes BRender's PrepareGroups on the console
         return None
     used = sorted({v for f in kept for v in f[:3]})
     remap = {v: i for i, v in enumerate(used)}

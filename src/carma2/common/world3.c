@@ -970,6 +970,13 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     }
     PossibleService();
 
+#ifdef __DREAMCAST__
+    {
+        extern void DCFarModelsMerge(void); /* brucetrk.c */
+
+        DCFarModelsMerge();
+    }
+#endif
     PrintMemoryDump(0, "JUST ABOUT TO LOAD IN AI WORLD");
     LoadAIWorldTrackInfo(f);
     PrintMemoryDump(0, "JUST LOADED IN AI WORLD");
@@ -5360,6 +5367,13 @@ void C2_HOOK_FASTCALL DodgyModelUpdate(br_model* pM) {
      * fit, so those builds keep the faces. */
     if (sizeof(br_material*) > sizeof(br_colour)) {
         return;
+    }
+#endif
+#ifdef __DREAMCAST__
+    {
+        extern void DCPreparedDropUserIndices(br_model* model); /* prepmesh.c */
+
+        DCPreparedDropUserIndices(pM);
     }
 #endif
     BrResFree(pM->faces);

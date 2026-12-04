@@ -2018,6 +2018,18 @@ void C2_NAKED C2_HOOK_FASTCALL DoProgram(void) {
             break;
 
         case eProg_idling:
+#ifdef __DREAMCAST__
+            /* the retail DoProgram (matching branch above): the most recent game when AutoLoad is on */
+            if (gAuto_load && gLoad_last_save_game) {
+                gLoad_last_save_game = 0;
+                if (gNo_current_game) {
+                    LoadRaces(gRace_list, &gNumber_of_races, -1);
+                    InitGame(gDev_initial_race);
+                    MaybeRestoreSavedGame();
+                }
+                DoLoadMostRecentGame();
+            }
+#endif
             if (!DoMainScreen()) {
                 gProgram_state.prog_status = eProg_quit;
             }

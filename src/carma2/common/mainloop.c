@@ -1077,7 +1077,7 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
                     ChangeHeadupText(gLaps_headup, the_text);
                 }
 
-                the_time = GetTotalTime() - gTime_bonus_state;
+                the_time = GetTotalTime() - gTime_bonus_start; /* was - gTime_bonus_state: the whole race time, whose product overflowed and made the bonus huge */
 
                 switch (gTime_bonus_state) {
                 case eTime_bonus_initial_pause:

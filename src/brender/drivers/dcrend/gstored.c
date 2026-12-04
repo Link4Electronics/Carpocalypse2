@@ -19,6 +19,11 @@
 #include "sbuffer_dc.h"
 #include "strip.h"
 
+extern br_colour gDCWhite_vertex_colours[1]; /* core/v1db/prepmesh.c: all-white vertex colours */
+
+/* Set by brucetrk.c while it adds a column past the far distance. */
+int gDCFar_groups;
+
 static const struct br_geometry_stored_dispatch geometryStoredDispatch;
 
 extern int gDCFogOn;     /* video.c */
@@ -404,6 +409,7 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     state_stack* state = renderer->state.current;
     HVIDEO hVideo = &renderer->pixelmap->screen->asFront.video;
     struct v11group* group = groupinfo->group;
+    struct v11group far_group;
     br_renderer_state_stored* stored = groupinfo->stored;
     br_device_pixelmap* target;
     shader_data_model model; /* only what FillModelTexture writes is used */
@@ -433,6 +439,14 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     int f;
 
     (void)self;
+    /* A far column (brucetrk.c DCFarPrepare): the group's first faces and vertices
+     * are those of its far model; unused_0x22 holds their count plus one, nedges the vertices'. */
+    if (gDCFar_groups && group->unused_0x22 != 0) {
+        far_group = *group;
+        far_group.nfaces = group->unused_0x22 - 1;
+        far_group.nvertices = group->nedges;
+        group = &far_group;
+    }
     if (group->nfaces == 0 || group->nvertices == 0) {
         return;
     }
@@ -598,8 +612,14 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         proj = (pvr_vertex_t*)(((uintptr_t)(clip + group->nvertices) + 31) & ~(uintptr_t)31);
         DCProjectVertices(proj, clip, group->vertices, group->nvertices, &p);
         if (prelit) {
-            for (i = 0; i < group->nvertices; i++) {
-                proj[i].argb = alpha_bits | (group->vertex_colours[i] & 0x00ffffff);
+            if (group->vertex_colours == gDCWhite_vertex_colours) {
+                for (i = 0; i < group->nvertices; i++) {
+                    proj[i].argb = alpha_bits | 0x00ffffff;
+                }
+            } else {
+                for (i = 0; i < group->nvertices; i++) {
+                    proj[i].argb = alpha_bits | (group->vertex_colours[i] & 0x00ffffff);
+                }
             }
         }
     }
@@ -652,7 +672,8 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
             tri[k].w = clip[i].v[3];
             tri[k].u = sv->map.v[0] * mu + sv->map.v[1] * mv + mtu;
             tri[k].v = sv->map.v[0] * nu + sv->map.v[1] * nv + mtv;
-            tri[k].argb = prelit ? (alpha_bits | (group->vertex_colours[i] & 0x00ffffff)) : argb;
+            tri[k].argb = prelit ? (alpha_bits | (group->vertex_colours == gDCWhite_vertex_colours ? 0x00ffffff
+                : group->vertex_colours[i] & 0x00ffffff)) : argb;
         }
         out += nplanes == 0 ? EmitTriangle(out, tri, &view)
                             : EmitClippedTriangle(out, tri, planes, nplanes, &view);

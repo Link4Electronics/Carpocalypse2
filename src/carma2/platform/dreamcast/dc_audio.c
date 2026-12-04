@@ -27,6 +27,7 @@ typedef struct {
 static tDC_sample gSilent_sample = { SFXHND_INVALID, 1, 0 };
 
 static uint64_t gVoice_end[AICA_CHANNELS]; /* ms; UINT64_MAX while looping */
+static tS3_channel* gVoice_owner[AICA_CHANNELS];
 
 /* Yamaha ADPCM, low nibble first. pCount must be even. */
 static void EncodeADPCM(const int16_t* pSrc, int pCount, uint8_t* pDst) {
@@ -224,11 +225,32 @@ static int Frequency(const tS3_channel* pChannel, const tDC_sample* pSample) {
 static void FreeVoice(tS3_channel* pChannel) {
     int voice = Voice(pChannel);
 
-    if (voice >= 0 && voice < AICA_CHANNELS) {
+    if (voice >= 0 && voice < AICA_CHANNELS && gVoice_owner[voice] == pChannel) {
         snd_sfx_stop(voice);
         snd_sfx_chn_free(voice);
+        gVoice_owner[voice] = NULL;
     }
     pChannel->type_struct_sample = NULL;
+}
+
+/* Voices whose one-shot sound has ended go back to the pool even if the game never
+ * asked about them again: otherwise they stayed reserved and, after a few crashes,
+ * only the sounds that already had a voice (engine, music) could be heard. */
+static void ReclaimEndedVoices(void) {
+    uint64_t now = timer_ms_gettime64();
+    int voice;
+
+    for (voice = 0; voice < AICA_CHANNELS; voice++) {
+        tS3_channel* owner = gVoice_owner[voice];
+
+        if (owner != NULL && now >= gVoice_end[voice]) {
+            snd_sfx_chn_free(voice);
+            gVoice_owner[voice] = NULL;
+            if (Voice(owner) == voice) {
+                owner->type_struct_sample = NULL;
+            }
+        }
+    }
 }
 
 int C2_HOOK_FASTCALL PDS3PlaySample(tS3_channel* pChannel) {
@@ -240,6 +262,7 @@ int C2_HOOK_FASTCALL PDS3PlaySample(tS3_channel* pChannel) {
         return 1;
     }
     FreeVoice(pChannel);
+    ReclaimEndedVoices();
     voice = snd_sfx_chn_alloc();
     if (voice < 0) {
         return 1;
@@ -256,6 +279,7 @@ int C2_HOOK_FASTCALL PDS3PlaySample(tS3_channel* pChannel) {
         return 1;
     }
     pChannel->type_struct_sample = (char*)(intptr_t)(voice + 1);
+    gVoice_owner[voice] = pChannel;
     gVoice_end[voice] = play.loop ? UINT64_MAX : timer_ms_gettime64() + (uint64_t)sample->count * 1000 / play.freq + 50;
     return 1;
 }
@@ -264,8 +288,8 @@ int C2_HOOK_FASTCALL PDS3StopSampleChannel(tS3_channel* pChannel) {
     if (pChannel == NULL) {
         return 1;
     }
+    FreeVoice(pChannel);
     if (pChannel->descriptor != NULL && pChannel->descriptor->type == pChannel->type && pChannel->descriptor->pd_handle != NULL) {
-        FreeVoice(pChannel);
         if (gS3_callbacks.on_sample_channel_stop != NULL && pChannel->active) {
             gS3_callbacks.on_sample_channel_stop(pChannel);
         }

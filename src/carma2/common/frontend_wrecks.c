@@ -209,9 +209,19 @@ void C2_HOOK_FASTCALL DisposeWrecksGallery(void) {
     gFrontend_wrecks_camera = NULL;
 }
 
+#ifdef __DREAMCAST__
+extern int gSave_game_out_of_sync; /* loadsave.c */
+#endif
 // FUNCTION: CARMA2_HW 0x0046ead0
 int C2_HOOK_FASTCALL WrecksOutFunc(tFrontend_spec* pFrontend) {
     DisposeWrecksGallery();
+#ifdef __DREAMCAST__
+    /* a car bought is saved on leaving (retail: only after the next race, lost when switched off) */
+    if (gSave_game_out_of_sync) {
+        extern void C2_HOOK_FASTCALL DoSaveGame(void);
+        DoSaveGame();
+    }
+#endif
     DRS3StartSound(gEffects_outlet, eSoundId_Swingout);
     return 1;
 }
@@ -1307,6 +1317,9 @@ int C2_HOOK_FASTCALL BuyCurrentCar(tFrontend_spec* pFrontend) {
     gProgram_state.current_car_index = car->index;
     gProgram_state.credits -= gOpponents[opponent->index].price;
     gFrontend_wreck_bought_car_dz = 0.001f;
+#ifdef __DREAMCAST__
+    gSave_game_out_of_sync = 1; /* WrecksOutFunc saves it */
+#endif
     DRS3StartSound(gEffects_outlet, eSoundId_Done);
     return 0;
 }

@@ -17,6 +17,13 @@
 #include "carpocalypse2_macros.h"
 #include "brucetrk.h"
 #include "carpocalypse2_types.h"
+
+#ifdef __DREAMCAST__
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#endif
 // GLOBAL: CARMA2_HW 0x00655e60
 extern br_scalar gYon_factor;
 // GLOBAL: CARMA2_HW 0x0079efac
@@ -40,6 +47,8 @@ br_scalar gYon_factor = 0.25f;
  * ("&..."). A column beyond gDCFarDist2 (squared distance from the camera; 0 = never) is drawn with
  * the "L" models, beyond twice that distance with the "M" ones, and without accessories. */
 float gDCFarDist2;
+extern br_colour gDCWhite_vertex_colours[1]; /* core/v1db/prepmesh.c */
+extern int gDCFar_groups; /* dcrend/gstored.c */
 unsigned gDCFarSwapped; /* columns drawn with far models (dc_lodtest.c) */
 
 /* Column view cull: a box per column against the four sides of the view and the plane behind the
@@ -259,6 +268,182 @@ static void DCFarModelsFree(void) {
     }
 }
 
+/* A triangle by its corners, in a fixed order: the far model has the same positions. */
+typedef struct { float p[9]; } tFar_key;
+
+static int DCFarKeyCompare(const void* pA, const void* pB) {
+    return memcmp(pA, pB, sizeof(tFar_key));
+}
+
+static void DCFarKey(tFar_key* pKey, const fmt_vertex* pVertices, const v11face* pFace) {
+    const float* c[3];
+    const float* t;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        c[i] = pVertices[pFace->vertices[i]].p.v;
+    }
+#define DC_FAR_SWAP(a, b) if (memcmp(c[a], c[b], 3 * sizeof(float)) > 0) { t = c[a]; c[a] = c[b]; c[b] = t; }
+    DC_FAR_SWAP(0, 1);
+    DC_FAR_SWAP(1, 2);
+    DC_FAR_SWAP(0, 1);
+#undef DC_FAR_SWAP
+    for (i = 0; i < 3; i++) {
+        memcpy(&pKey->p[i * 3], c[i], 3 * sizeof(float));
+    }
+}
+
+/* Puts first, in each group of pNear, the faces that pFar (its far model: a subset of
+ * its faces, same positions) has, and first the vertices those use, then notes how many
+ * (unused_0x22: faces plus one, nedges: vertices) for gstored.c to draw just those. The far
+ * model is then not needed: 0 when it could not be done. Only for a model with no faces
+ * any more (prepared once and for all), whose face order nothing else keeps. */
+static int gFar_wanted, gFar_found; /* faces of the far models, and of them found in the near ones */
+
+static int DCFarPrepare(br_model* pNear, br_model* pFar) {
+    v11model* near = (v11model*)pNear->prepared;
+    v11model* far = (v11model*)pFar->prepared;
+    tFar_key* keys;
+    int nkeys = 0, g, f, i;
+
+    if (near == NULL || far == NULL || pNear->faces != NULL || pNear->nfaces != 0) {
+        return 0;
+    }
+    for (g = 0; g < far->ngroups; g++) {
+        nkeys += far->groups[g].nfaces;
+    }
+    keys = BrMemAllocate((nkeys + 1) * sizeof(tFar_key), BR_MEMORY_SCRATCH);
+    if (keys == NULL) {
+        return 0;
+    }
+    nkeys = 0;
+    for (g = 0; g < far->ngroups; g++) {
+        for (f = 0; f < far->groups[g].nfaces; f++) {
+            DCFarKey(&keys[nkeys++], far->groups[g].vertices, &far->groups[g].faces[f]);
+        }
+    }
+    qsort(keys, nkeys, sizeof(tFar_key), DCFarKeyCompare);
+    gFar_wanted += nkeys;
+    for (g = 0; g < near->ngroups; g++) {
+        v11group* gp = &near->groups[g];
+        int kept = 0, used = 0;
+        br_uint_16* remap;
+        v11face* faces;
+        fmt_vertex* vertices;
+        br_colour* colours = NULL;
+        int per_vertex = gp->vertex_colours != NULL && gp->vertex_colours != gDCWhite_vertex_colours;
+        size_t size = gp->nfaces * sizeof(v11face) + gp->nvertices * (sizeof(fmt_vertex) + sizeof(br_uint_16) + sizeof(br_colour));
+        br_uint_8* scratch;
+
+        if (gp->nfaces == 0) {
+            continue;
+        }
+        scratch = BrMemAllocate(size, BR_MEMORY_SCRATCH);
+        if (scratch == NULL) {
+            BrMemFree(keys);
+            return 0; /* the groups done so far are still whole and in order */
+        }
+        faces = (v11face*)scratch;
+        vertices = (fmt_vertex*)(faces + gp->nfaces);
+        remap = (br_uint_16*)(vertices + gp->nvertices);
+        if (per_vertex) {
+            colours = (br_colour*)(((uintptr_t)(remap + gp->nvertices) + 3) & ~(uintptr_t)3);
+        }
+        /* faces of the far model first, each part in its old order */
+        for (i = 0; i < 2; i++) {
+            for (f = 0; f < gp->nfaces; f++) {
+                tFar_key key;
+                int in_far;
+
+                DCFarKey(&key, gp->vertices, &gp->faces[f]);
+                in_far = bsearch(&key, keys, nkeys, sizeof(tFar_key), DCFarKeyCompare) != NULL;
+                if (in_far == (i == 0)) {
+                    faces[kept++] = gp->faces[f];
+                }
+            }
+            if (i == 0) {
+                gp->unused_0x22 = (br_uint_16)(kept + 1);
+                gFar_found += kept;
+            }
+        }
+        /* then the vertices in the order the faces first use them, the far ones first */
+        for (i = 0; i < gp->nvertices; i++) {
+            remap[i] = 0xffff;
+        }
+        for (f = 0; f < gp->nfaces; f++) {
+            for (i = 0; i < 3; i++) {
+                br_uint_16 v = faces[f].vertices[i];
+
+                if (remap[v] == 0xffff) {
+                    remap[v] = (br_uint_16)used;
+                    vertices[used] = gp->vertices[v];
+                    if (per_vertex) {
+                        colours[used] = gp->vertex_colours[v];
+                    }
+                    used++;
+                }
+                faces[f].vertices[i] = remap[v];
+            }
+            if (f == gp->unused_0x22 - 2) {
+                gp->nedges = (br_uint_16)used;
+            }
+        }
+        if (gp->unused_0x22 == 1) {
+            gp->nedges = 0;
+        }
+        for (i = 0; i < gp->nvertices; i++) { /* vertices no face uses, after the rest */
+            if (remap[i] == 0xffff) {
+                remap[i] = (br_uint_16)used;
+                vertices[used] = gp->vertices[i];
+                if (per_vertex) {
+                    colours[used] = gp->vertex_colours[i];
+                }
+                used++;
+            }
+        }
+        memcpy(gp->faces, faces, gp->nfaces * sizeof(v11face));
+        memcpy(gp->vertices, vertices, gp->nvertices * sizeof(fmt_vertex));
+        if (per_vertex) {
+            memcpy(gp->vertex_colours, colours, gp->nvertices * sizeof(br_colour));
+        }
+        BrMemFree(scratch);
+    }
+    BrMemFree(keys);
+    return 1;
+}
+
+/* After the track's models were prepared for good (world3.c, DodgyModelUpdate): the far
+ * models become counts in the near ones, and their own prepared data goes. */
+void DCFarModelsMerge(void) {
+    int i, j, merged = 0;
+
+    for (i = 0; i < gFar_swap_count; i++) {
+        tFar_swap* s = &gFar_swaps[i];
+        br_model* far = s->far_model[0];
+
+        if (far == NULL || far == s->near_model || far->prepared == NULL || s->near_model == NULL) {
+            continue;
+        }
+        if (s->near_model->prepared != NULL && ((v11model*)s->near_model->prepared)->ngroups != 0
+                && ((v11model*)s->near_model->prepared)->groups[0].vertex_user != NULL) {
+            continue; /* its user indices would need the same reordering */
+        }
+        if (!DCFarPrepare(s->near_model, far)) {
+            continue;
+        }
+        merged++;
+        for (j = i; j < gFar_swap_count; j++) { /* the same far model may serve more actors */
+            if (gFar_swaps[j].far_model[0] == far && gFar_swaps[j].near_model == s->near_model) {
+                gFar_swaps[j].far_model[0] = gFar_swaps[j].far_model[1] = s->near_model;
+            }
+        }
+        BrResFree(far->prepared);
+        far->prepared = NULL;
+    }
+    printf("[far] %d far models merged into their near ones, %d of their %d faces found\n", merged, gFar_found, gFar_wanted);
+    gFar_wanted = gFar_found = 0;
+}
+
 int DCColumnCulled(const tTrack_spec* pSpec, int pX, int pZ) {
     return gColumn_boxes != NULL && DCColumnOutside(gColumn_planes[0], gColumn_boxes[pZ * pSpec->ncolumns_x + pX]);
 }
@@ -291,7 +476,9 @@ void DCTrackAdd(br_actor* pActor, tTrack_spec* pSpec, int pX, int pZ, br_matrix3
                 }
             }
             gDCFarSwapped++;
+            gDCFar_groups = 1;
             BrZbsSceneRenderAdd(pActor);
+            gDCFar_groups = 0;
             hidden = 0;
             for (i = range->first; i < range->first + range->count; i++) {
                 if (gFar_swaps[i].far_model[0] != NULL) {

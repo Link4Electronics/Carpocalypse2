@@ -2252,8 +2252,10 @@ void C2_NAKED C2_HOOK_FASTCALL DoDetaching(void) {
                     }
                 }
             }
-            if (keep && i != new_count_crush_detach_list) {
-                gCrush_detach_list[new_count_crush_detach_list] = gCrush_detach_list[i];
+            if (keep) { /* as retail: a kept item already in place is counted too (it was dropped) */
+                if (i != new_count_crush_detach_list) {
+                    gCrush_detach_list[new_count_crush_detach_list] = gCrush_detach_list[i];
+                }
                 new_count_crush_detach_list += 1;
             }
         }
@@ -5799,8 +5801,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungeDetachLists(tCar_crush_spec* pCar_crush) {
         if (car_bit->field_0xc->field_0x28 == 1) {
             if (i != new_count) {
                 pCar_crush->field_0x274[new_count] = *car_bit;
-                new_count += 1;
             }
+            new_count += 1; /* as retail: one already in place was lost, so bits stayed half detached */
         } else if (car_bit->field_0xc->field_0x28 == 2) {
             pCar_crush->field_0x2b4[pCar_crush->field_0x2b0] = *car_bit;
             pCar_crush->field_0x2b0 += 1;
@@ -5819,8 +5821,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungeDetachLists(tCar_crush_spec* pCar_crush) {
         } else if (car_bit->field_0xc->field_0x28 == 2) {
             if (i != new_count) {
                 pCar_crush->field_0x2b4[new_count] = *car_bit;
-                new_count += 1;
             }
+            new_count += 1; /* as retail: one already in place was lost, so bits stayed half detached */
         }
     }
     pCar_crush->field_0x2b0 = new_count;

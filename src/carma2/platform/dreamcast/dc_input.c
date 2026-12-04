@@ -56,6 +56,7 @@ static int gClick; /* A is down as the mouse button */
 static int gPointer_x = 320, gPointer_y = 240;
 extern int gMouse_in_use;
 extern tFrontend_spec* gCurrent_frontend_spec;
+extern int gFrontend_selected_item_index;
 extern int C2_HOOK_FASTCALL GetItemAtMousePos(tFrontend_spec* pFrontend, int pX, int pY);
 
 /* L+R+A+X, once per press: the win chord, which in the main menu opens the race
@@ -209,12 +210,13 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
     static int held[PAD_BUTTONS];
     static tPad_shift shift = PAD_SHIFT_INIT;
     static tFrontend_spec* clicked_menu;
+    static int clicked_selected; /* the click was on the item already selected */
     static unsigned long long return_until;
     maple_device_t* dev = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
     const kbd_state_t* kbd = dev != NULL ? (kbd_state_t*)maple_dev_status(dev) : NULL;
     cont_state_t* pad = Pad(0);
     unsigned char down[151];
-    int i;
+    int i, item;
     unsigned int j;
 
     for (i = 0; i < 151; i++) {
@@ -246,9 +248,10 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                 held[j] = 0;
                 if (kPad_map[j].button == CONT_A && gClick) {
                     gClick = 0;
-                    /* some items are only marked by a click and wait for Return:
-                     * if it opened no other menu, send it */
-                    if (!racing && gCurrent_frontend_spec == clicked_menu) {
+                    /* some items are only marked by a click and wait for Return: if it opened no
+                     * other menu, send it, but only when the click was on the item already selected
+                     * (a click on another race of the list selects it, it does not start the old one) */
+                    if (!racing && gCurrent_frontend_spec == clicked_menu && clicked_selected) {
                         return_until = now + 60;
                     }
                 }
@@ -261,13 +264,14 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int* pKeys, int pMark) {
                 if (kPad_map[j].button & (CONT_DPAD_UP | CONT_DPAD_DOWN | CONT_DPAD_LEFT | CONT_DPAD_RIGHT)) {
                     gPointer_used = 0;
                 } else if (kPad_map[j].button == CONT_A && gPointer_used
-                        && gCurrent_frontend_spec != NULL && GetItemAtMousePos(gCurrent_frontend_spec, gPointer_x, gPointer_y) != -1) {
+                        && gCurrent_frontend_spec != NULL && (item = GetItemAtMousePos(gCurrent_frontend_spec, gPointer_x, gPointer_y)) != -1) {
                     /* menus clear gMouse_in_use when they change: the first tap would
                      * then go as Return and needed a second one */
                     gMouse_in_use = 1;
                     held[j] = -1; /* no key until let go */
                     gClick = 1;
                     clicked_menu = gCurrent_frontend_spec;
+                    clicked_selected = item == gFrontend_selected_item_index;
                 } else if (kPad_map[j].button == CONT_A) {
                     gPointer_used = 0; /* the pointer is over nothing: A is Return, as Start is */
                 }

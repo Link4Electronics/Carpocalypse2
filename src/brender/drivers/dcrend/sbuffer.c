@@ -292,6 +292,27 @@ static br_error UploadPrecompressed(struct br_buffer_stored* self, const br_uint
     return BRE_OK;
 }
 
+/* Effect textures (smoke, flames, splashes, oil and blood smears, the repulsor)
+ * that the game loads once and only the PVR draws: their main-RAM pixels go
+ * once they are in video memory. */
+static int DrawnOnly(const br_pixelmap* pm) {
+    static const char* const names[] = { "SMOKE", "FLM", "CSPL", "OIL", "OILSMEAR", "GIBSMEAR", "ROBSMEAR", "REPULSE" };
+    const char* id = pm->identifier;
+    size_t i, n;
+
+    if (id == NULL) {
+        return 0;
+    }
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        n = strlen(names[i]);
+        /* "FLM" and "CSPL" are prefixes of numbered frames, the rest whole names */
+        if (strncmp(id, names[i], n) == 0 && (id[n] == '\0' || id[n] == '.' || i == 1 || i == 2)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
     br_pixelmap* pm = self->source;
     br_uint_16* tmp;
@@ -363,6 +384,11 @@ br_error BufferStoredDCUpload(struct br_buffer_stored* self) {
         self->palette_pointer = NULL;
     }
     self->paletted_source_dirty = BR_FALSE;
+    if (DrawnOnly(pm)) {
+        /* without pixels a later upload is a no-op: the video copy stays */
+        BrResFree(pm->pixels);
+        pm->pixels = NULL;
+    }
     return BRE_OK;
 }
 
