@@ -19,7 +19,8 @@
  * KOS splits each buffer in two (one half per frame in flight). Races filled
  * the former 320 KB opaque half (road sections and cars went missing); it is
  * 448 KB now, and faces that share an edge are sent as strips (strip.h).
- * Races peak: translucent 66 KB, punch-through under 8 KB per frame. The three
+ * Races peak: translucent 66 KB, punch-through under 8 KB per frame; the
+ * Graphics menu needs 105 KB translucent (one quad per letter). The three
  * halves must fit in the video memory buffer (vertex_buf_size). Geometry beyond
  * a list is dropped.
  */
@@ -28,7 +29,7 @@ static const struct {
     size_t size;
 } gLists[] = {
     { PVR_LIST_OP_POLY, 896 * 1024 },
-    { PVR_LIST_TR_POLY, 192 * 1024 },
+    { PVR_LIST_TR_POLY, 256 * 1024 },
     { PVR_LIST_PT_POLY, 64 * 1024 },
 };
 

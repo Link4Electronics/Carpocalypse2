@@ -343,3 +343,5 @@ Candidatos:
 
 - Compra de autos: los autos salían detrás del fondo (profundidad 0,2-0,7 contra 1,5 de los paneles). `gDCDepthBoost` (gstored.c) los adelanta; sin verificar en pantalla.
 - Opciones y Gráficos: completos en Flycast (`pvr.rend=6`; el 3, OpenGL por píxel, dibuja mal en esta PC). La falla de la consola real sigue sin reproducir.
+
+- Causa de la falla en la consola: la lista translúcida del PVR (96 KB por cuadro) se llenaba; Gráficos pide 105 KB y Controles 99. Ahora 128 KB (+64 KB de RAM). Con eso aparecen las últimas líneas.
