@@ -1,6 +1,8 @@
 /* PVR setup, per-frame polygon lists and frame presentation. */
 #include "drv.h"
 
+#include <malloc.h>
+#include <stdlib.h>
 #include <arch/cache.h>
 #include <brassert.h>
 #include <dc/sq.h>
@@ -42,6 +44,14 @@ static br_uint_32 gClear[DC_OVERLAY_ROWS][(DC_OVERLAY_STRIDE / BLOCK_PIXELS + 31
 extern br_uint_32 gDCHudDirty[DC_OVERLAY_ROWS][2];
 extern const br_uint_8* gDCHudBase;
 extern int gDCHudPitch;
+extern int (*gDCHudBits)(void*, const br_uint_8*, int, int, int, int, br_uint_32);
+extern int (*gDCHudFill)(void*, int, int, br_uint_32);
+extern int (*gDCHudDot)(void*, int, int, br_uint_32);
+extern int (*gDCHudLine)(void*, int, int, br_uint_32);
+static int HudLine(void* dst, int dx, int dy, br_uint_32 colour);
+static int HudDot(void* dst, int w, int h, br_uint_32 colour);
+static int HudBits(void* dst, const br_uint_8* bits, int stride, int bit, int w, int h, br_uint_32 colour);
+static int HudFill(void* dst, int w, int h, br_uint_32 colour);
 _Static_assert(DC_OVERLAY_ROWS == 480 && DC_OVERLAY_STRIDE / BLOCK_PIXELS <= 64, "pmmem.c holds this size");
 
 /* shortcut: a writer that does not report its pixels would leave them on screen
@@ -231,6 +241,10 @@ void DCVideoSceneBegin(HVIDEO hVideo, int x, int y, int w, int h) {
         if (x + w > hVideo->pm_width) { w = hVideo->pm_width - x; }
         if (y + h > hVideo->pm_height) { h = hVideo->pm_height - y; }
         gDCHudBase = hVideo->lockedPixels;
+        gDCHudBits = HudBits;
+        gDCHudFill = HudFill;
+        gDCHudDot = HudDot;
+        gDCHudLine = HudLine;
         gDCHudPitch = hVideo->pm_row_bytes;
         /* only the blocks written since they were last cleared */
         for (row = y; row < y + h && row < DC_OVERLAY_ROWS; row++) {
@@ -476,6 +490,337 @@ static void BackdropQuad(HVIDEO hVideo) {
     DCVideoListCommit(hVideo, PVR_LIST_OP_POLY, sizeof(*quad));
 }
 
+/*
+ * The race's 2D drawn by the PVR: instead of writing pixels into the back buffer,
+ * a 16-bit picture (black is transparent) becomes a textured quad. Two layers:
+ * sprites go under the overlay (what the CPU still draws covers them, by depth)
+ * and text goes over it. The overlay is refreshed every other frame, so the quads
+ * are kept and sent again on the skipped one.
+ *
+ * A texture belongs to a source address and is loaded again when its pixels
+ * change. Anything that does not fit returns 0 and is drawn by the CPU. The
+ * cache is dropped when a frame without a race is shown.
+ */
+#define HUD_TXRS 160
+#define HUD_QUADS 512
+#define HUD_VRAM_KEEP (96 * 1024)
+
+/* set by the game when it draws a race's world (graphics.c) */
+int gDCRaceFrame;
+
+/* All of it only exists while racing: a race that is loading needs the RAM. */
+typedef struct {
+    const void* key;
+    br_uint_32 sum;
+    short w, h, tw, th;
+    int used; /* the 2D refresh that last drew it */
+    pvr_ptr_t txr;
+    pvr_poly_hdr_t hdr[2]; /* [over] */
+} hud_txr;
+typedef struct {
+    short txr, x, y, w, h, over; /* txr -1: a solid fill; -2: a line, w/h its dx/dy */
+    br_uint_32 argb;
+} hud_quad;
+static struct hud_memory {
+    br_uint_16 scratch[64 * 64]; /* a glyph or a turned map, until its texture is loaded */
+    hud_txr txr[HUD_TXRS];
+    hud_quad quad[HUD_QUADS];
+}* gHud;
+#define gHudTxr (gHud->txr)
+#define gHudQuad (gHud->quad)
+static int gHudTxrs, gHudQuads, gHudStale, gHudRefresh;
+
+/* 64x64 pixels to build a sprite in, or NULL: then the CPU draws it */
+br_uint_16* DCHudScratch(void) {
+    if (gHud == NULL && gDCRaceFrame) {
+        gHud = memalign(32, sizeof(*gHud));
+    }
+    return gHud != NULL ? gHud->scratch : NULL;
+}
+
+static int HudTexture(const void* key, const br_uint_16* src, int stride, int w, int h) {
+    static br_uint_16 line[512] __attribute__((aligned(32)));
+    pvr_poly_cxt_t cxt;
+    br_uint_32 sum = (br_uint_32)w << 16 | h;
+    int i, x, y, over, spare = -1, tw = 16, th = 8;
+
+    if (w > 512 || h > 256) {
+        return -1;
+    }
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            sum = (sum << 5 | sum >> 27) ^ src[y * stride + x];
+        }
+    }
+    for (i = 0; i < gHudTxrs; i++) {
+        if (gHudTxr[i].key != key) {
+            continue;
+        }
+        if (gHudTxr[i].sum == sum && gHudTxr[i].w == w && gHudTxr[i].h == h) {
+            gHudTxr[i].used = gHudRefresh;
+            return i;
+        }
+        /* same source, other pixels: load over it, unless already drawn now */
+        if (gHudTxr[i].used != gHudRefresh && gHudTxr[i].tw >= w && gHudTxr[i].th >= h) {
+            spare = i;
+        }
+    }
+    if (spare >= 0) {
+        i = spare;
+    } else {
+        while (tw < w) {
+            tw *= 2;
+        }
+        while (th < h) {
+            th *= 2;
+        }
+        if (gHudTxrs == HUD_TXRS || pvr_mem_available() < HUD_VRAM_KEEP + tw * th * 2) {
+            return -1;
+        }
+        i = gHudTxrs;
+        gHudTxr[i].txr = pvr_mem_malloc(tw * th * 2);
+        if (gHudTxr[i].txr == NULL) {
+            return -1;
+        }
+        gHudTxr[i].tw = tw;
+        gHudTxr[i].th = th;
+        for (over = 0; over < 2; over++) {
+            pvr_poly_cxt_txr(&cxt, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB1555 | PVR_TXRFMT_NONTWIDDLED, tw, th, gHudTxr[i].txr, PVR_FILTER_NONE);
+            cxt.depth.comparison = over ? PVR_DEPTHCMP_ALWAYS : PVR_DEPTHCMP_GEQUAL;
+            pvr_poly_compile(&gHudTxr[i].hdr[over], &cxt);
+        }
+        gHudTxrs++;
+    }
+    for (y = 0; y < h; y++) {
+        memset(line, 0, gHudTxr[i].tw * 2);
+        for (x = 0; x < w; x++) {
+            br_uint_16 p = src[y * stride + x];
+
+            if (p != 0) {
+                line[x] = 0x8000 | ((p >> 1) & 0x7fe0) | (p & 0x1f);
+            }
+        }
+        pvr_txr_load(line, (br_uint_16*)gHudTxr[i].txr + y * gHudTxr[i].tw, gHudTxr[i].tw * 2);
+    }
+    gHudTxr[i].key = key;
+    gHudTxr[i].sum = sum;
+    gHudTxr[i].w = w;
+    gHudTxr[i].h = h;
+    gHudTxr[i].used = gHudRefresh;
+    return i;
+}
+
+/* The next quad, placed at dst, or NULL. *result is what the caller returns:
+ * 0 draw with the CPU, 1 nothing else to do. */
+static int HudQuad(const br_uint_16* dst, int w, int h, int* result) {
+    int offset;
+
+    *result = 0;
+    if (!gDCRaceFrame || gDCHudBase == NULL || DCHudScratch() == NULL) {
+        return -1;
+    }
+    offset = (int)((const br_uint_8*)dst - gDCHudBase);
+    if (offset < 0 || offset >= gDCHudPitch * DC_OVERLAY_ROWS) {
+        return -1;
+    }
+    if (w <= 0 || h <= 0 || gDCHudHidden) {
+        *result = 1; /* a skipped frame repeats the kept quads */
+        return -1;
+    }
+    if (gHudStale) {
+        gHudQuads = 0;
+        gHudStale = 0;
+        gHudRefresh++;
+    }
+    if (gHudQuads == HUD_QUADS) {
+        return -1;
+    }
+    gHudQuad[gHudQuads].x = offset % gDCHudPitch / 2;
+    gHudQuad[gHudQuads].y = offset / gDCHudPitch;
+    gHudQuad[gHudQuads].w = w;
+    gHudQuad[gHudQuads].h = h;
+    return gHudQuads;
+}
+
+static int HudImage(const void* key, const br_uint_16* dst, const br_uint_16* src, int stride, int w, int h, int over) {
+    int result, t, q = HudQuad(dst, w, h, &result);
+
+    if (q < 0) {
+        return result;
+    }
+    if ((t = HudTexture(key, src, stride, w, h)) < 0) {
+        return 0;
+    }
+    gHudQuad[q].txr = t;
+    gHudQuad[q].over = over;
+    gHudQuad[q].argb = 0xffffffff;
+    gHudQuads++;
+    return 1;
+}
+
+int DCHudSprite(const br_uint_16* dst, const br_uint_16* src, int stride, int w, int h, int over) {
+    return HudImage(src, dst, src, stride, w, h, over);
+}
+
+/* BRender's 1 bit glyphs (pmmem.c copyBits), on the top layer */
+static int HudBits(void* dst, const br_uint_8* bits, int stride, int bit, int w, int h, br_uint_32 colour) {
+    br_uint_16* pixels;
+    int x, y;
+
+    if (!gDCRaceFrame || colour == 0 || w <= 0 || w > 48 || h <= 0 || h > 48 || (pixels = DCHudScratch()) == NULL) {
+        return 0;
+    }
+    for (y = 0; y < h; y++) {
+        for (x = 0; x < w; x++) {
+            int b = bit + x;
+            pixels[y * w + x] = (bits[y * stride + (b >> 3)] & (0x80 >> (b & 7))) ? colour : 0;
+        }
+    }
+    /* a texture per glyph and colour */
+    return HudImage((const void*)((uintptr_t)bits ^ (colour << 16)), dst, pixels, w, w, h, 1);
+}
+
+/* An opaque rectangle, on the lower layer so what the CPU still draws stays on
+ * top of it. Colour 0 is the overlay's transparent: that one erases, by CPU. */
+static int HudFill(void* dst, int w, int h, br_uint_32 colour) {
+    int result, q;
+
+    if (colour == 0) {
+        return 0;
+    }
+    q = HudQuad(dst, w, h, &result);
+    if (q < 0) {
+        return result;
+    }
+    gHudQuad[q].txr = -1;
+    gHudQuad[q].over = 0;
+    gHudQuad[q].argb = 0xff000000 | (colour & 0xf800) << 8 | (colour & 0x7e0) << 5 | (colour & 0x1f) << 3;
+    gHudQuads++;
+    return 1;
+}
+
+/* Points and straight lines (map arrows and blips, pixelSet, line), on the top
+ * layer. Pixels in a row become one quad. */
+static int gHudNoMerge;
+
+static int HudDot(void* dst, int w, int h, br_uint_32 colour) {
+    int before = gHudQuads, q;
+
+    if (!HudFill(dst, w, h, colour)) {
+        return 0;
+    }
+    if (gHudQuads == before) {
+        return 1; /* a skipped frame */
+    }
+    q = gHudQuads - 1;
+    gHudQuad[q].over = 1;
+    if (q > 0 && !gHudNoMerge && h == 1 && gHudQuad[q - 1].txr == -1 && gHudQuad[q - 1].over && gHudQuad[q - 1].h == 1
+        && gHudQuad[q - 1].argb == gHudQuad[q].argb && gHudQuad[q - 1].y == gHudQuad[q].y
+        && gHudQuad[q - 1].x + gHudQuad[q - 1].w == gHudQuad[q].x) {
+        gHudQuad[q - 1].w += w;
+        gHudQuads--;
+    }
+    return 1;
+}
+
+/* A slanted line from dst to dst + (dx, dy), both inside the screen */
+static int HudLine(void* dst, int dx, int dy, br_uint_32 colour) {
+    int before = gHudQuads;
+
+    int drawn;
+
+    gHudNoMerge = 1;
+    drawn = HudDot(dst, 1, 1, colour);
+    gHudNoMerge = 0;
+    if (!drawn) {
+        return 0;
+    }
+    if (gHudQuads > before) {
+        gHudQuad[gHudQuads - 1].txr = -2;
+        gHudQuad[gHudQuads - 1].w = dx;
+        gHudQuad[gHudQuads - 1].h = dy;
+    }
+    return 1;
+}
+
+/* Sends the kept quads; refreshed says the game drew its 2D in this frame. */
+static void HudPresent(HVIDEO hVideo, int refreshed) {
+    int i, j;
+
+    {
+        static int was_racing;
+        extern void DCNormalsFlush(void); /* gstored.c */
+
+        if (was_racing && !gDCRaceFrame) {
+            DCNormalsFlush();
+        }
+        was_racing = gDCRaceFrame;
+    }
+    if (!gDCRaceFrame) {
+        while (gHudTxrs > 0) {
+            pvr_mem_free(gHudTxr[--gHudTxrs].txr);
+        }
+        free(gHud);
+        gHud = NULL;
+        gHudQuads = 0;
+        return;
+    }
+    if (refreshed && gHudStale) {
+        gHudQuads = 0; /* nothing was drawn this time */
+    }
+    for (i = 0; i < gHudQuads; i++) {
+        struct {
+            pvr_poly_hdr_t hdr;
+            pvr_vertex_t v[4];
+        } *quad = DCVideoListReserve(hVideo, PVR_LIST_TR_POLY, sizeof(*quad));
+        int t = gHudQuad[i].txr;
+
+        if (quad == NULL) {
+            break;
+        }
+        if (t < 0) {
+            static pvr_poly_hdr_t fill[2]; /* [over] */
+            static int compiled;
+
+            if (!compiled) {
+                pvr_poly_cxt_t cxt;
+
+                pvr_poly_cxt_col(&cxt, PVR_LIST_TR_POLY);
+                cxt.gen.culling = PVR_CULLING_NONE; /* a line's corners turn either way */
+                cxt.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+                pvr_poly_compile(&fill[0], &cxt);
+                cxt.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+                pvr_poly_compile(&fill[1], &cxt);
+                compiled = 1;
+            }
+            quad->hdr = fill[gHudQuad[i].over];
+        } else {
+            quad->hdr = gHudTxr[t].hdr[gHudQuad[i].over];
+        }
+        for (j = 0; j < 4; j++) {
+            pvr_vertex_t* v = &quad->v[j];
+
+            v->flags = j == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v->x = gHudQuad[i].x + ((j & 1) ? gHudQuad[i].w : 0);
+            v->y = gHudQuad[i].y + ((j & 2) ? gHudQuad[i].h : 0);
+            /* later ones on top; the lower layer stays behind the overlay */
+            v->z = (gHudQuad[i].over ? DC_Z_OVERLAY : DC_Z_OVERLAY / 2) + i;
+            if (t == -2) { /* one pixel wide across the longer axis */
+                int dx = gHudQuad[i].w, dy = gHudQuad[i].h, wide = abs(dx) >= abs(dy);
+
+                v->x = gHudQuad[i].x + ((j & 1) ? dx : 0) + ((j & 2) && !wide ? 1 : 0);
+                v->y = gHudQuad[i].y + ((j & 2) && wide ? 1 : 0) + ((j & 1) ? dy : 0);
+            }
+            v->u = (t >= 0 && (j & 1)) ? (float)gHudQuad[i].w / gHudTxr[t].tw : 0.0f;
+            v->v = (t >= 0 && (j & 2)) ? (float)gHudQuad[i].h / gHudTxr[t].th : 0.0f;
+            v->argb = gHudQuad[i].argb;
+            v->oargb = 0;
+        }
+        DCVideoListCommit(hVideo, PVR_LIST_TR_POLY, sizeof(*quad));
+    }
+    gHudStale = 1; /* the next sprite drawn starts a new set */
+}
+
 void DCVideoPresent(HVIDEO hVideo) {
     struct {
         pvr_poly_hdr_t hdr;
@@ -526,6 +871,8 @@ void DCVideoPresent(HVIDEO hVideo) {
         }
         DCVideoListCommit(hVideo, list, sizeof(*quad));
     }
+    HudPresent(hVideo, !gDCHudHidden);
+    gDCRaceFrame = 0;
     pvr_scene_finish();
     hVideo->hudSkip = keyed && !hVideo->hudSkip;
     gDCHudHidden = hVideo->hudSkip;

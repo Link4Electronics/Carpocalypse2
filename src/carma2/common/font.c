@@ -4329,6 +4329,17 @@ void C2_HOOK_FASTCALL DRPixelmapText(br_pixelmap* pPixelmap, int pX, int pY, con
                 if (x1 > font_pm->width - fx_base) x1 = font_pm->width - fx_base;
                 if (y1 > pPixelmap->height - pY) y1 = pPixelmap->height - pY;
                 if (y1 > font_pm->height - fy_base) y1 = font_pm->height - fy_base;
+#ifdef __DREAMCAST__
+                {
+                    extern int DCHudSprite(const br_uint_16* dst, const br_uint_16* src, int stride, int w, int h, int over); /* dcrend/video.c */
+
+                    if (DCHudSprite((br_uint_16*)((br_uint_8*)pPixelmap->pixels + (pY + y0) * pPixelmap->row_bytes) + pX + x0,
+                            (const br_uint_16*)font_pm->pixels + (fy_base + y0) * font_stride + fx_base + x0, font_stride, x1 - x0, y1 - y0, 1)) {
+                        pX += char_w + pFont->spacing;
+                        continue;
+                    }
+                }
+#endif
                 DCHudDirty((br_uint_8*)pPixelmap->pixels + (pY + y0) * pPixelmap->row_bytes + (pX + x0) * 2, x1 - x0, y1 - y0);
                 for (y = y0; y < y1; y++) {
                     const br_uint_16* src = (const br_uint_16*)font_pm->pixels + (fy_base + y) * font_stride + fx_base;

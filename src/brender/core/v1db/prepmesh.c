@@ -807,6 +807,9 @@ static void DropUserIndices(br_model* model) {
  * without an array. Only car models have their colours changed (spark.c). */
 br_colour gDCWhite_vertex_colours[1] = { 0xffffffff };
 
+/* set by dcrend/gstored.c: a model's vertices moved, so their normals are stale */
+void (*gDCNormalsDirty)(const void* vertices);
+
 /* For a model whose faces and vertices the game freed after preparing it as
  * updateable (DodgyModelUpdate): the user indices (the tail of the block) only
  * lead to those faces, and all-white vertex colours (WhitenVertexRGB) say
@@ -1293,6 +1296,11 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateFaceNormals(v11model* v11m) {
     int f;
     v11face* fp;
 
+#ifdef __DREAMCAST__
+    for (g = 0; gDCNormalsDirty != NULL && g < v11m->ngroups; g++) {
+        gDCNormalsDirty(v11m->groups[g].vertices);
+    }
+#endif
     for (g = 0; g < v11m->ngroups; g++) {
         for (f = 0; f < v11m->groups[g].nfaces; f++) {
             fp = &v11m->groups[g].faces[f];
@@ -1398,6 +1406,11 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
     fmt_vertex* vp;
     br_vector3* normals;
 
+#ifdef __DREAMCAST__
+    for (g = 0; gDCNormalsDirty != NULL && g < v11m->ngroups; g++) {
+        gDCNormalsDirty(v11m->groups[g].vertices);
+    }
+#endif
 #ifndef __DREAMCAST__
     for (g = 0; g < v11m->ngroups; g++) {
         normals = BrScratchAllocate(v11m->groups[g].nvertices * sizeof(br_vector3));

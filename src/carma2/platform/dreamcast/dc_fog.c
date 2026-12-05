@@ -20,11 +20,44 @@ static const float kTune_step[T_COUNT] = { 1, 1, 1, 1, 0.5f, 0.5f, 0.05f, 0.1f }
 static const float kTune_min[T_COUNT] = { 0, 0, 0, 0, 0.5f, 1, 0, 0.005f };
 static const float kTune_max[T_COUNT] = { 255, 255, 255, 255, 400, 800, 1, 200 };
 
-/* pToggle flips the tuner, pSel moves the selection, pAdjust (+1/-1, times pMult) changes it, pReset goes back to the level's values */
+/* The second page of the same combination: how far each level of detail reaches, as a
+ * multiple of the retail draw distance. LOD0 is the full detail, LOD1 the whole view
+ * (the far models between both). Kept while the page is closed. */
+extern float gDCLod0Mult, gDCLodMult; /* graphics.c */
+static int gDist_on, gDist_sel;
+
+static void DistanceAdjust(int pSel, int pAdjust, int pReset) {
+    float* v;
+
+    if (pReset) {
+        gDCLod0Mult = 1.0f;
+        gDCLodMult = 2.0f;
+    }
+    gDist_sel = (gDist_sel + pSel + 2) % 2;
+    v = gDist_sel == 0 ? &gDCLod0Mult : &gDCLodMult;
+    *v += pAdjust * 0.25f;
+    *v = *v < 0.5f ? 0.5f : *v > 6.0f ? 6.0f : *v;
+}
+
+/* pToggle goes off -> fog -> distances -> off, pSel moves the selection, pAdjust (+1/-1, times pMult) changes it, pReset goes back to the level's values */
 void DCFogTuneEdit(int pToggle, int pSel, int pAdjust, int pReset, float pMult) {
     if (pToggle) {
-        gTune_on = !gTune_on;
+        if (gTune_on) {
+            gTune_on = 0;
+            gDist_on = 1;
+        } else if (gDist_on) {
+            gDist_on = 0;
+        } else {
+            gTune_on = 1;
+        }
         gTune_set = 0;
+        gTune_gen++;
+        return;
+    }
+    if (gDist_on) {
+        DistanceAdjust(pSel, pAdjust, pReset);
+        gTune_gen++;
+        return;
     }
     if (pReset) {
         gTune_set = 0;
@@ -65,6 +98,15 @@ void DCFogTuneApply(int* pColour, float* pStart, float* pEnd) {
 
 /* Row pRow of the on-screen list, 0 when there are no more (or the tuner is off). */
 int DCFogTuneLine(int pRow, char* pOut, int pSize) {
+    if (gDist_on) {
+        if (pRow == 0) {
+            snprintf(pOut, pSize, "DISTANCIA L+R: Y sale X base");
+        } else if (pRow <= 2) {
+            snprintf(pOut, pSize, "%c%s x%.2f", pRow - 1 == gDist_sel ? '>' : ' ', pRow == 1 ? "LOD0 detalle" : "LOD1 vista",
+                pRow == 1 ? gDCLod0Mult : gDCLodMult);
+        }
+        return pRow <= 2;
+    }
     if (!gTune_on || pRow > T_COUNT) {
         return 0;
     }

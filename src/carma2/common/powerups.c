@@ -772,12 +772,12 @@ void C2_HOOK_FASTCALL InitRepulseEffects(void) {
             model->faces[j].vertices[2] = j + 1 - model->nvertices / 2;
         }
         for (j = 0; j < model->nvertices / 2; j++) {
-            model->vertices[j].p.v[0] = (float) (j % 2);
-            model->vertices[j].p.v[1] = 0.f;
+            model->vertices[j].map.v[0] = (float) (j % 2);
+            model->vertices[j].map.v[1] = 0.f;
         }
         for (j = model->nvertices / 2; j < model->nvertices; j++) {
-            model->vertices[j].p.v[0] = (float) (j % 2);
-            model->vertices[j].p.v[1] = 1.f;
+            model->vertices[j].map.v[0] = (float) (j % 2);
+            model->vertices[j].map.v[1] = 1.f;
         }
         link->actor->model = model;
         link->actor->render_style = BR_RSTYLE_FACES;

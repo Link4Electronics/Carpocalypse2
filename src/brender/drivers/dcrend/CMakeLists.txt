@@ -72,5 +72,6 @@ c2_dc_asm(dcrend DCMatrix4Mul34 sh4/emit.S)
 c2_dc_asm(dcrend DCFrustumTest sh4/bounds.S)
 c2_dc_asm(dcrend DCMatrix34Mul sh4/emit.S)
 c2_dc_asm(dcrend DCFillKeyBlocks sh4/scan.S)
+c2_dc_asm(dcrend DCLightVertices sh4/light.S)
 
 add_library(BRender::Drivers::DCRend ALIAS dcrend)

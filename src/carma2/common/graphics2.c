@@ -1281,6 +1281,15 @@ void C2_NAKED C2_HOOK_FASTCALL DRPixelmapRectangleMaskedCopy(br_pixelmap* pDest,
                 source_row_wrap += x_delta;
                 dest_row_wrap += x_delta;
             }
+#ifdef __DREAMCAST__
+            {
+                extern int DCHudSprite(const br_uint_16* dst, const br_uint_16* src, int stride, int w, int h, int over); /* dcrend/video.c */
+
+                if (DCHudSprite(dest_ptr, source_ptr, pSource->row_bytes / 2, pWidth, pHeight, 1)) {
+                    return;
+                }
+            }
+#endif
             DCHudDirty(dest_ptr, pWidth, pHeight);
             for (y = 0; y < pHeight; y++) {
 #ifdef __DREAMCAST__

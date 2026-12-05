@@ -12,6 +12,23 @@ $python = Get-Command python -All -ErrorAction SilentlyContinue | ForEach-Object
 $env:PATH = "$Sdk\mingw64\bin;$Sdk\usr\bin;$env:PATH" # runtime DLLs of the SDK tools
 function Invoke-Tool($exe) { & $exe @args; if ($LASTEXITCODE) { throw "$exe failed ($LASTEXITCODE)" } }
 
+# Runs one python script per job, as many at once as there are processors.
+function Invoke-Parallel($jobs) {
+    $running = @()
+    foreach ($job in @($jobs) + @($null)) {
+        while ($running.Count -and ($null -eq $job -or $running.Count -ge [Environment]::ProcessorCount)) {
+            $running[0].Process.WaitForExit()
+            if ($running[0].Process.ExitCode) { throw "$($running[0].Name) failed ($($running[0].Process.ExitCode))" }
+            $running = @($running | Select-Object -Skip 1)
+        }
+        if ($null -eq $job) { continue }
+        $line = ($job | ForEach-Object { "`"$_`"" }) -join ' '
+        $process = Start-Process $python -ArgumentList "-I $line" -NoNewWindow -PassThru
+        $null = $process.Handle # without it ExitCode stays empty
+        $running += @{ Process = $process; Name = $line }
+    }
+}
+
 # Assembly that only a real console rejects (no disc with it).
 if ($python) { Invoke-Tool $python -I "$PSScriptRoot\tools\dreamcast\slotcheck.py" "$PSScriptRoot\src" }
 else { Write-Warning 'No Python: the SH4 delay slot check was skipped' }
@@ -59,10 +76,10 @@ try {
     }
     # far models of the tracks' columns, drawn where the world reaches past the retail distance (lod.py)
     if ($python) {
-        foreach ($race in Get-ChildItem "$staged\RACES\*.TWT") {
+        $races = @(Get-ChildItem "$staged\RACES\*.TWT")
+        Invoke-Parallel @($races | ForEach-Object { , @("$PSScriptRoot/tools/dreamcast/lod.py", '--gen', $_.FullName, "$($_.FullName).far") })
+        foreach ($race in $races) {
             $far = "$($race.FullName).far"
-            & $python -I "$PSScriptRoot/tools/dreamcast/lod.py" --gen $race.FullName $far
-            if ($LASTEXITCODE) { throw "lod.py failed on $($race.Name)" }
             if (Test-Path $far) { Move-Item $far $race.FullName -Force }
         }
     }

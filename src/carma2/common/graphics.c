@@ -48,6 +48,8 @@
 
 #ifdef __DREAMCAST__
 extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+extern int (*gDCHudDot)(void* dst, int w, int h, br_uint_32 colour);
+extern int DCHudSprite(const br_uint_16* dst, const br_uint_16* src, int stride, int w, int h, int over); /* dcrend/video.c */
 #else
 #define DCHudDirty(first, w, h) ((void)0)
 #endif
@@ -4998,6 +5000,7 @@ extern float gDCSizeCull; /* dcrend/video.c */
 /* How many times the retail draw distance the world reaches (yon and depth cue); what lies beyond
  * the retail distance is drawn with the far models of the track (brucetrk.c). 1 = as the retail game. */
 float gDCLodMult = 2.0f;
+float gDCLod0Mult = 1.0f; /* full detail reach; both are tuned in game (dc_fog.c) */
 extern float gDCFarDist2; /* brucetrk.c */
 extern br_scalar gYon_factor;
 #ifdef CARPOCALYPSE2_DC_LODTEST
@@ -5186,11 +5189,11 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
     DCLodFrameBegin(gDCTrackReach);
 #endif
     gDCFarDist2 = 0.0f;
-    if (gDCLodMult != 1.0f) {
-        gDCFarDist2 = gDCTrackReach * gDCTrackReach;
-        gDCTrackReach *= gDCLodMult;
-        camera_data->yon_z *= gDCLodMult;
+    if (gDCLodMult > gDCLod0Mult) { /* far models beyond LOD0's reach */
+        gDCFarDist2 = gDCTrackReach * gDCLod0Mult * gDCTrackReach * gDCLod0Mult;
     }
+    gDCTrackReach *= gDCLodMult;
+    camera_data->yon_z *= gDCLodMult;
     DCStartWorldFog();
     {
         static float last_reach; /* one line per level or setting, on the serial console */
@@ -5206,6 +5209,11 @@ void C2_NAKED C2_HOOK_FASTCALL DoARenderPass(br_matrix34* pMat34, br_actor* pCam
         }
     }
     gDCWorldPass = 1;
+    {
+        extern int gDCRaceFrame; /* dcrend/video.c */
+
+        gDCRaceFrame = 1;
+    }
     gDCSizeCull = 1.5f;
 #endif
     BrZbsSceneRenderBegin(gUniverse_actor, pCamera, pColour, pDepth);
@@ -5890,11 +5898,19 @@ void C2_NAKED C2_HOOK_FASTCALL DrawMapSmallBlip(br_pixelmap* pScreen, tU32 pTime
         if (gMap_view == 2) {
             PossibleLock(1);
         }
+#ifdef __DREAMCAST__
+        if (pScreen->type == BR_PMT_RGB_565 && gDCHudDot != NULL
+            && gDCHudDot((br_uint_16*)pScreen->pixels + (int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0], 1, 1,
+                PaletteEntry16Bit(gRender_palette, pColour))) {
+        } else
+#endif
+        {
         DCHudDirty((br_uint_16*)pScreen->pixels + (int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0], 1, 1);
         if (gBack_screen->type == BR_PMT_INDEX_8) {
             ((br_uint_8*)pScreen->pixels)[(int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0]] = pColour;
         } else {
             ((br_uint_16*)pScreen->pixels)[(int)map_pos.v[1] * pScreen->row_bytes + (int)map_pos.v[0]] = PaletteEntry16Bit(gRender_palette, pColour);
+        }
         }
         if (gMap_view == 2) {
             PossibleUnlock(1);
@@ -6106,8 +6122,10 @@ void C2_NAKED C2_HOOK_FASTCALL DrawArrow(br_pixelmap* pScreen, br_uint_32 pArrow
                     br_uint_16* p = (br_uint_16*)((br_uint_8*)pScreen->pixels + (pScreen->base_y + py) * pScreen->row_bytes)
                         + pScreen->base_x + px;
 
-                    *p = (br_uint_16)colour;
-                    DCHudDirty(p, 1, 1);
+                    if (gDCHudDot == NULL || !gDCHudDot(p, 1, 1, (br_uint_16)colour)) {
+                        *p = (br_uint_16)colour;
+                        DCHudDirty(p, 1, 1);
+                    }
                 }
                 continue;
             }
@@ -7101,6 +7119,26 @@ void C2_NAKED C2_HOOK_FASTCALL DR16BitPixelmapRotatedAndFeatheredCopy(br_matrix2
     height_half = (float)pSrc_height * 0.5;
     base_x = -(pMat->m[0][0] * (float)width_div_2);
     base_y = -(pMat->m[1][0] * (float)width_div_2);
+#ifdef __DREAMCAST__
+    /* the minimap: rotate into a scratch picture and send it as a sprite, under
+     * the arrows. ponytail: still rotated by the CPU, a rotated PVR quad needs
+     * the whole map in VRAM */
+    if (width_div_2 > 0 && width_div_2 <= 32 && height_div_2 > 0 && height_div_2 <= 32) {
+        extern br_uint_16* DCHudScratch(void); /* dcrend/video.c */
+        tU16* turned = DCHudScratch();
+
+        for (dy = -height_div_2; turned != NULL && dy < height_div_2; dy++) {
+            tDC_rotate_row r = { base_x - pMat->m[0][1] * (float)dy + src_x0, pMat->m[1][1] * (float)dy - base_y + height_half + src_y0,
+                pMat->m[0][0], pMat->m[1][0], pSrc->row_bytes, 2 * width_div_2 };
+
+            DCRotateRow(turned + (dy + height_div_2) * 2 * width_div_2, (const br_uint_16*)pSrc->pixels + width_div_2, &r);
+        }
+        if (turned != NULL && DCHudSprite((tU16*)((tU8*)pDest->pixels + pDest_y * pDest->row_bytes) + pDest_x, turned,
+                2 * width_div_2, 2 * width_div_2, 2 * height_div_2, 0)) {
+            return;
+        }
+    }
+#endif
     DCHudDirty((tU8*)pDest->pixels + pDest_y * pDest->row_bytes + pDest_x * 2, 2 * width_div_2, 2 * height_div_2);
     for (dy = -height_div_2; dy < height_div_2; dy++) {
         float dyf = (float)dy;

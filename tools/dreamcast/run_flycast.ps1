@@ -6,7 +6,7 @@
 #
 # -Hidden runs Flycast on a desktop of its own that is never shown, so that
 # it neither takes the focus nor covers the screen; only the serial log is of
-# use then (no keys, no screenshots). The [frame] times are the Dreamcast's
+# use then (and the screenshots of -Shots). The [frame] times are the Dreamcast's
 # own, so they hold even if Windows runs the hidden game slower.
 param(
     [string]$Cdi = 'build-dc\carpocalypse2.cdi',
@@ -23,6 +23,9 @@ param(
     # Stops as soon as the serial log matches this regular expression (an
     # error, say), instead of waiting out -Seconds.
     [string]$StopOn = '',
+    # Seconds after the start at which a hidden run presses F12 (Flycast's
+    # screenshot, saved under Pictures\Screenshots).
+    [int[]]$Shots = @(),
     # Where a hidden run sends its sound: a device nobody listens to, so that
     # the sound still runs at its full volume. An SDL audio device name.
     [string]$AudioDevice = 'Realtek Digital Output (Realtek(R) Audio)'
@@ -118,10 +121,34 @@ public static class HiddenDesk {
   static extern bool CreateProcess(string app, string cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags,
     IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  delegate bool EnumProc(IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desk, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool SetThreadDesktop(IntPtr desk);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr w, uint msg, IntPtr wp, IntPtr lp);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr w);
+  static IntPtr desk;
+  // Presses a key in the game's window; only a thread of that desktop can.
+  public static void Key(int pid, int vk, int scan) {
+    var t = new System.Threading.Thread(() => {
+      SetThreadDesktop(desk);
+      EnumDesktopWindows(desk, (w, l) => {
+        uint p; GetWindowThreadProcessId(w, out p);
+        if (p == pid && IsWindowVisible(w)) {
+          PostMessage(w, 0x100, (IntPtr)vk, (IntPtr)(1 | (scan << 16)));
+          System.Threading.Thread.Sleep(120);
+          PostMessage(w, 0x101, (IntPtr)vk, (IntPtr)unchecked((int)(0xC0000001u | (uint)(scan << 16))));
+        }
+        return true;
+      }, IntPtr.Zero);
+    });
+    t.Start(); t.Join();
+  }
   // The desktop handle stays open: the desktop lives while this script or
   // the game uses it.
   public static int Start(string desktop, string app, string args, string dir) {
-    if (CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero) == IntPtr.Zero)
+    desk = CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
+    if (desk == IntPtr.Zero)
       throw new Win32Exception();
     var si = new STARTUPINFO(); si.cb = Marshal.SizeOf(si); si.lpDesktop = desktop;
     PROCESS_INFORMATION pi;
@@ -170,8 +197,13 @@ if (-not $Hidden) {
 }
 
 $deadline = $logStart.AddSeconds($Seconds)
+$shotAt = 0
 while (-not $proc.HasExited -and (Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 500
+    if ($Hidden -and $shotAt -lt $Shots.Count -and ((Get-Date) - $logStart).TotalSeconds -ge $Shots[$shotAt]) {
+        [HiddenDesk]::Key($proc.Id, 0x7B, 0x58)
+        $shotAt++
+    }
     if ($StopOn -ne '' -and (Test-Path $outPath)) {
         $text = try { [IO.File]::ReadAllText($outPath) } catch { '' }
         if ($text -match $StopOn) {

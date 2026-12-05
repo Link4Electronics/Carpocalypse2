@@ -11,6 +11,7 @@
  * there, a group's colour is constant unless the surface is prelit.
  */
 #include <malloc.h>
+#include <string.h>
 #include <stdlib.h>
 #include "drv.h"
 
@@ -404,6 +405,173 @@ static void PolyHeader(pvr_poly_hdr_t* hdr, pvr_list_t list, const br_buffer_sto
 unsigned gDCStat[3]; /* groups, vertices, faces drawn (dc_lodtest.c) */
 #endif
 
+/*
+ * Vertex normals of lit groups, which the compact vertex format has no room for:
+ * the sum of the face normals as 3 signed bytes, computed when a group is first
+ * drawn and kept until the race ends. A model whose vertices move (a dent) has
+ * its groups computed again (prepmesh.c calls NormalsDirty).
+ *
+ * shortcut: a fixed open-addressed table; groups past it are drawn unlit.
+ */
+#define NORMAL_SLOTS 1024 /* power of two; cars only, 16 bytes each */
+#define NORMAL_PROBES 16
+
+extern void (*gDCNormalsDirty)(const void* vertices); /* core/v1db/prepmesh.c */
+
+static struct dc_normals {
+    const void* vertices;
+    const void* faces;
+    br_int_8* n;
+    br_uint_16 nvertices, stale;
+}* gNormals; /* made when a lit car is first drawn, gone with the race */
+unsigned gDCNormalBytes;
+
+static unsigned NormalSlot(const void* vertices) {
+    return ((br_uint_32)(uintptr_t)vertices >> 2) * 2654435761u >> 22; /* 10 bits */
+}
+
+static void NormalsDirty(const void* vertices) {
+    unsigned i, at = NormalSlot(vertices);
+
+    for (i = 0; gNormals != NULL && i < NORMAL_PROBES; i++, at = (at + 1) & (NORMAL_SLOTS - 1)) {
+        if (gNormals[at].vertices == vertices) {
+            gNormals[at].stale = 1;
+        }
+    }
+}
+
+/* leaving a race: its models are gone */
+void DCNormalsFlush(void) {
+    int i;
+
+    for (i = 0; gNormals != NULL && i < NORMAL_SLOTS; i++) {
+        free(gNormals[i].n);
+    }
+    free(gNormals);
+    gNormals = NULL;
+    gDCNormalBytes = 0;
+}
+
+static const br_int_8* GroupNormals(const struct v11group* group) {
+    unsigned i, at = NormalSlot(group->vertices);
+    float* sum;
+    br_int_8* n;
+    int f, k;
+
+    if (gNormals == NULL && (gNormals = calloc(NORMAL_SLOTS, sizeof(*gNormals))) == NULL) {
+        return NULL;
+    }
+    for (i = 0; i < NORMAL_PROBES; i++, at = (at + 1) & (NORMAL_SLOTS - 1)) {
+        if (gNormals[at].vertices == NULL
+            || (gNormals[at].vertices == group->vertices && gNormals[at].faces == group->faces
+                && gNormals[at].nvertices == group->nvertices)) {
+            break;
+        }
+    }
+    if (i == NORMAL_PROBES) {
+        return NULL;
+    }
+    if (gNormals[at].vertices != NULL && !gNormals[at].stale) {
+        return gNormals[at].n;
+    }
+    sum = calloc(group->nvertices, 3 * sizeof(float));
+    n = gNormals[at].n != NULL ? gNormals[at].n : malloc(group->nvertices * 4);
+    if (sum == NULL || n == NULL) {
+        free(sum);
+        if (gNormals[at].n == NULL) {
+            free(n);
+        }
+        return NULL;
+    }
+    for (f = 0; f < group->nfaces; f++) {
+        br_vector4 plane = V11FacePlane(&group->faces[f]);
+
+        for (k = 0; k < 3; k++) {
+            float* s = sum + 3 * group->faces[f].vertices[k];
+
+            s[0] += plane.v[0];
+            s[1] += plane.v[1];
+            s[2] += plane.v[2];
+        }
+    }
+    for (f = 0; f < group->nvertices; f++) {
+        const float* s = sum + 3 * f;
+        float len = __builtin_sqrtf(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+        float scale = len > 0.0f ? 127.0f / len : 0.0f;
+
+        for (k = 0; k < 3; k++) {
+            n[4 * f + k] = (br_int_8)(s[k] * scale);
+        }
+        n[4 * f + 3] = 0;
+    }
+    free(sum);
+    if (gNormals[at].n == NULL) {
+        gDCNormalBytes += group->nvertices * 4;
+    }
+    gNormals[at].vertices = group->vertices;
+    gNormals[at].faces = group->faces;
+    gNormals[at].nvertices = group->nvertices;
+    gNormals[at].stale = 0;
+    gNormals[at].n = n;
+    gDCNormalsDirty = NormalsDirty;
+    return n;
+}
+
+/* the constants of one light, as sh4/light.S reads them */
+typedef struct {
+    float dir[4], scale[3], ambient[3], top;
+    br_uint_32 alpha;
+} dc_light_k;
+
+void DCLightVertices(br_uint_32* argb, const br_int_8* normals, int n, const dc_light_k* k);
+
+#ifndef C2_ASM_DCLightVertices
+void DCLightVertices(br_uint_32* argb, const br_int_8* normals, int n, const dc_light_k* k) {
+    for (; n > 0; n--, normals += 4, argb += 8) {
+        float d = normals[0] * k->dir[0] + normals[1] * k->dir[1] + normals[2] * k->dir[2];
+        br_uint_32 c = 0;
+        int i;
+
+        d = d > 0.0f ? d : 0.0f;
+        for (i = 0; i < 3; i++) {
+            float v = d * k->scale[i] + k->ambient[i];
+
+            c = c << 8 | (br_uint_32)(v < k->top ? v : k->top);
+        }
+        *argb = k->alpha | c;
+    }
+}
+#endif
+
+/* BRender 1.x lighting of one vertex: ambient plus the directional lights. */
+typedef struct {
+    float dir[MAX_STATE_LIGHTS][3]; /* in model space, scaled to the light's strength */
+    float rgb[MAX_STATE_LIGHTS][3];
+    int count;
+    float ambient[3], base[3];
+} dc_lights;
+
+static br_uint_32 LightVertex(const dc_lights* l, const br_int_8* n, br_uint_32 alpha_bits) {
+    float c[3] = { l->ambient[0], l->ambient[1], l->ambient[2] };
+    int i;
+
+    for (i = 0; i < l->count; i++) {
+        float d = n[0] * l->dir[i][0] + n[1] * l->dir[i][1] + n[2] * l->dir[i][2];
+
+        if (d > 0.0f) {
+            c[0] += d * l->rgb[i][0];
+            c[1] += d * l->rgb[i][1];
+            c[2] += d * l->rgb[i][2];
+        }
+    }
+    return alpha_bits | (PackColour(0.0f, c[0] * l->base[0], c[1] * l->base[1], c[2] * l->base[2]) & 0x00ffffff);
+}
+
+#define DC_VERTEX_LIGHTING 1
+/* shortcut: only car materials (ambient 0.6) are lit. The scenery (ambient 0.1-0.3) came out
+ * far darker than the 3dfx captures; find out how retail lights it before widening this. */
+#define DC_LIT_MIN_KA 0.5f
+
 void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_groupinfo* groupinfo) {
     state_cache* cache = &renderer->state.cache;
     state_stack* state = renderer->state.current;
@@ -437,6 +605,8 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     const br_vector4* planes[BR_MAX_CLIP_PLANES];
     int nplanes;
     int f;
+    const br_int_8* normals = NULL;
+    dc_lights lights;
 
     (void)self;
     /* A far column (brucetrk.c DCFarPrepare): the group's first faces and vertices
@@ -513,6 +683,46 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
                 r = sr;
                 g = sg;
                 b = sb;
+            }
+        }
+        if (DC_VERTEX_LIGHTING && lighting && !prelit && surf != NULL && surf->ka >= DC_LIT_MIN_KA && cache->scene.num_lights != 0
+            && (normals = GroupNormals(group)) != NULL) {
+            const br_matrix34* m = &state->matrix.model_to_view;
+            int i, j;
+
+            lights.count = 0;
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = surf->ka;
+            lights.base[0] = model.disable_texture ? sr * sr : 1.0f; /* as the constant colour below */
+            lights.base[1] = model.disable_texture ? sg * sg : 1.0f;
+            lights.base[2] = model.disable_texture ? sb * sb : 1.0f;
+            for (i = 0; i < (int)cache->scene.num_lights; i++) {
+                const shader_data_light* light = &cache->scene.lights[i];
+                float v[3], len;
+
+                if (light->colour.v[3] != 0.0f) { /* ambient */
+                    for (j = 0; j < 3; j++) {
+                        lights.ambient[j] += surf->ka * light->iclq.v[0] * light->colour.v[j];
+                    }
+                    continue;
+                }
+                if (light->position.v[3] != 0.0f) {
+                    continue; /* point and spot lights: not done */
+                }
+                /* view to model: the transpose of the rotation, for a unit vector */
+                for (j = 0; j < 3; j++) {
+                    v[j] = m->m[j][0] * light->direction.v[0] + m->m[j][1] * light->direction.v[1]
+                        + m->m[j][2] * light->direction.v[2];
+                }
+                len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                if (len <= 0.0f) {
+                    continue;
+                }
+                len = surf->kd * light->iclq.v[0] / (len * 127.0f);
+                for (j = 0; j < 3; j++) {
+                    lights.dir[lights.count][j] = v[j] * len;
+                    lights.rgb[lights.count][j] = light->colour.v[j];
+                }
+                lights.count++;
             }
         }
         if (model.disable_texture) { /* the "texture" of an untextured face is the surface colour */
@@ -611,7 +821,23 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
 
         proj = (pvr_vertex_t*)(((uintptr_t)(clip + group->nvertices) + 31) & ~(uintptr_t)31);
         DCProjectVertices(proj, clip, group->vertices, group->nvertices, &p);
-        if (prelit) {
+        if (normals != NULL && lights.count == 1) {
+            dc_light_k k;
+
+            for (i = 0; i < 3; i++) {
+                k.dir[i] = lights.dir[0][i];
+                k.scale[i] = lights.rgb[0][i] * lights.base[i] * 255.0f;
+                k.ambient[i] = lights.ambient[i] * lights.base[i] * 255.0f;
+            }
+            k.dir[3] = 0.0f;
+            k.top = 255.0f;
+            k.alpha = alpha_bits;
+            DCLightVertices(&proj[0].argb, normals, group->nvertices, &k);
+        } else if (normals != NULL) {
+            for (i = 0; i < group->nvertices; i++) {
+                proj[i].argb = LightVertex(&lights, normals + 4 * i, alpha_bits);
+            }
+        } else if (prelit) {
             if (group->vertex_colours == gDCWhite_vertex_colours) {
                 for (i = 0; i < group->nvertices; i++) {
                     proj[i].argb = alpha_bits | 0x00ffffff;
@@ -673,7 +899,8 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
             tri[k].u = sv->map.v[0] * mu + sv->map.v[1] * mv + mtu;
             tri[k].v = sv->map.v[0] * nu + sv->map.v[1] * nv + mtv;
             tri[k].argb = prelit ? (alpha_bits | (group->vertex_colours == gDCWhite_vertex_colours ? 0x00ffffff
-                : group->vertex_colours[i] & 0x00ffffff)) : argb;
+                : group->vertex_colours[i] & 0x00ffffff))
+                : normals != NULL ? LightVertex(&lights, normals + 4 * i, alpha_bits) : argb;
         }
         out += nplanes == 0 ? EmitTriangle(out, tri, &view)
                             : EmitClippedTriangle(out, tri, planes, nplanes, &view);

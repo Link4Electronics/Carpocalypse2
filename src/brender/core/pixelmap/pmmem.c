@@ -150,6 +150,11 @@ extern void C2_HOOK_CDECL pm_mem_copy_bits();
 br_uint_32 gDCHudDirty[480][2];
 const br_uint_8* gDCHudBase;
 int gDCHudPitch;
+/* the driver's PVR quads for BRender's text and fills; 0 = draw here */
+int (*gDCHudBits)(void* dst, const br_uint_8* bits, int stride, int bit, int w, int h, br_uint_32 colour);
+int (*gDCHudFill)(void* dst, int w, int h, br_uint_32 colour);
+int (*gDCHudDot)(void* dst, int w, int h, br_uint_32 colour); /* top layer */
+int (*gDCHudLine)(void* dst, int dx, int dy, br_uint_32 colour);
 
 void DCHudDirty(const void* first, int w, int h) {
     int offset, x, y, x1;
@@ -1832,6 +1837,13 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_rectangleFill(br_devic
         return 0;
     }
 
+#ifdef __DREAMCAST__
+    if (gDCHudFill != NULL && self->pm_type == BR_PMT_RGB_565
+        && gDCHudFill((br_uint_8*)self->pm_pixels + (self->pm_base_y + arect.y) * self->pm_row_bytes + (self->pm_base_x + arect.x) * 2,
+            arect.w, arect.h, colour)) {
+        return 0;
+    }
+#endif
     DirtyRect(self, arect.x, arect.y, arect.w, arect.h);
     bytes = pmTypeInfo[self->pm_type].bits >> 3;
     if (arect.w == self->pm_width
@@ -2077,6 +2089,12 @@ br_error C2_HOOK_CDECL _M_br_device_pixelmap_mem_pixelSet(br_device_pixelmap* se
     if (PixelmapPointClip(&ap, p, (br_pixelmap*)self) == BR_CLIP_REJECT) {
         return 0;
     }
+#ifdef __DREAMCAST__
+    if (gDCHudDot != NULL && self->pm_type == BR_PMT_RGB_565
+        && gDCHudDot((br_uint_8*)self->pm_pixels + (self->pm_base_y + ap.y) * self->pm_row_bytes + (self->pm_base_x + ap.x) * 2, 1, 1, colour)) {
+        return 0;
+    }
+#endif
     DirtyRect(self, ap.x, ap.y, 1, 1);
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     pm_mem_set_colour((br_uint_8*)self->pm_pixels + (self->pm_base_y + ap.y) * self->pm_row_bytes + (self->pm_base_x + ap.x) * bytes, self->pm_pixels_qualifier, bytes, colour);
@@ -2093,6 +2111,20 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_line(br_device_pixelma
         int x1 = (s->x < e->x ? e->x : s->x) + self->pm_origin_x;
         int y1 = (s->y < e->y ? e->y : s->y) + self->pm_origin_y;
 
+        /* fully inside: a quad. Clipped ones stay on the CPU. */
+        if (gDCHudLine != NULL && self->pm_type == BR_PMT_RGB_565 && x0 != x1 && y0 != y1
+            && x0 >= 0 && y0 >= 0 && x1 < self->pm_width && y1 < self->pm_height
+            && gDCHudLine((br_uint_8*)self->pm_pixels + (self->pm_base_y + s->y + self->pm_origin_y) * self->pm_row_bytes
+                    + (self->pm_base_x + s->x + self->pm_origin_x) * 2,
+                e->x - s->x, e->y - s->y, colour)) {
+            return 0;
+        }
+        if (gDCHudDot != NULL && self->pm_type == BR_PMT_RGB_565 && (x0 == x1 || y0 == y1)
+            && x0 >= 0 && y0 >= 0 && x1 < self->pm_width && y1 < self->pm_height
+            && gDCHudDot((br_uint_8*)self->pm_pixels + (self->pm_base_y + y0) * self->pm_row_bytes + (self->pm_base_x + x0) * 2,
+                x1 - x0 + 1, y1 - y0 + 1, colour)) {
+            return 0;
+        }
         x0 = x0 < 0 ? 0 : x0;
         y0 = y0 < 0 ? 0 : y0;
         x1 = x1 >= self->pm_width ? self->pm_width - 1 : x1;
@@ -4292,6 +4324,13 @@ br_error C2_NAKED C2_HOOK_CDECL _M_br_device_pixelmap_mem_copyBits(br_device_pix
 
     bytes = pmTypeInfo[self->pm_type].bits / 8;
     bit = ar.x & 7;
+#ifdef __DREAMCAST__
+    if (gDCHudBits != NULL && self->pm_type == BR_PMT_RGB_565
+        && gDCHudBits((br_uint_8*)self->pm_pixels + (self->pm_base_y + ap.y) * self->pm_row_bytes + (self->pm_base_x + ap.x + (ar.x & ~7)) * 2,
+            src + ar.y * s_stride, s_stride, bit, ar.w, ar.h, colour)) {
+        return 0;
+    }
+#endif
     DirtyRect(self, ap.x + (ar.x & ~7) - bit, ap.y, bit + ar.w, ar.h);
 
     pm_mem_copy_bits(

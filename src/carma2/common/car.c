@@ -22798,7 +22798,7 @@ void C2_NAKED C2_HOOK_FASTCALL ConditionallyNoteSkid(tCar_spec* pCar, tFace_ref*
     wheel.v[0] = (pCar->wpos[pIndex].v[0] - ((pIndex & 1) ? gFloat_005897fc : gFloat_00589800)) * gFloat_005896d4;
     wheel.v[1] = (pCar->wpos[pIndex].v[1] - pCar->oldd[pIndex]) * gFloat_005896d4;
     wheel.v[2] = pCar->wpos[pIndex].v[2] * gFloat_005896d4;
-    pos = &pCar->prev_skid_pos[pIndex];
+    pos = &pCar->special_start[pIndex]; /* SkidMark takes it from here to prev_skid_pos */
     BrMatrix34ApplyP(pos, &wheel, &pCar->collision_info->transform_matrix);
     d = (face->v[0].v[0] - pos->v[0]) * face->normal.v[0]
         + (face->v[0].v[1] - pos->v[1]) * face->normal.v[1]
