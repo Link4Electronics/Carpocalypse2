@@ -300,6 +300,13 @@ if(NOT MSVC)
 endif()
 
 if(DREAMCAST)
+    # no network game on the console: dc_nonet.c stands in
+    get_target_property(c2_sources c2_common SOURCES)
+    list(FILTER c2_sources EXCLUDE REGEX "(netgame|network|win95net|frontend_net[a-z_]*|interface-net[a-z_]*)\.c$")
+    set_property(TARGET c2_common PROPERTY SOURCES ${c2_sources} dc_nonet.c)
+endif()
+
+if(DREAMCAST)
     # 16 MB of RAM: size over speed, except the code that runs every race frame
     target_compile_options(c2_common PRIVATE -Os)
     set_source_files_properties(car.c crush.c finteray.c physics.c pedestrn.c raycast.c brucetrk.c world.c

@@ -28,6 +28,9 @@ int gDCFar_groups;
 static const struct br_geometry_stored_dispatch geometryStoredDispatch;
 
 extern int gDCFogOn;     /* video.c */
+/* the game sets it over 1 to bring a perspective scene in front of the menu
+ * panels drawn before it (their depths are 1..3, see fixed_z below) */
+float gDCDepthBoost = 1.0f;
 extern int gDCWorldPass; /* video.c */
 int DCFrustumTest(const br_matrix4* model_to_screen, const br_bounds3_f* bounds); /* commonrend/onscreen.c */
 
@@ -806,7 +809,21 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
     }
 
     clip = (br_vector4*)work;
-    DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
+    if (gDCDepthBoost != 1.0f) {
+        /* the whole clip vector scaled: same place on screen, 1/w larger */
+        br_matrix4 mvp = cache->model.mvp;
+        int i, j;
+
+        for (i = 0; i < 4; i++) {
+            for (j = 0; j < 4; j++) {
+                mvp.m[i][j] /= gDCDepthBoost;
+            }
+        }
+        view.near_w /= gDCDepthBoost;
+        DCTransformVertices(&mvp, group->vertices, group->nvertices, clip);
+    } else {
+        DCTransformVertices(&cache->model.mvp, group->vertices, group->nvertices, clip);
+    }
     if (nplanes == 0) {
         dc_projection p = { view.near_w, view.hw, -view.hh, view.cx, view.cy,
             mu, mv, mtu, nu, nv, mtv, view.fixed_z, argb,
@@ -816,7 +833,7 @@ void StoredDCRenderGroup(br_geometry_stored* self, br_renderer* renderer, dc_gro
         /* nothing beyond the yon: the PVR has no far plane of its own */
         if (view.fixed_z <= 0.0f && !depth_off && state->matrix.yon_z > 0.0f) {
             p.min_invw = 1.0f
-                / (state->matrix.yon_z * (gDCWorldPass && list == PVR_LIST_TR_POLY ? DC_BLEND_YON : 1.0f));
+                / (state->matrix.yon_z / gDCDepthBoost * (gDCWorldPass && list == PVR_LIST_TR_POLY ? DC_BLEND_YON : 1.0f));
         }
 
         proj = (pvr_vertex_t*)(((uintptr_t)(clip + group->nvertices) + 31) & ~(uintptr_t)31);

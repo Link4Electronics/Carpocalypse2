@@ -307,3 +307,39 @@ Fallos: 4, 9, 14 y 21 al pedir `BR_MEMORY_FACES/72024`; 26 y 37 en `kMem_packed_
 - Con eso cargan 21, 26 y 37: libres 335, 154 y 328 KB (una corrida cada una; margen chico).
 - Capturas en la carrera 2: HUD, textos, indicadores y minimapa correctos.
 - Siguen sin cargar 4, 9 y 14 (tampoco cargan en el commit; no se volvieron a probar).
+
+### Cuánta memoria les falta a 4, 9 y 14 (medido con 32 MB en Flycast)
+Una corrida por carrera; para la prueba se amplió temporalmente el control BADMAT de prepmesh.c.
+Punto más bajo llevado a 16 MB (negativo = lo que falta): carrera 4 ≈ -200 KB, 9 ≈ +30 KB (el pico dentro de
+la extracción de columnas no se mide), 14 ≈ -400 KB. Hacen falta unos 500 KB para las tres con algo de margen.
+
+Candidatos:
+- Modelos del menú (`LoadMenuModels`, ~800 KB), cargados durante toda la carrera. Los usa el menú de pausa:
+  liberarlos implica cambiar cómo se ve ese menú en carrera.
+- Anillo de música `gRing` (dc_music.c): 128 → 64 KB da 64 KB; la reserva pasa de 4 a 2 s.
+- `gTemporary_physics_render_buffer` (220 KB): lo usan física y render; sin analizar cuánto necesita de verdad.
+
+### Alternativa probada: menos peatones articulados a la vez
+- Los datos piden hasta 10 cuerpos articulados simultáneos por tipo de peatón (`max_boned_physicing_at_once`,
+  pedestrn.c; 5 tipos en las carreras 4, 9 y 14). Cada cupo reserva un objeto de física por hueso.
+- Prueba temporal con tope 2 (revertida): 4, 9 y 14 cargan con 16 MB, libres 1315, 1087 y 717 KB (una corrida cada una).
+- Estimación sin medir: ~140 KB por cupo; con tope 4 la carrera 14 quedaría en unos 400 KB libres.
+- No probado: qué pasa en juego cuando se atropella a más peatones que el tope.
+- Otras opciones sin probar: modelos del menú (~800 KB), anillo de música (64 KB), fusionar las tablas de
+  menús de red que no se usan en Dreamcast (~80 KB fijos).
+
+### Límite de 4 peatones y sin red (2026-12-05)
+- `max_boned_physicing_at_once` tope 4 en Dreamcast; netgame/network/menús de red reemplazados por
+  `common/dc_nonet.c` (text -14 KB, bss -89 KB).
+- Cargan: 4 (libres 1357 KB), 9 (1088), 14 (808), 26 (620), 2 (2358). Una corrida cada una.
+
+### Modelos del menú
+- Las 30 formas de animación de los paneles ahora son solo arreglos X/Y (`DCMenuPose`, interface.c):
+  `LoadMenuModels` pasa de 821 KB a 118 KB. Carrera 14: libres 808 → 1423 KB.
+- Capturado un menú (Single Player) en Flycast: paneles correctos. No capturadas las transiciones ni la pausa.
+- Los fondos del menú no se tocaron: son texturas VQ en memoria de video, no ocupan RAM en carrera.
+
+## Menús (2026-12-05)
+
+- Compra de autos: los autos salían detrás del fondo (profundidad 0,2-0,7 contra 1,5 de los paneles). `gDCDepthBoost` (gstored.c) los adelanta; sin verificar en pantalla.
+- Opciones y Gráficos: completos en Flycast (`pvr.rend=6`; el 3, OpenGL por píxel, dibuja mal en esta PC). La falla de la consola real sigue sin reproducir.

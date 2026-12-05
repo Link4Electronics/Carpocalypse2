@@ -3054,6 +3054,20 @@ void C2_HOOK_FASTCALL MorphBlob(br_model* pModel_from, br_model* pModel_to, br_m
     int i;
 
     t = (float)pStep / (float)pCount_steps;
+#ifdef __DREAMCAST__
+    {
+        /* the two poses are x/y arrays, not models: see DCMenuPose */
+        const float* from = (const float*)pModel_from;
+        const float* to = (const float*)pModel_to;
+
+        for (i = 0; i < pModel->nvertices; i++) {
+            pModel->vertices[i].p.v[0] = from[2 * i] + (to[2 * i] - from[2 * i]) * t;
+            pModel->vertices[i].p.v[1] = from[2 * i + 1] + (to[2 * i + 1] - from[2 * i + 1]) * t;
+        }
+        BrModelUpdate(pModel, BR_MODU_VERTEX_POSITIONS);
+        return;
+    }
+#endif
     for (i = 0; i < pModel->nvertices; i++) {
 
         pModel->vertices[i].p.v[0] = pModel_from->vertices[i].p.v[0] + (pModel_to->vertices[i].p.v[0] - pModel_from->vertices[i].p.v[0]) * t;
@@ -4861,6 +4875,22 @@ void C2_HOOK_FASTCALL LoadMenuImages(void) {
 #endif
 }
 
+#ifdef __DREAMCAST__
+/* The menu panels morph between 30 poses, and only the x/y of a pose's vertices
+ * is ever read. Kept as whole models they took ~700 KB, during races too. */
+static br_model* DCMenuPose(br_model* pModel) {
+    float* xy = BrMemAllocate(pModel->nvertices * 2 * sizeof(float), kMem_misc);
+    int i;
+
+    for (i = 0; i < pModel->nvertices; i++) {
+        xy[2 * i] = pModel->vertices[i].p.v[0];
+        xy[2 * i + 1] = pModel->vertices[i].p.v[1];
+    }
+    BrModelFree(pModel);
+    return (br_model*)xy;
+}
+#endif
+
 static void C2_HOOK_FASTCALL LoadMenuModels(void) {
     char s[256];
     char s2[256];
@@ -4886,7 +4916,11 @@ static void C2_HOOK_FASTCALL LoadMenuModels(void) {
         strcat(s2, ".DAT");
         gFrontend_A_models[i].model = BrModelLoad(s2);
         gFrontend_A_models[i].model->flags |= BR_MODF_KEEP_ORIGINAL;
+#ifdef __DREAMCAST__
+        gFrontend_A_models[i].model = DCMenuPose(gFrontend_A_models[i].model);
+#else
         BrModelAdd(gFrontend_A_models[i].model);
+#endif
         if (i == 0) {
             gFrontend_backdrop_actors[0]->model = BrModelLoad(s2);
             gFrontend_backdrop_actors[0]->model->flags |= BR_MODF_KEEP_ORIGINAL;
@@ -4904,7 +4938,11 @@ static void C2_HOOK_FASTCALL LoadMenuModels(void) {
         strcat(s2, ".DAT");
         gFrontend_B_models[i].model = BrModelLoad(s2);
         gFrontend_B_models[i].model->flags |= BR_MODF_KEEP_ORIGINAL;
+#ifdef __DREAMCAST__
+        gFrontend_B_models[i].model = DCMenuPose(gFrontend_B_models[i].model);
+#else
         BrModelAdd(gFrontend_B_models[i].model);
+#endif
         if (i == 0) {
             gFrontend_backdrop_actors[1]->model = BrModelLoad(s2);
             gFrontend_backdrop_actors[1]->model->flags |= BR_MODF_KEEP_ORIGINAL;
@@ -4922,7 +4960,11 @@ static void C2_HOOK_FASTCALL LoadMenuModels(void) {
         strcat(s2, ".DAT");
         gFrontend_C_models[i].model = BrModelLoad(s2);
         gFrontend_C_models[i].model->flags |= BR_MODF_KEEP_ORIGINAL;
+#ifdef __DREAMCAST__
+        gFrontend_C_models[i].model = DCMenuPose(gFrontend_C_models[i].model);
+#else
         BrModelAdd(gFrontend_C_models[i].model);
+#endif
         if (i == 0) {
             gFrontend_backdrop_actors[2]->model = BrModelLoad(s2);
             gFrontend_backdrop_actors[2]->model->flags |= BR_MODF_KEEP_ORIGINAL;
@@ -5646,7 +5688,21 @@ int C2_HOOK_FASTCALL FrontEndProcessMenus(tFrontendMenuType pFrontendType) {
                 gBack_screen->base_y = 0;
                 gBack_screen->origin_x = 320;
                 gBack_screen->origin_y = 120;
+#ifdef __DREAMCAST__
+                {
+                    /* the PVR keeps one depth for all the scenes: without this the cars
+                     * fall behind the menu panels drawn before them */
+                    extern float gDCDepthBoost; /* gstored.c of the renderer */
+                    gDCDepthBoost = 16.0f;
+                }
+#endif
                 BrZbsSceneRender(gFrontend_wrecks_actor, gFrontend_wrecks_camera, gFrontend_wrecks_pixelmap, gDepth_buffer);
+#ifdef __DREAMCAST__
+                {
+                    extern float gDCDepthBoost;
+                    gDCDepthBoost = 1.0f;
+                }
+#endif
                 gBack_screen->base_x = back_screen_base_x;
                 gBack_screen->base_y = back_screen_base_y;
                 gBack_screen->origin_x = back_screen_origin_x;

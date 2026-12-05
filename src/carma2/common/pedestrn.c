@@ -18948,6 +18948,13 @@ C2_NAKED tPed_form* C2_HOOK_FASTCALL SetUpCharacterForm(const char* pName) {
 
     /* Max boned physicing at once */
     max_boned_physicing_at_once = GetAnInt(f);
+#ifdef __DREAMCAST__
+    /* shortcut: the data asks for 10 per form, ~1 MB of physics objects; at most 4
+     * ragdolls of a kind at once on a 16 MB console */
+    if (max_boned_physicing_at_once > 4) {
+        max_boned_physicing_at_once = 4;
+    }
+#endif
 
     /* Max rendering at once */
     max_rendering_at_once = GetAnInt(f);
