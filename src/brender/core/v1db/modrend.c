@@ -15,6 +15,22 @@ render_style_cbfn RenderStyleCalls[] = {
 };
 
 // GLOBAL: CARMA2_HW 0x00664e98
+#ifdef __DREAMCAST__
+v11face bounds_faces[] = {
+    { { 5, 6, 7 }, { 32766, 0, 0 }, 1.0f },
+    { { 5, 4, 6 }, { 32766, 0, 0 }, 1.0f },
+    { { 7, 6, 2 }, { 0, 32766, 0 }, 1.0f },
+    { { 7, 2, 3 }, { 0, 32766, 0 }, 1.0f },
+    { { 1, 5, 7 }, { 0, 0, 32766 }, 1.0f },
+    { { 1, 7, 3 }, { 0, 0, 32766 }, 1.0f },
+    { { 3, 0, 1 }, { -32766, 0, 0 }, 1.0f },
+    { { 3, 2, 0 }, { -32766, 0, 0 }, 1.0f },
+    { { 1, 0, 4 }, { 0, -32766, 0 }, 1.0f },
+    { { 1, 4, 5 }, { 0, -32766, 0 }, 1.0f },
+    { { 0, 6, 4 }, { 0, 0, -32766 }, 1.0f },
+    { { 0, 2, 6 }, { 0, 0, -32766 }, 1.0f },
+};
+#else
 v11face bounds_faces[] = {
     { { 5, 6, 7 }, { 0, 13, 14 }, { { 1.0f, 0.0f, 0.0f, 1.0f } } },
     { { 5, 4, 6 }, { 3, 4, 0 }, { { 1.0f, 0.0f, 0.0f, 1.0f } } },
@@ -29,12 +45,23 @@ v11face bounds_faces[] = {
     { { 0, 6, 4 }, { 0, 4, 9 }, { { 0.0f, 0.0f, -1.0f, 1.0f } } },
     { { 0, 2, 6 }, { 1, 6, 0 }, { { 0.0f, 0.0f, -1.0f, 1.0f } } },
 };
+#endif
 
 // GLOBAL: CARMA2_HW 0x006ad4f0
 br_colour bounds_colours[12] = { 0 };
 
 // GLOBAL: CARMA2_HW 0x00664d98
 fmt_vertex bounds_vertices[] = {
+#ifdef __DREAMCAST__
+    { { { -1.0f, -1.0f, -1.0f } }, { { 0.0f, 0.0f } } },
+    { { { -1.0f, -1.0f, 1.0f } }, { { 0.0f, 0.0f } } },
+    { { { -1.0f, 1.0f, -1.0f } }, { { 0.0f, 1.0f } } },
+    { { { -1.0f, 1.0f, 1.0f } }, { { 0.0f, 1.0f } } },
+    { { { 1.0f, -1.0f, -1.0f } }, { { 1.0f, 0.0f } } },
+    { { { 1.0f, -1.0f, 1.0f } }, { { 1.0f, 0.0f } } },
+    { { { 1.0f, 1.0f, -1.0f } }, { { 1.0f, 1.0f } } },
+    { { { 1.0f, 1.0f, 1.0f } }, { { 1.0f, 1.0f } } },
+#else
     { { { -1.0f, -1.0f, -1.0f } }, { { 0.0f, 0.0f } }, { { -0.666f, -0.333f, -0.666f } } },
     { { { -1.0f, -1.0f, 1.0f } }, { { 0.0f, 0.0f } }, { { -0.333f, -0.666f, 0.666f } } },
     { { { -1.0f, 1.0f, -1.0f } }, { { 0.0f, 1.0f } }, { { -0.408f, 0.816f, -0.408f } } },
@@ -43,6 +70,7 @@ fmt_vertex bounds_vertices[] = {
     { { { 1.0f, -1.0f, 1.0f } }, { { 1.0f, 0.0f } }, { { 0.816f, -0.408f, 0.408f } } },
     { { { 1.0f, 1.0f, -1.0f } }, { { 1.0f, 1.0f } }, { { 0.666f, 0.333f, -0.666f } } },
     { { { 1.0f, 1.0f, 1.0f } }, { { 1.0f, 1.0f } }, { { 0.333f, 0.666f, 0.666f } } },
+#endif
 };
 
 // GLOBAL: CARMA2_HW 0x00664fe8
@@ -179,10 +207,17 @@ C2_NAKED br_model* C2_HOOK_STDCALL makeMeshFromBounds(br_bounds* b) {
 
     // 2. Modify d in the face equation (a*x+b*y+c*y+d=0)
     for (i = 0; i < BR_ASIZE(bounds_faces) / 4; i++) {
+#ifdef __DREAMCAST__
+        bounds_faces[2 * i + 0].d = b->min.v[i];
+        bounds_faces[2 * i + 1].d = b->min.v[i];
+        bounds_faces[2 * i + 6].d = b->max.v[i];
+        bounds_faces[2 * i + 7].d = b->max.v[i];
+#else
         bounds_faces[2 * i + 0].eqn.v[3] = b->min.v[i];
         bounds_faces[2 * i + 1].eqn.v[3] = b->min.v[i];
         bounds_faces[2 * i + 6].eqn.v[3] = b->max.v[i];
         bounds_faces[2 * i + 7].eqn.v[3] = b->max.v[i];
+#endif
     }
 
     // 3. Copy bounds

@@ -1,3 +1,4 @@
+#include "graphics2.h"
 #include "cutscene.h"
 
 #include "drmem.h"
@@ -1516,6 +1517,9 @@ void C2_HOOK_FASTCALL StartLoadingScreen(void) {
     SwitchToLoresMode();
     StartMusicTrack(9998);
     PossibleService();
+#ifdef __DREAMCAST__
+    return; /* the load's own thread draws its screens (dc_loading.c) */
+#endif
     if (gProgram_state.sausage_eater_mode) {
         SplashScreenWith("LOADSCRN.PIX");
     } else {

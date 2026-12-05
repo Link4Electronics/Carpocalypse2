@@ -283,7 +283,7 @@ br_boolean C2_NAKED C2_HOOK_CDECL BrIsPrint(int c) {
 }
 
 // FUNCTION: CARMA2_HW 0x0053f390
-int C2_HOOK_CDECL BrVSprintf(char* buf, const char* fmt, va_list args) {
+br_int_32 C2_HOOK_CDECL BrVSprintf(char* buf, const char* fmt, va_list args) {
     return vsprintf(buf, fmt, args);
 }
 

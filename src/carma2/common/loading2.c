@@ -148,6 +148,12 @@ br_pixelmap* gPalette_0074a670;
 
 #include "c2_string.h"
 
+#ifdef __DREAMCAST__
+/* platform/dreamcast/dc_options.c: the disc is read-only, the options go to a VMU */
+const char* DCOptionsLoad(void);
+void DCOptionsStore(void);
+#endif
+
 void C2_HOOK_FASTCALL LoadInRegisteeDir(const char *pRoot, const char *pSubDir, int pInitialize_palettes) {
     tPath_name the_path;
     tPath_name the_path2;
@@ -1859,10 +1865,15 @@ void C2_NAKED C2_HOOK_FASTCALL LoadRaces(tRace_list_spec* pRace_list, int* pCoun
         }
         race->count_opponents = 0;
         if (count > race->count_explicit_opponents) {
-            v = x_offset + (x_span - x_offset) * ((float)i / (*pCount - 1));
-            r = y_offset + (y_span - y_offset) * ((float)i / (*pCount - 1));
+            /* RACES.TXT order: y_offset, x_offset = softest, hardest rank in the
+             * first race; x_span, y_span = the same for the last one (0x48c6b0) */
+            v = y_offset + (x_span - y_offset) * ((float)i / (*pCount - 1));
+            r = x_offset + (y_span - x_offset) * ((float)i / (*pCount - 1));
             for (j = race->count_explicit_opponents; j < count; j++) {
-                val = (int)(v + (r - v) * ((float)(j - race->count_explicit_opponents) / (race->count_explicit_opponents - 1)));
+                int spread = count - race->count_explicit_opponents - 1;
+
+                /* a single filled slot is 0/0 in retail, which ends up as rank 1 */
+                val = spread > 0 ? (int)(v + (r - v) * ((float)(j - race->count_explicit_opponents) / spread)) : 1;
                 if (val < 1) {
                     val = -1;
                 } else if (val > 5) {
@@ -2764,6 +2775,9 @@ int C2_HOOK_FASTCALL SaveOptions(void) {
     }
 
     PathCat(the_path, gApplication_path, "OPTIONS.TXT");
+#ifdef __DREAMCAST__
+    strcpy(the_path, "/ram/OPTIONS.TXT");
+#endif
     PDFileUnlock(the_path);
     f = DRfopen(the_path, "wt");
     if (f == NULL) {
@@ -2830,6 +2844,9 @@ int C2_HOOK_FASTCALL SaveOptions(void) {
 #undef BAIL_IF_NEGATIVE
 
     if (PFfclose(f) == 0) {
+#ifdef __DREAMCAST__
+        DCOptionsStore();
+#endif
         return 1;
     }
 fail:
@@ -2865,6 +2882,15 @@ int C2_HOOK_FASTCALL RestoreOptions(void) {
     SetQuickTimeDefaults();
 
     PathCat(the_path, gApplication_path, "OPTIONS.TXT");
+#ifdef __DREAMCAST__
+    {
+        const char* saved = DCOptionsLoad();
+
+        if (saved != NULL) {
+            strcpy(the_path, saved);
+        }
+    }
+#endif
     f = DRfopen(the_path, "rt");
     if (f == NULL) {
         return 0;

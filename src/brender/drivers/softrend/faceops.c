@@ -356,7 +356,7 @@ void C2_NAKED C2_HOOK_CDECL OpTriangleRelightTwoSided(brp_block* block, brp_vert
                 if (rend.renderer->state.surface.colour_source == BRT_GEOMETRY) {
                     colour = rend.vertex_colours[fp_vertices[v]];
                 }
-                BrVector3Negate(&rev_normal, &vp->n);
+                BrVector3Negate(&rev_normal, &FMT_VERTEX_NORMAL(vp));
 
                 for (i = 0; i < rend.renderer->state.cache.nvertex_fns; i++) {
                     rend.renderer->state.cache.vertex_fns[i]((br_renderer*)rend.renderer, &vp->p, &vp->map, &rev_normal, colour, tv[v].comp);

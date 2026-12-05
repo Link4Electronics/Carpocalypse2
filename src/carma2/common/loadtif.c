@@ -1762,6 +1762,33 @@ br_pixelmap* C2_HOOK_FASTCALL LoadTiff8bit(const char *pPath, int pFlags, int *p
 }
 
 // FUNCTION: CARMA2_HW 0x004864a0
+#ifdef __DREAMCAST__
+/* A texture the disc build already compressed (pretex --image): its VQ block goes in the pixels, which
+ * the upload knows (sbuffer.c). NULL for an ordinary TIFF. */
+static br_pixelmap* LoadReadyTexture(const char* pPath) {
+    br_uint_8 head[12];
+    br_pixelmap* pm = NULL;
+    FILE* f = fopen(pPath, "rb");
+
+    if (f == NULL) {
+        return NULL;
+    }
+    if (fread(head, 1, sizeof(head), f) == sizeof(head) && memcmp(head, "C2VQ", 4) == 0) {
+        pm = BrPixelmapAllocate(head[8], head[4] | head[5] << 8, head[6] | head[7] << 8, NULL, 0);
+        if (pm != NULL) {
+            size_t size = 8 + 2048 + pm->width * pm->height / 4 + 8;
+
+            if (fread(pm->pixels, 1, size, f) != size) {
+                BrPixelmapFree(pm);
+                pm = NULL;
+            }
+        }
+    }
+    fclose(f);
+    return pm;
+}
+#endif
+
 br_pixelmap* C2_HOOK_FASTCALL LoadTiff16bit(const char *pPath, int pFlags, int *pError_code) {
     TIFF* tif;
     br_pixelmap* pm;
@@ -1779,6 +1806,12 @@ br_pixelmap* C2_HOOK_FASTCALL LoadTiff16bit(const char *pPath, int pFlags, int *
     br_uint_32 alp;
     br_uint_8* curSrcPos;
 
+#ifdef __DREAMCAST__
+    pm = LoadReadyTexture(pPath);
+    if (pm != NULL) {
+        return pm;
+    }
+#endif
     tif = TIFFOpen(pPath, "r");
     if (tif == NULL) {
         *pError_code = 4;

@@ -2252,8 +2252,10 @@ void C2_NAKED C2_HOOK_FASTCALL DoDetaching(void) {
                     }
                 }
             }
-            if (keep && i != new_count_crush_detach_list) {
-                gCrush_detach_list[new_count_crush_detach_list] = gCrush_detach_list[i];
+            if (keep) { /* as retail: a kept item already in place is counted too (it was dropped) */
+                if (i != new_count_crush_detach_list) {
+                    gCrush_detach_list[new_count_crush_detach_list] = gCrush_detach_list[i];
+                }
                 new_count_crush_detach_list += 1;
             }
         }
@@ -5799,8 +5801,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungeDetachLists(tCar_crush_spec* pCar_crush) {
         if (car_bit->field_0xc->field_0x28 == 1) {
             if (i != new_count) {
                 pCar_crush->field_0x274[new_count] = *car_bit;
-                new_count += 1;
             }
+            new_count += 1; /* as retail: one already in place was lost, so bits stayed half detached */
         } else if (car_bit->field_0xc->field_0x28 == 2) {
             pCar_crush->field_0x2b4[pCar_crush->field_0x2b0] = *car_bit;
             pCar_crush->field_0x2b0 += 1;
@@ -5819,8 +5821,8 @@ void C2_NAKED C2_HOOK_FASTCALL MungeDetachLists(tCar_crush_spec* pCar_crush) {
         } else if (car_bit->field_0xc->field_0x28 == 2) {
             if (i != new_count) {
                 pCar_crush->field_0x2b4[new_count] = *car_bit;
-                new_count += 1;
             }
+            new_count += 1; /* as retail: one already in place was lost, so bits stayed half detached */
         }
     }
     pCar_crush->field_0x2b0 = new_count;
@@ -6226,9 +6228,9 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     FUN_00435550(pCar, pCar->car_master_actor, pAngle_x, pAngle_y, pAngle_z, pArg5, pArg6,
             (float*)&crush_spec->field_0x154[0]);
     crush_values = (float*)&crush_spec->field_0x154[0];
-    /* Retail keeps crush_values in the local right after the matrix (0x433d93); FUN_00435110
-     * reads it back as *(matrix + 0x34) to get the pivot z (crush_values[8]). */
-    *(float**)&matrix_storage[16] = crush_values;
+    /* FUN_00434f60 and friends take a context, not the matrix (retail 0x433dff..0x433e8c): the matrix
+     * at +4 and, right after it, the crush values pointer at +0x34. */
+    *(float**)&matrix_storage[15] = crush_values;
 
     BrMatrix34Translate(matrix,
             -crush_values[6],
@@ -6254,7 +6256,7 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     i = 0;
     if (0 < crush_spec->count_shapes) {
         do {
-            FUN_00435110((int*)&crush_spec->field_0x4[i], (int)matrix);
+            FUN_00435110((int*)&crush_spec->field_0x4[i], (int)&matrix_storage[2]);
             i++;
         } while (i < crush_spec->count_shapes);
     }
@@ -6265,10 +6267,10 @@ void C2_NAKED C2_HOOK_FASTCALL BendCar(tCar_spec* pCar, br_angle pAngle_x, br_an
     crush_spec->field_0x10.v[0] = *(float*)((tU8*)pCar->collision_info + 0x14);
     crush_spec->field_0x10.v[1] = *(float*)((tU8*)pCar->collision_info + 0x18);
     crush_spec->field_0x10.v[2] = *(float*)((tU8*)pCar->collision_info + 0x1c);
-    FUN_00434f60(&crush_spec->field_0x10, matrix);
+    FUN_00434f60(&crush_spec->field_0x10, &matrix_storage[2]);
     crush_spec->expand_bounding_box = 0xb;
     SwapShapesIfPossible(pCar);
-    FUN_00435310(pCar, matrix);
+    FUN_00435310(pCar, &matrix_storage[2]);
     FUN_004f5a60(pCar);
     if (pArg7 != 0) {
         ApplyRandomDamageToCar(pCar, gMin_bend_damage, gMax_bend_damage);
@@ -6658,8 +6660,8 @@ int C2_HOOK_FASTCALL BendCarOneForce(tCar_spec* pCar, tCar_crush* pCar_crush) {
                 angle_x = BrRadianToAngle(atan2f(f, gMin_bend_force));
             }
         }
-    } else if (fabsf(pCar_crush->field_0x44.v[1]) > sqrtf(.5f)) {
-        float f = fabsf(pCar_crush->field_0x44.v[1]) * pCar_crush->field_0x40;
+    } else if (fabsf(pCar_crush->field_0x44.v[0]) > sqrtf(.5f)) { /* retail 0x438d86 */
+        float f = fabsf(pCar_crush->field_0x44.v[0]) * pCar_crush->field_0x40;
         if (pCar_crush->field_0x44.v[0] < 0.f) {
             bend_v.v[0] = object->bb1.max.v[0];
             if (bend_max) {
@@ -6726,7 +6728,6 @@ void C2_NAKED C2_HOOK_FASTCALL DoBending(void) {
             }
         }
         gCrush_lists[i].car_spec = NULL;
-        i = i + 1;
     }
 #else
     __asm {
@@ -7744,7 +7745,7 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
         *pOutput_b = puVar8[3];
         if ((char)puVar8[4] != '\0') {
             uVar7 = (tU32)pVertex_b;
-            pfVar2 = gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * 10;
+            pfVar2 = gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * (sizeof(br_vertex) / sizeof(float));
             fVar11 = SRandomBetween(-0.028985507786273956f, 0.028985507786273956f);
             fVar11 = fabs((pDistances[uVar7] + fVar11) / (pDistances[(tU32)pVertex_a] - pDistances[uVar7]));
             if (gCrushZero < fVar11) {
@@ -7754,10 +7755,10 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
             } else {
                 fVar11 = gFLOAT_00589a98;
             }
-            iVar9 = uVar7 * 0x28;
+            iVar9 = uVar7 * sizeof(br_vertex);
             fVar12 = gFLOAT_00589a54 - fVar11;
             fVar3 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + 8 + iVar9);
-            iVar10 = (tU32)pVertex_a * 0x28;
+            iVar10 = (tU32)pVertex_a * sizeof(br_vertex);
             fVar4 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + 8 + iVar10);
             fVar5 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + iVar10);
             fVar6 = *(float*)((tU8*)gSplit_polyhedron_source_vertices + iVar9);
@@ -7770,16 +7771,16 @@ void C2_NAKED C2_HOOK_FASTCALL FUN_00430150(tU16 pVertex_a, tU16 pVertex_b, tU16
             pfVar2[4] = (float)(*(float*)((tU8*)gSplit_polyhedron_source_vertices + 0x10 + iVar9) * fVar12
                     + (float)(*(float*)((tU8*)gSplit_polyhedron_source_vertices + 0x10 + iVar10) * fVar11));
             pfVar2[3] = (float)(fVar4 * fVar11 + fVar3 * fVar12);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 4 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 4 + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 8 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 8 + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0xc + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0xc + (tU32)*pOutput_a * 0x28);
-            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0x10 + (tU32)*pOutput_b * 0x28)
-                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0x10 + (tU32)*pOutput_a * 0x28);
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 4 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 4 + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 8 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 8 + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0xc + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0xc + (tU32)*pOutput_a * sizeof(br_vertex));
+            *(tU32*)((tU8*)gSplit_polyhedron_negative_vertices + 0x10 + (tU32)*pOutput_b * sizeof(br_vertex))
+                    = *(tU32*)((tU8*)gSplit_polyhedron_positive_vertices + 0x10 + (tU32)*pOutput_a * sizeof(br_vertex));
             ((tU8*)puVar8)[8] = 0;
         }
     }

@@ -212,7 +212,7 @@ br_error BREND_CMETHOD_DECL(BREND_CLASS(br_device_pixelmap_), directUnlock)(br_d
         self->pm_pixels = self->root->asBack.lockedPixels;
         self->root->asBack.possiblyDirty = 1;
     }
-#elif defined(BREND_DRIVER_SDL3GPUREND)
+#elif defined(BREND_DRIVER_SDL3GPUREND) || defined(BREND_DRIVER_DC)
     /* port: same contract as glrend — the offscreen CPU overlay is mapped for
      * the whole life of the pixelmap (devpixmp.c pixelmapMatch) because the
      * game writes headup text/screen captures without locking. PossibleUnlock()

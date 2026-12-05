@@ -50,7 +50,13 @@ tShadow_level gShadow_level = eShadow_us_only;
 int gRender_indent;
 
 // GLOBAL: CARMA2_HW 0x006baa40
+#ifdef __DREAMCAST__
+/* Only the physics workspace uses it here (the PVR driver needs no primitive heap).
+ * shortcut: 80 KB less than retail; grow it if physics reports "out of memory". */
+tU8 gTemporary_physics_render_buffer[220000];
+#else
 tU8 gTemporary_physics_render_buffer[300000];
+#endif
 
 // GLOBAL: CARMA2_HW 0x00705188
 int gScreen_wobble_x;
@@ -178,6 +184,17 @@ void C2_HOOK_FASTCALL InitShadow(void) {
         gShadow_material->flags |= BR_MATF_ALWAYS_VISIBLE;
         BrMaterialAdd(gShadow_material);
     }
+#endif
+#ifdef __DREAMCAST__
+    /* the fancy shadow redraws the track faces darkened by lighting, which
+     * dcrend does not compute: draw a translucent black one instead */
+    gFancy_shadow = 0;
+    gShadow_material->colour_map = NULL;
+    gShadow_material->colour = BR_COLOUR_RGB(0, 0, 0);
+    gShadow_material->opacity = 110;
+    gShadow_material->flags &= ~(BR_MATF_LIGHT | BR_MATF_PRELIT);
+    gShadow_material->flags |= BR_MATF_ALWAYS_VISIBLE;
+    BrMaterialUpdate(gShadow_material, BR_MATU_ALL);
 #endif
     BrVector3Set(&gShadow_light_ray, 0.f, -1.f, 0.f);
     BrVector3Set(&gShadow_light_z, 0.f, 0.f, -1.f);
@@ -569,7 +586,9 @@ void C2_HOOK_FASTCALL StopRenderingHeadups(void) {
     gHud_actor_storage_size = 0;
     CleanPolyFontDangler();
     gRender_poly_text = 1;
-#ifndef CARPOCALYPSE2_MATCHING
+/* Dreamcast: the 2D layer is composited above the 3D HUD, so nothing needs
+ * drawing again (the second pass rendered every string's glyphs once more). */
+#if !defined(CARPOCALYPSE2_MATCHING) && !defined(__DREAMCAST__)
     RedrawHeadupTexts(GetTotalTime());
 #endif
 }

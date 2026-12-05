@@ -21,6 +21,12 @@
 
 #include "carpocalypse2_types.h"
 #include "carpocalypse2_macros.h"
+
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
 // GLOBAL: CARMA2_HW 0x00686218
 tFlic_descriptor gPanel_flic[2] = { 0 };
 
@@ -1629,6 +1635,9 @@ int C2_NAKED C2_HOOK_FASTCALL PlayNextFlicFrame(tFlic_descriptor* pFlic_info) {
     int read_amount;
 
     PossibleService();
+    if (pFlic_info->the_pixelmap != NULL) {
+        DCHudDirty(pFlic_info->first_pixel, pFlic_info->width, pFlic_info->height);
+    }
     frame_length = MemReadU32(&pFlic_info->data);
     magic_bytes = MemReadU16(&pFlic_info->data);
     chunk_count = MemReadU16(&pFlic_info->data);

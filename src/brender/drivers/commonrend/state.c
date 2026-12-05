@@ -3,6 +3,13 @@
 #include <stddef.h>
 #include <string.h>
 
+#ifdef C2_ASM_DCCopy32
+#include <stdint.h>
+void DCCopy32(void* dst, const void* src, int blocks); /* dcrend/sh4/copy.S */
+/* the copy moves whole 32-byte blocks */
+#define C2_STATIC_STATE_SIZE _Static_assert(sizeof(state_stack) % 32 == 0, "state_stack size")
+#endif
+
 #if defined(__vita__) && defined(BREND_DRIVER_GL)
 void StateGLTouchLights(state_stack* state) {
     static uint64_t next_revision;
@@ -96,6 +103,13 @@ br_boolean BREND_FN(State, Push)(state_all* state, uint32_t mask) {
         extern void C2VitaLog(const char*, ...);
         C2VitaLog("VITA STATE pushes=%u light_copies=%u light_bytes_avoided=%llu\n",
             pushes, light_copies, (unsigned long long)(pushes-light_copies)*sizeof(old->light));
+    }
+#elif defined(C2_ASM_DCCopy32)
+    C2_STATIC_STATE_SIZE;
+    if ((((uintptr_t)state->current | (uintptr_t)old) & 7) == 0) {
+        DCCopy32(state->current, old, sizeof(*old) / 32);
+    } else {
+        *state->current = *old;
     }
 #else
     *state->current = *old;

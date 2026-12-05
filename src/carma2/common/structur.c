@@ -153,6 +153,13 @@ extern tRace_result C2_HOOK_FASTCALL DoRace(void);
 extern void C2_HOOK_FASTCALL DoSCILogo(void);
 extern void C2_HOOK_FASTCALL DoSaveGame(void);
 extern void C2_HOOK_FASTCALL DoStainlessLogo(void);
+#ifdef __DREAMCAST__
+extern int C2_HOOK_FASTCALL PercentageChance(int pC);
+extern void C2_HOOK_FASTCALL StartMusicTrack(int pMusic_track);
+void DCRaceLoadBegin(void); /* dc_loading.c */
+void DCLoadingEnd(void);
+void DCLoadingAbort(void);
+#endif
 extern void C2_HOOK_FASTCALL EnableAutoFogification(void);
 extern void C2_HOOK_FASTCALL FillInRaceInfo(tRace_info* pThe_race);
 extern void C2_HOOK_FASTCALL FogificateMaterials(tRendererShadingType pShading_type);
@@ -245,9 +252,56 @@ void C2_HOOK_FASTCALL RecordAPOAndCredits(void) {
 // FUNCTION: CARMA2_HW 0x004e3440
 int C2_NAKED C2_HOOK_FASTCALL DoPostRace(tRace_result pRace_result) {
 #ifndef CARPOCALYPSE2_MATCHING
+    int i;
+    int least_visits;
+    int least_visited;
 
-    NOT_IMPLEMENTED();
-    return 0;
+    if (pRace_result != eRace_completed) {
+        if (!gNo_credits_APO_restore) {
+            gProgram_state.credits = gMoney_pre_race;
+            for (i = 0; i < 3; i++) {
+                gProgram_state.current_car.power_up_levels[i] = gAPO_pre_race[i];
+            }
+        }
+        return 0;
+    }
+    /* offset 0x184 counts completions (the struct calls it count_opponents) */
+    gCurrent_race.race_spec->count_opponents++;
+    if (!gProgram_state.game_completed) {
+        if (!gCurrent_race.race_spec->is_boundary) {
+            least_visits = 10000;
+            least_visited = 0;
+            for (i = 0; i < gCurrent_race_group->count_races; i++) {
+                if (gCurrent_race_group->races[i].count_opponents < least_visits) {
+                    least_visits = gCurrent_race_group->races[i].count_opponents;
+                    least_visited = i;
+                }
+            }
+            if (least_visits != 0) {
+                /* every race of the group is done: its mission comes next */
+                gIs_boundary_race = 1;
+                gProgram_state.current_race_index = (int)(gCurrent_race_group->mission - gRace_list);
+            } else {
+                gProgram_state.current_race_index = (int)(&gCurrent_race_group->races[least_visited] - gRace_list);
+            }
+            return 0;
+        }
+        gIs_boundary_race = 0;
+        gCurrent_race_group++;
+        if (gCurrent_race_group - gRace_groups < gCountRaceGroups) {
+            gProgram_state.current_race_index = (int)(gCurrent_race_group->races - gRace_list);
+            return 0;
+        }
+        gProgram_state.game_completed = 1;
+        DoGameCompletedAnimation();
+        FrontEndProcessMenus(kFrontend_menu_credits);
+        i = 1;
+    } else {
+        i = 0;
+    }
+    gProgram_state.current_race_index = IRandomBetween(0, gNumber_of_races - 1);
+    gCurrent_race_group = gRace_list[gProgram_state.current_race_index].group;
+    return i;
 #else
     __asm {
             push ecx
@@ -526,11 +580,21 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     gDisallow_abandon_race = 0;
     gCar_to_view = &gProgram_state.current_car;
     StartLoadingScreen();
+#ifdef __DREAMCAST__
+    DCRaceLoadBegin();
+#endif
     gProgram_state.prog_status = eProg_game_ongoing;
     if (gNet_mode != gNet_mode_of_last_game) {
         gProgram_state.prog_status = eProg_idling;
+#ifdef __DREAMCAST__
+        DCLoadingAbort();
+#endif
         return;
     }
+#ifdef __DREAMCAST__
+    /* the race's tune, picked now (retail: in DoRace) so that it plays through the load */
+    StartMusicTrack(PercentageChance(50) ? 9998 : 9997);
+#endif
     PrintMemoryDump(0, "BEFORE START RACE SCREEN");
     LoadRaceInfo(gProgram_state.current_race_index, &gCurrent_race);
     SelectOpponents(&gCurrent_race);
@@ -550,15 +614,24 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
         }
     }
     PrintMemoryDump(0, "AFTER LOADING OPPONENTS IN");
+#ifdef __DREAMCAST__
+    DrawLoadingBar(5);
+#endif
     InitRace();
     if (gNet_mode != gNet_mode_of_last_game) {
         gProgram_state.prog_status = eProg_idling;
+#ifdef __DREAMCAST__
+        DCLoadingAbort();
+#endif
         return;
     }
     if (gNet_mode == eNet_mode_none) {
         DoGridPosition();
         SetInitialPositions(&gCurrent_race);
     } else {
+#ifdef __DREAMCAST__
+        DCLoadingAbort(); /* the menu needs the screen */
+#endif
         FrontEndProcessMenus(kFrontend_menu_netsync);
         dr_dprintf("Returned from NetSync screen");
         SwitchToLoresMode();
@@ -573,11 +646,17 @@ C2_MATCHING_INLINE void C2_HOOK_FASTCALL DoGame(void) {
     }
     InitialiseAIWorldForRace(&gCurrent_race);
     InitialiseCarsEtc(&gCurrent_race);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(100);
+#endif
     InitSoundSources();
     InitLastDamageArrayEtc();
     FogificateMaterials(kRendererShadingType_Default);
     EnableAutoFogification();
     RecordAPOAndCredits();
+#ifdef __DREAMCAST__
+    DCLoadingEnd(); /* fills the bar and waits for A */
+#endif
     race_result = DoRace();
     DisableAutoFogification();
     DisposeRace();
@@ -1939,6 +2018,18 @@ void C2_NAKED C2_HOOK_FASTCALL DoProgram(void) {
             break;
 
         case eProg_idling:
+#ifdef __DREAMCAST__
+            /* the retail DoProgram (matching branch above): the most recent game when AutoLoad is on */
+            if (gAuto_load && gLoad_last_save_game) {
+                gLoad_last_save_game = 0;
+                if (gNo_current_game) {
+                    LoadRaces(gRace_list, &gNumber_of_races, -1);
+                    InitGame(gDev_initial_race);
+                    MaybeRestoreSavedGame();
+                }
+                DoLoadMostRecentGame();
+            }
+#endif
             if (!DoMainScreen()) {
                 gProgram_state.prog_status = eProg_quit;
             }

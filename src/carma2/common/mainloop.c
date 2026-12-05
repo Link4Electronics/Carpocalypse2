@@ -1077,7 +1077,7 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
                     ChangeHeadupText(gLaps_headup, the_text);
                 }
 
-                the_time = GetTotalTime() - gTime_bonus_state;
+                the_time = GetTotalTime() - gTime_bonus_start; /* was - gTime_bonus_state: the whole race time, whose product overflowed and made the bonus huge */
 
                 switch (gTime_bonus_state) {
                 case eTime_bonus_initial_pause:
@@ -3062,11 +3062,13 @@ tU32 C2_HOOK_FASTCALL GetLastTickCount(void) {
 tRace_result C2_HOOK_FASTCALL DoRace(void) {
     tRace_result result;
 
+#ifndef __DREAMCAST__ /* picked when the load starts, in DoGame */
     if (PercentageChance(50)) {
         StartMusicTrack(9998);
     } else {
         StartMusicTrack(9997);
     }
+#endif
     gRace_start = PDGetTotalTime();
     result = MainGameLoop();
     return result;

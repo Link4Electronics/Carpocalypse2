@@ -1698,6 +1698,12 @@ void C2_HOOK_FASTCALL WaitFor(tU32 pDelay) {
 #include <ctype.h>
 #include <float.h>
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 
 // FUNCTION: CARMA2_HW 0x00513400
 br_error C2_HOOK_FASTCALL DRBrEnd(void) {
@@ -5583,6 +5589,7 @@ void C2_NAKED C2_HOOK_FASTCALL Copy8BitTo16Bit(br_pixelmap* pDst, br_pixelmap* p
     tU16* palette_entry;
 
     palette_entry = PaletteOf16Bits(pPalette)->pixels;
+    DCHudDirty(pDst->pixels, pDst->width, pDst->height);
     for (y = 0; y < pDst->height; y++) {
         src_start = (tU8*)pSrc->pixels + pSrc->row_bytes * y;
         dst_start = (tU16*)((tU8*)pDst->pixels + pDst->row_bytes * y);

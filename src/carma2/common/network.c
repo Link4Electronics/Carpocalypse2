@@ -1,5 +1,11 @@
 #include "network.h"
 
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
+
 #include "controls.h"
 
 #include "car.h"
@@ -1400,6 +1406,7 @@ void C2_HOOK_FASTCALL NetFullScreenMessage(int pStr_index, int pLeave_it_up_ther
         FadePaletteDown();
         if (restore_screen) {
             memcpy(gBack_screen->pixels, pixels_copy, size);
+            DCHudDirty(gBack_screen->pixels, gBack_screen->width, gBack_screen->height);
             memcpy(gCurrent_palette_pixels, palette_copy, 0x400);
             if (pixels_copy != NULL) {
                 BrMemFree(pixels_copy);

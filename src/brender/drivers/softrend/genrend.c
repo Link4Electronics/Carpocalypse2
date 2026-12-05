@@ -858,7 +858,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_OS_TransformProjectBoundsSurf(br_geometry* se
         UPDATE_BOUNDS(tvp);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, scache.colour, tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), scache.colour, tvp->comp);
         }
     }
 #else
@@ -1075,7 +1075,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_OS_TransformProjectSurf(br_geometry* self, br
         PROJECT_VERTEX(tvp, tvp->comp[C_X], tvp->comp[C_Y], tvp->comp[C_Z], tvp->comp[C_W]);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, scache.colour, tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), scache.colour, tvp->comp);
         }
     }
 #else
@@ -1245,7 +1245,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_OS_TransformProjectBoundsGeom(br_geometry* se
         UPDATE_BOUNDS(tvp);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, rend.vertex_colours[v], tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), rend.vertex_colours[v], tvp->comp);
         }
     }
 #else
@@ -1460,7 +1460,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_OS_TransformProjectGeom(br_geometry* self, br
         PROJECT_VERTEX(tvp, tvp->comp[C_X], tvp->comp[C_Y], tvp->comp[C_Z], tvp->comp[C_W]);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, rend.vertex_colours[v], tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), rend.vertex_colours[v], tvp->comp);
         }
     }
 #else
@@ -1642,7 +1642,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_SurfaceComponentsSurf(br_geometry* self, br_s
         TRANSFORM_VERTEX((br_vector4*)(tvp->comp + C_X), &vp->p, &scache.model_to_screen);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, scache.colour, tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), scache.colour, tvp->comp);
         }
     }
 #else
@@ -1738,10 +1738,10 @@ void C2_NAKED C2_HOOK_CDECL Vertex_SurfaceComponentsTwoSidedSurf(br_geometry* se
 
         if (tvp->flags & TVDIR_FRONT) {
             for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-                renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, scache.colour, tvp->comp);
+                renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), scache.colour, tvp->comp);
             }
         } else {
-            BrVector3Negate(&rev_normal, &vp->n);
+            BrVector3Negate(&rev_normal, &FMT_VERTEX_NORMAL(vp));
 
             for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
                 renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &rev_normal, scache.colour, tvp->comp);
@@ -1871,7 +1871,7 @@ void C2_NAKED C2_HOOK_CDECL Vertex_SurfaceComponentsGeom(br_geometry* self, br_s
         TRANSFORM_VERTEX((br_vector4*)(tvp->comp + C_X), &vp->p, &scache.model_to_screen);
 
         for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, rend.vertex_colours[v], tvp->comp);
+            renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), rend.vertex_colours[v], tvp->comp);
         }
     }
 #else
@@ -1962,10 +1962,10 @@ void C2_NAKED C2_HOOK_CDECL Vertex_SurfaceComponentsTwoSidedGeom(br_geometry* se
 
         if (tvp->flags & TVDIR_FRONT) {
             for (i = 0; i < renderer->state.cache.nvertex_fns; i++) {
-                renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &vp->n, rend.vertex_colours[v], tvp->comp);
+                renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &FMT_VERTEX_NORMAL(vp), rend.vertex_colours[v], tvp->comp);
             }
         } else {
-            BrVector3Negate(&rev_normal, &vp->n);
+            BrVector3Negate(&rev_normal, &FMT_VERTEX_NORMAL(vp));
 
             for (i= 0; i < renderer->state.cache.nvertex_fns; i++) {
                 renderer->state.cache.vertex_fns[i]((br_renderer*)renderer, &vp->p, &vp->map, &rev_normal, rend.vertex_colours[v], tvp->comp);

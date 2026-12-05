@@ -13,6 +13,27 @@
 
 #define PEDESTRIAN_MAX_COUNT 2000
 
+#ifdef __DREAMCAST__
+/* every menu is a static tFrontend_spec: sized to the game's menu files (80 items,
+ * 3 scrollers, 14 radios, no level bars) these save ~380 KB */
+#define C2_FRONTEND_ITEMS 84
+#define C2_FRONTEND_TEXT 192
+#define C2_FRONTEND_SCROLLERS 8
+#define C2_FRONTEND_RADIOS 16
+#define C2_FRONTEND_LEVELS 8
+/* the water and fire tables only hold 0..255 */
+typedef unsigned char tTint_value;
+#else
+#define C2_FRONTEND_ITEMS 100
+#define C2_FRONTEND_TEXT 255
+#define C2_FRONTEND_SCROLLERS 100
+#define C2_FRONTEND_RADIOS 100
+#define C2_FRONTEND_LEVELS 100
+typedef unsigned int tTint_value;
+#endif
+/* the item the mouse selects when it is over nothing */
+#define C2_FRONTEND_LAST_ITEM (C2_FRONTEND_ITEMS - 1)
+
 typedef char tPath_name[256];
 
 typedef unsigned char tU8;
@@ -2483,7 +2504,7 @@ typedef struct tFrontend_item_spec {
     int x2;
     int y2;
     tU8 flags;
-    char text[255];
+    char text[C2_FRONTEND_TEXT];
 } tFrontend_item_spec;
 
 typedef struct tFrontend_spec {
@@ -2500,16 +2521,16 @@ typedef struct tFrontend_spec {
     int model_A_index;
     int model_B_index;
     int model_C_index;
-    tFrontend_item_spec items[100];
+    tFrontend_item_spec items[C2_FRONTEND_ITEMS];
     int count_scrollers;
-    tFrontend_scroller_spec scrollers[100];
+    tFrontend_scroller_spec scrollers[C2_FRONTEND_SCROLLERS];
     int count_radios;
-    tFrontend_radio_spec radios[100];
+    tFrontend_radio_spec radios[C2_FRONTEND_RADIOS];
     int count_groups;
     int loaded;
     char unknownLongString[260];  // FIXME: unknown
     char backdrop_name[256];
-    tFrontend_level_spec levels[100];
+    tFrontend_level_spec levels[C2_FRONTEND_LEVELS];
     int count_levels;
     char unknownshortString[56];  // FIXME: unknown
     int isPreviousSomeOtherMenu;
@@ -2570,9 +2591,9 @@ typedef struct {
     br_colour colour;
     br_pixelmap* pixelmap;
     br_colour colours[256];
-    br_uint_32 tints1[2048];
-    br_uint_32 tints2[2048];
-    br_uint_32 tints3[2048];
+    tTint_value tints1[2048];
+    tTint_value tints2[2048];
+    tTint_value tints3[2048];
     br_uint_32 unknown_1;  // FIXME: unknown
     br_uint_32 unknown_2;  // FIXME: unknown
 } tTintedPoly;

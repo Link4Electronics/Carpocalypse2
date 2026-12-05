@@ -324,7 +324,11 @@ void C2_HOOK_FASTCALL OpenDiagnostics(void) {
 #ifndef CARPOCALYPSE2_MATCHING
     // FIXME: use c2_stdio functions
     //    gDiagnostic_file = fopen("DIAGNOST.TXT", "w");
+#ifdef __DREAMCAST__
+    gDiagnostic_file = stdout; // the disc is read-only; stdout is the serial port
+#else
     gDiagnostic_file = fopen("DIAGNOST.TXT", "w");
+#endif
     if (gDiagnostic_file == NULL) {
         return;
     }

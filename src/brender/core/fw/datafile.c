@@ -4653,12 +4653,97 @@ br_uint_32 C2_HOOK_STDCALL DfStructWriteArray(br_datafile* df, br_file_struct* s
     return i;
 }
 
+#ifdef __DREAMCAST__
+/* Binary records of plain big-endian numbers (vertices, faces), read many at a time: member by member
+ * through BrFileGetChar, a track's .DAT cost seconds. -1: not that kind of record. */
+static int DcReadPlainArray(br_datafile* df, br_file_struct* str, char* base, int n) {
+    unsigned char buf[4096];
+    unsigned char unit[16], count[16];
+    unsigned int m, size = 0;
+    int done = 0;
+
+    if (df->prims->struct_read != DfStructReadBinary || str->nmembers > 16) {
+        return -1;
+    }
+    for (m = 0; m < str->nmembers; m++) {
+        count[m] = 1;
+        switch (scalarTypeConvert(df, str->members[m].type)) {
+        case DF_TYPE_BR_INT_8:
+        case DF_TYPE_BR_UINT_8:
+        case DF_TYPE_ENUM_8:
+            unit[m] = 1;
+            break;
+        case DF_TYPE_BR_INT_16:
+        case DF_TYPE_BR_UINT_16:
+        case DF_TYPE_BR_ANGLE:
+        case DF_TYPE_ENUM_16:
+            unit[m] = 2;
+            break;
+        case DF_TYPE_BR_COLOUR:
+            unit[m] = 3;
+            break;
+        case DF_TYPE_BR_INT_32:
+        case DF_TYPE_BR_UINT_32:
+        case DF_TYPE_FLOAT:
+        case DF_TYPE_ENUM_32:
+        case DF_TYPE_BR_FRACTION_F:
+        case DF_TYPE_BR_UFRACTION_F:
+            unit[m] = 4;
+            break;
+        case DF_TYPE_BR_VECTOR2_F:
+        case DF_TYPE_BR_VECTOR3_F:
+        case DF_TYPE_BR_VECTOR4_F:
+            unit[m] = 4;
+            count[m] = 2 + scalarTypeConvert(df, str->members[m].type) - DF_TYPE_BR_VECTOR2_F;
+            break;
+        default:
+            return -1;
+        }
+        size += unit[m] * count[m];
+    }
+    if (size == 0) {
+        return -1;
+    }
+    while (done < n) {
+        int want = (int)(sizeof(buf) / size), got, r, k, b;
+        const unsigned char* src = buf;
+
+        if (want > n - done) {
+            want = n - done;
+        }
+        got = BrFileRead(buf, size, want, df->h);
+        for (r = 0; r < got; r++, base += str->mem_size) {
+            for (m = 0; m < str->nmembers; m++) {
+                unsigned char* mp = (unsigned char*)base + str->members[m].offset;
+
+                for (k = 0; k < count[m]; k++, mp += unit[m], src += unit[m]) {
+                    for (b = 0; b < unit[m]; b++) {
+                        mp[b] = src[unit[m] - 1 - b];
+                    }
+                }
+            }
+        }
+        done += got;
+        if (got < want) {
+            break;
+        }
+    }
+    return done;
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x0052bef0
 br_uint_32 C2_NAKED C2_HOOK_STDCALL DfStructReadArray(br_datafile* df, br_file_struct* str, void* base, int n) {
 #ifndef CARPOCALYPSE2_MATCHING
     char* cp;
     int i;
 
+#ifdef __DREAMCAST__
+    i = DcReadPlainArray(df, str, base, n);
+    if (i >= 0) {
+        return i;
+    }
+#endif
     cp = (char*)base;
     for (i = 0; i < n; i++) {
         if (BrFileEof(df->h) != 0) {

@@ -43,11 +43,81 @@
              ((eqn.v[Y] > 0) ? (bounds->max.v[Y]) : (bounds->min.v[Y])), eqn.v[Z],           \
              ((eqn.v[Z] > 0) ? (bounds->max.v[Z]) : (bounds->min.v[Z]))) < eqn.v[W])
 
+#if defined(BREND_DRIVER_DC)
+/* The six view planes: 0 outside, 1 crosses one, 2 inside. dcrend/sh4/bounds.S */
+int DCFrustumTest(const br_matrix4* model_to_screen, const br_bounds3_f* bounds);
+#endif
+
+#if defined(BREND_DRIVER_DC) && !defined(C2_ASM_DCFrustumTest)
+extern float gDCSizeCull; /* dcrend/video.c */
+
+int DCFrustumTest(const br_matrix4* model_to_screen, const br_bounds3_f* bounds) {
+    int accept = 1;
+    br_vector4 eqn;
+    int k;
+
+    for (k = 0; k < 6; k++) {
+        if (k & 1) {
+            MAKE_EQN(-, k >> 1);
+        } else {
+            MAKE_EQN(+, k >> 1);
+        }
+        if (TEST_OUT)
+            return 0;
+        if (accept && TEST_NOT_IN)
+            accept = 0;
+    }
+    if (gDCSizeCull > 0.0f) { /* too small on screen to be seen */
+        float s[3], d[3], w, limit, ex, ey;
+
+        for (k = 0; k < 3; k++) {
+            s[k] = bounds->min.v[k] + bounds->max.v[k];
+            d[k] = bounds->max.v[k] - bounds->min.v[k];
+        }
+        w = model_to_screen->m[3][3] + model_to_screen->m[3][3];
+        for (k = 0; k < 3; k++) {
+            w += model_to_screen->m[k][3] * s[k];
+        }
+        if (w > 0.0f) {
+            limit = w * gDCSizeCull;
+            ex = __builtin_fabsf(model_to_screen->m[0][0]) * d[0];
+            ey = __builtin_fabsf(model_to_screen->m[0][1]) * d[0];
+            for (k = 1; k < 3; k++) {
+                ex += __builtin_fabsf(model_to_screen->m[k][0]) * d[k];
+                ey += __builtin_fabsf(model_to_screen->m[k][1]) * d[k];
+            }
+            if (limit > ex * 320.0f && limit > ey * 240.0f) {
+                return 0;
+            }
+        }
+    }
+    return accept ? 2 : 1;
+}
+#endif
+
 br_token BREND_FNPREFIX(OnScreenCheck)(br_renderer* self, const br_matrix4* model_to_screen, const br_bounds3_f* bounds) {
     int accept = 1;
     br_vector4 eqn;
     int c;
 
+#if defined(BREND_DRIVER_DC)
+    c = DCFrustumTest(model_to_screen, bounds);
+    if (c == 0)
+        return BRT_REJECT;
+    accept = c == 2;
+    /* the game rarely sets user clip planes: answer without the loop's frame */
+    {
+        const state_clip* clip = self->state.current->clip;
+        int on = 0;
+
+        for (c = 0; c < MAX_STATE_CLIP_PLANES; c++) {
+            on |= clip[c].type == BRT_PLANE;
+        }
+        if (!on) {
+            return accept ? BRT_ACCEPT : BRT_PARTIAL;
+        }
+    }
+#else
     /*
      * Left	  - screen space plane eqn. = ( 1, 0, 0, 1)
      */
@@ -113,6 +183,7 @@ br_token BREND_FNPREFIX(OnScreenCheck)(br_renderer* self, const br_matrix4* mode
 
     if (accept && TEST_NOT_IN)
         accept = 0;
+#endif
 
     for (c = 0; c < MAX_STATE_CLIP_PLANES; c++) {
 

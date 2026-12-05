@@ -1,3 +1,4 @@
+#include "x86toc.h"
 #include "drone.h"
 
 #include "compress.h"
@@ -1411,62 +1412,251 @@ int C2_HOOK_FASTCALL DroneHasCollided(tDrone_spec* pDrone_spec) {
 // FUNCTION: CARMA2_HW 0x0044f980
 void C2_NAKED C2_HOOK_FASTCALL InitDroneCollisionObject(tDrone_spec *pDrone_spec) {
 #ifndef CARPOCALYPSE2_MATCHING
-    br_bounds3 bnds;
-    br_vector3 size;
-    tPhysics_shape* original_shape;
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[548] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-#ifdef CARPOCALYPSE2_FIX_BUGS
-    original_shape = NULL;
-#endif
-
-    BrActorToBounds(&bnds, pDrone_spec->actor);
-    bnds.min.v[1] += .001f;
-    if (pDrone_spec->field_0x46) {
-        original_shape = pDrone_spec->collision_info.shape;
-    }
-    memset(&pDrone_spec->collision_info, 0, sizeof(pDrone_spec->collision_info));
-    if (pDrone_spec->field_0x46) {
-        pDrone_spec->collision_info.shape = original_shape;
-    } else {
-        pDrone_spec->collision_info.shape = (tPhysics_shape*)AllocateBoxCollisionShape(kMem_drone_collision_stuff);
-        pDrone_spec->collision_info.shape->box.common.bb = bnds;
-        pDrone_spec->collision_info.shape->box.common.field_0x1c = bnds;
-        pDrone_spec->collision_info.shape->box.common.next = NULL;
-        pDrone_spec->field_0x46 = 1;
-    }
-    pDrone_spec->collision_info.flags_0x238 = 16;
-    pDrone_spec->collision_info.owner = pDrone_spec;
-    pDrone_spec->collision_info.actor = pDrone_spec->actor;
-    pDrone_spec->collision_info.M =  pDrone_spec->form->M;
-    BrVector3Set(&pDrone_spec->collision_info.cmpos, .0f, .09f, .0f);
-    BrVector3Set(&pDrone_spec->collision_info.field_0x54, .0f, -.4f / WORLD_SCALE, .0f);
-    BrMatrix34Copy(&pDrone_spec->collision_info.transform_matrix, &pDrone_spec->actor->t.t.mat);
-    pDrone_spec->collision_info.box_face_ref = gFace_num__car - 2;
-    pDrone_spec->collision_info.field_0x1a0 = 0x100000;
-    FillInShape(pDrone_spec->collision_info.shape);
-    UpdateCollisionObject(&pDrone_spec->collision_info);
-    GetNewBoundingBox(&pDrone_spec->collision_info.field_0xf4,
-        &pDrone_spec->collision_info.bb1,
-        &pDrone_spec->collision_info.transform_matrix);
-    BrVector3Sub(&size, &bnds.max, &bnds.min);
-    pDrone_spec->collision_info.I.v[0] = (size.v[2] * size.v[2] + size.v[1] * size.v[1]) * pDrone_spec->collision_info.M / 12.f;
-    pDrone_spec->collision_info.I.v[1] = (size.v[2] * size.v[2] + size.v[0] * size.v[0]) * pDrone_spec->collision_info.M / 12.f;
-    pDrone_spec->collision_info.I.v[2] = (size.v[1] * size.v[1] + size.v[0] * size.v[0]) * pDrone_spec->collision_info.M / 12.f;
-    // FIXME: is this calculation correct?
-    pDrone_spec->collision_info.cmpos.v[0] = bnds.min.v[0] + .01f * pDrone_spec->form->center.v[1] * size.v[0];
-    pDrone_spec->collision_info.cmpos.v[1] = bnds.min.v[1] + .01f * pDrone_spec->form->center.v[2] * size.v[1];
-    pDrone_spec->collision_info.cmpos.v[2] = bnds.min.v[2] + .01f * pDrone_spec->form->center.v[0] * size.v[2];
-    if (pDrone_spec->form->type == kDroneType_train) {
-        pDrone_spec->collision_info.world_friction = -.75;
-    }
-    pDrone_spec->collision_info.disable_move_rotate = 1;
-    pDrone_spec->collision_info.field_0xed = 1;
-    pDrone_spec->collision_info.flags |= 0x40;
-    pDrone_spec->collision_info.drivable_on = !!(pDrone_spec->form->flags & 0x8);
-    BrVector3SetFloat(&pDrone_spec->collision_info.v, .0f, .0f, .0f);
-    BrVector3SetFloat(&pDrone_spec->collision_info.omega, .0f, .0f, .0f);
-    BrVector3SetFloat(&pDrone_spec->collision_info.rotate_omega, .0f, .0f, .0f);
-    BrVector3SetFloat(&pDrone_spec->collision_info.velocity_car_space, .0f, .0f, .0f);
+    ecx = (uint32_t)(uintptr_t)pDrone_spec;
+    esp -= 4u; /* return address */
+    esp -= 0x24u;
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    ebx = ecx;
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    eax = M32(ebx + 0xecu);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    ecx = esp + 0x1cu;
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    ebp = ebx + 0xf8u;
+    eax = (uint32_t)(uintptr_t)BrActorToBounds((br_bounds*)PTR(M32(esp + 0u)), (br_actor*)PTR(M32(esp + 4u)));
+    FPUSH(FS(esp + 0x28u));
+    ST(0) = ST(0) - -0.0010000000474974513;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(ebx + 0x46u)) << 0);
+    esp += 0x8u;
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    FS(esp + 0x20u) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044f9bd;
+    edx = M32(ebp + 0x20u);
+    goto L0044f9c1;
+L0044f9bd:;
+    edx = M32(esp + 0x18u);
+L0044f9c1:;
+    ecx = 0x136u;
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    edi = ebp;
+    while (ecx != 0) { M32(edi) = eax; edi += 4u; ecx--; }
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(ebx + 0x46u)) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    if (CC_E) goto L0044f9da;
+    M32(ebp + 0x20u) = edx;
+    edi = 0u;
+    FLAGS_RESULT(0u, 32);
+    goto L0044fa12;
+L0044f9da:;
+    ecx = 0x8bu;
+    eax = (uint32_t)(uintptr_t)AllocateBoxCollisionShape((int)ecx);
+    edi = eax + 4u;
+    ecx = 0x6u;
+    esi = esp + 0x1cu;
+    M32(ebp + 0x20u) = eax;
+    while (ecx != 0) { M32(edi) = M32(esi); esi += 4u; edi += 4u; ecx--; }
+    edi = M32(ebp + 0x20u);
+    ecx = 0x6u;
+    cf = (uint32_t)(edi + 0x1cu) < (uint32_t)edi;
+    edi = edi + 0x1cu;
+    FLAGS_RESULT(edi, 32);
+    esi = esp + 0x1cu;
+    while (ecx != 0) { M32(edi) = M32(esi); esi += 4u; edi += 4u; ecx--; }
+    edx = M32(ebp + 0x20u);
+    edi = 0u;
+    FLAGS_RESULT(0u, 32);
+    M32(edx + 0x34u) = edi;
+    M8(ebx + 0x46u) = 0x1u;
+L0044fa12:;
+    M8(ebp + 0x238u) = 0x10u;
+    M32(ebp + 0x23cu) = ebx;
+    eax = M32(ebx + 0xecu);
+    esi = ebp + 0x8cu;
+    M32(ebp) = eax;
+    ecx = M32(ebx + 4u);
+    edx = M32(ecx + 0x14u);
+    M32(ebp + 0x14u) = edi;
+    M32(ebp + 4u) = edx;
+    M32(ebp + 0x18u) = 0x3db851ecu;
+    M32(ebp + 0x1cu) = edi;
+    M32(ebp + 0x54u) = edi;
+    M32(ebp + 0x58u) = 0xbd6d7304u;
+    M32(ebp + 0x5cu) = edi;
+    eax = M32(ebx + 0xecu);
+    cf = (uint32_t)(eax + 0x2cu) < (uint32_t)eax;
+    eax = eax + 0x2cu;
+    FLAGS_RESULT(eax, 32);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34Copy((br_matrix34*)PTR(M32(esp + 0u)), (const br_matrix34*)PTR(M32(esp + 4u)));
+    edx = M32(ADDR(gFace_num__car));
+    ecx = M32(ebp + 0x20u);
+    cf = (uint32_t)(edx + 0xfffffffeu) < (uint32_t)edx;
+    edx = edx + 0xfffffffeu;
+    FLAGS_RESULT(edx, 32);
+    esp += 0x8u;
+    M16(ebp + 0x178u) = (uint16_t)edx;
+    M32(ebp + 0x1a0u) = 0x100000u;
+    FillInShape((tPhysics_shape*)PTR(ecx));
+    ecx = ebp;
+    UpdateCollisionObject((tPhysics_object*)PTR(ecx));
+    edx = ebp + 0x24u;
+    ecx = ebp + 0xf4u;
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    GetNewBoundingBox((br_bounds*)PTR(ecx), (br_bounds*)PTR(edx), (br_matrix34*)PTR(M32(esp + 0u)));
+    esp += 4u;
+    FPUSH(FS(esp + 0x2cu));
+    FPUSH(FS(esp + 0x30u));
+    FPUSH(FS(esp + 0x28u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x20u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x24u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x1cu);
+    FPUSH(FS(ebp + 4u));
+    FPUSH(ST(2));
+    FPUSH(ST(4));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x10u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(5);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(esp + 0x18u));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x14u) = ST(0);
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(3) = ST(3) * ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * 0.083333335816860199;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(ebp + 4u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(ebp + 0x10u) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * 0.083333335816860199;
+    FS(ebp + 0xcu) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(ebp + 4u);
+    ST(0) = ST(0) * 0.083333335816860199;
+    FS(ebp + 8u) = ST(0);
+    FPOP();
+    eax = M32(ebx + 4u);
+    FPUSH(FS(esp + 0x1cu));
+    FPUSH(FS(eax + 0x34u));
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(esp + 0x20u));
+    FPUSH(FS(esp + 0x24u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * -0.01;
+    ST(3) = ST(3) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(ebp + 0x14u) = ST(0);
+    FPOP();
+    ecx = M32(ebx + 4u);
+    FPUSH(FS(ecx + 0x38u));
+    ST(0) = ST(0) * ST(3);
+    ST(0) = ST(0) * -0.01;
+    ST(2) = ST(2) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(ebp + 0x18u) = ST(0);
+    FPOP();
+    edx = M32(ebx + 4u);
+    FPUSH(FS(edx + 0x30u));
+    ST(0) = ST(0) * ST(3);
+    ST(0) = ST(0) * -0.01;
+    ST(1) = ST(1) - ST(0);
+    FPOP();
+    FS(ebp + 0x1cu) = ST(0);
+    FPOP();
+    eax = M32(ebx + 4u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0);
+    FPOP();
+    FLAGS_CMP(M32(eax + 0x10u), 0x2u, 32);
+    ST(0) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044fb8b;
+    M32(ebp + 0x60u) = 0xbf400000u;
+L0044fb8b:;
+    eax = M32(ebp + 0x19cu);
+    M8(ebp + 0xecu) = 0x1u;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)((uint8_t)(eax >> 0) | 0x40u) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0), 8);
+    M8(ebp + 0xedu) = 0x1u;
+    M32(ebp + 0x19cu) = eax;
+    ecx = M32(ebx + 4u);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    edx = M32(ecx + 0x2cu);
+    eax = ebp + 0x68u;
+    edx = (uint32_t)edx >> (0x3u & 31u);
+    FLAGS_RESULT(edx, 32);
+    edx = (edx & ~(0xffu << 0)) | ((uint32_t)(uint8_t)((uint8_t)(edx >> 0) & 0x1u) << 0);
+    FLAGS_RESULT((uint8_t)(edx >> 0), 8);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    M8(ebp + 0x4d4u) = (uint8_t)(edx >> 0);
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    ecx = ebp + 0x74u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    edx = ebp + 0x1c0u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    cf = (uint32_t)(ebp + 0x1a8u) < (uint32_t)ebp;
+    ebp = ebp + 0x1a8u;
+    FLAGS_RESULT(ebp, 32);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x24u;
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             sub esp, 0x24
@@ -1699,15 +1889,297 @@ void C2_HOOK_FASTCALL CrappyLittleVector3DPrintf(const char* pMessage, br_vector
 // FUNCTION: CARMA2_HW 0x004518e0
 int C2_NAKED C2_HOOK_FASTCALL CheckDroneInSensiblePlaceBeforeStartingToProcessTheCuntingThing(tDrone_spec* pDrone) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[548] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    if (gTime_stamp_for_this_munging > pDrone->last_collide_check + 1000) {
-        pDrone->last_collide_check = gTime_stamp_for_this_munging;
-        InitDroneCollisionObject(pDrone);
-
-        return !DroneHasCollided(pDrone);
-    } else {
-        return 0;
-    }
+    ecx = (uint32_t)(uintptr_t)pDrone;
+    esp -= 4u; /* return address */
+    esp -= 0x24u;
+    eax = M32(ADDR(gTime_stamp_for_this_munging));
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    ebx = ecx;
+    ecx = M32(ebx + 0x34u);
+    cf = (uint32_t)(ecx + 0x3e8u) < (uint32_t)ecx;
+    ecx = ecx + 0x3e8u;
+    FLAGS_RESULT(ecx, 32);
+    FLAGS_CMP(eax, ecx, 32);
+    if (CC_BE) goto L00451bbb;
+    edx = M32(ebx + 0xecu);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    M32(ebx + 0x34u) = eax;
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    eax = esp + 0x1cu;
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    ebp = ebx + 0xf8u;
+    eax = (uint32_t)(uintptr_t)BrActorToBounds((br_bounds*)PTR(M32(esp + 0u)), (br_actor*)PTR(M32(esp + 4u)));
+    FPUSH(FS(esp + 0x28u));
+    ST(0) = ST(0) - -0.0010000000474974513;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(ebx + 0x46u)) << 0);
+    esp += 0x8u;
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    FS(esp + 0x20u) = ST(0);
+    FPOP();
+    if (CC_E) goto L00451936;
+    edx = M32(ebp + 0x20u);
+    goto L0045193a;
+L00451936:;
+    edx = M32(esp + 0x18u);
+L0045193a:;
+    ecx = 0x136u;
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    edi = ebp;
+    while (ecx != 0) { M32(edi) = eax; edi += 4u; ecx--; }
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(ebx + 0x46u)) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    if (CC_E) goto L00451953;
+    M32(ebp + 0x20u) = edx;
+    edi = 0u;
+    FLAGS_RESULT(0u, 32);
+    goto L0045198b;
+L00451953:;
+    ecx = 0x8bu;
+    eax = (uint32_t)(uintptr_t)AllocateBoxCollisionShape((int)ecx);
+    edi = eax + 4u;
+    ecx = 0x6u;
+    esi = esp + 0x1cu;
+    M32(ebp + 0x20u) = eax;
+    while (ecx != 0) { M32(edi) = M32(esi); esi += 4u; edi += 4u; ecx--; }
+    edi = M32(ebp + 0x20u);
+    ecx = 0x6u;
+    cf = (uint32_t)(edi + 0x1cu) < (uint32_t)edi;
+    edi = edi + 0x1cu;
+    FLAGS_RESULT(edi, 32);
+    esi = esp + 0x1cu;
+    while (ecx != 0) { M32(edi) = M32(esi); esi += 4u; edi += 4u; ecx--; }
+    ecx = M32(ebp + 0x20u);
+    edi = 0u;
+    FLAGS_RESULT(0u, 32);
+    M32(ecx + 0x34u) = edi;
+    M8(ebx + 0x46u) = 0x1u;
+L0045198b:;
+    M8(ebp + 0x238u) = 0x10u;
+    M32(ebp + 0x23cu) = ebx;
+    edx = M32(ebx + 0xecu);
+    esi = ebp + 0x8cu;
+    M32(ebp) = edx;
+    eax = M32(ebx + 4u);
+    ecx = M32(eax + 0x14u);
+    M32(ebp + 0x14u) = edi;
+    M32(ebp + 4u) = ecx;
+    M32(ebp + 0x18u) = 0x3db851ecu;
+    M32(ebp + 0x1cu) = edi;
+    M32(ebp + 0x54u) = edi;
+    M32(ebp + 0x58u) = 0xbd6d7304u;
+    M32(ebp + 0x5cu) = edi;
+    edx = M32(ebx + 0xecu);
+    cf = (uint32_t)(edx + 0x2cu) < (uint32_t)edx;
+    edx = edx + 0x2cu;
+    FLAGS_RESULT(edx, 32);
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34Copy((br_matrix34*)PTR(M32(esp + 0u)), (const br_matrix34*)PTR(M32(esp + 4u)));
+    eax = M32(ADDR(gFace_num__car));
+    ecx = M32(ebp + 0x20u);
+    cf = (uint32_t)(eax + 0xfffffffeu) < (uint32_t)eax;
+    eax = eax + 0xfffffffeu;
+    FLAGS_RESULT(eax, 32);
+    esp += 0x8u;
+    M16(ebp + 0x178u) = (uint16_t)eax;
+    M32(ebp + 0x1a0u) = 0x100000u;
+    FillInShape((tPhysics_shape*)PTR(ecx));
+    ecx = ebp;
+    UpdateCollisionObject((tPhysics_object*)PTR(ecx));
+    edx = ebp + 0x24u;
+    ecx = ebp + 0xf4u;
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    GetNewBoundingBox((br_bounds*)PTR(ecx), (br_bounds*)PTR(edx), (br_matrix34*)PTR(M32(esp + 0u)));
+    esp += 4u;
+    FPUSH(FS(esp + 0x2cu));
+    FPUSH(FS(esp + 0x30u));
+    FPUSH(FS(esp + 0x28u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x20u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x24u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x1cu);
+    FPUSH(FS(ebp + 4u));
+    FPUSH(ST(2));
+    FPUSH(ST(4));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x10u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(5);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(esp + 0x18u));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x14u) = ST(0);
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(3) = ST(3) * ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * 0.083333335816860199;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(ebp + 4u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(ebp + 0x10u) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * 0.083333335816860199;
+    FS(ebp + 0xcu) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(ebp + 4u);
+    ST(0) = ST(0) * 0.083333335816860199;
+    FS(ebp + 8u) = ST(0);
+    FPOP();
+    ecx = M32(ebx + 4u);
+    FPUSH(FS(esp + 0x1cu));
+    FPUSH(FS(ecx + 0x34u));
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(esp + 0x20u));
+    FPUSH(FS(esp + 0x24u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * -0.01;
+    ST(3) = ST(3) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(ebp + 0x14u) = ST(0);
+    FPOP();
+    edx = M32(ebx + 4u);
+    FPUSH(FS(edx + 0x38u));
+    ST(0) = ST(0) * ST(3);
+    ST(0) = ST(0) * -0.01;
+    ST(2) = ST(2) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(ebp + 0x18u) = ST(0);
+    FPOP();
+    eax = M32(ebx + 4u);
+    FPUSH(FS(eax + 0x30u));
+    ST(0) = ST(0) * ST(3);
+    ST(0) = ST(0) * -0.01;
+    ST(1) = ST(1) - ST(0);
+    FPOP();
+    FS(ebp + 0x1cu) = ST(0);
+    FPOP();
+    ecx = M32(ebx + 4u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0);
+    FPOP();
+    FLAGS_CMP(M32(ecx + 0x10u), 0x2u, 32);
+    ST(0) = ST(0);
+    FPOP();
+    if (!CC_E) goto L00451b03;
+    M32(ebp + 0x60u) = 0xbf400000u;
+L00451b03:;
+    eax = M32(ebp + 0x19cu);
+    M8(ebp + 0xecu) = 0x1u;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)((uint8_t)(eax >> 0) | 0x40u) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0), 8);
+    M8(ebp + 0xedu) = 0x1u;
+    M32(ebp + 0x19cu) = eax;
+    edx = M32(ebx + 4u);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    eax = M32(edx + 0x2cu);
+    ecx = ebp + 0x68u;
+    eax = (uint32_t)eax >> (0x3u & 31u);
+    FLAGS_RESULT(eax, 32);
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)((uint8_t)(eax >> 0) & 0x1u) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0), 8);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    M8(ebp + 0x4d4u) = (uint8_t)(eax >> 0);
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    edx = ebp + 0x74u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    eax = ebp + 0x1c0u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esp += 0x10u;
+    ecx = ebp + 0x1a8u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    BrVector3SetFloat((br_vector3*)PTR(M32(esp + 0u)), FS(esp + 4u), FS(esp + 8u), FS(esp + 12u));
+    esi = M32(ADDR(gList_collision_infos));
+    esp += 0x10u;
+    FLAGS_CMP(esi, edi, 32);
+    if (CC_E) goto L00451bae;
+L00451b7c:;
+    FLAGS_CMP(ebp, esi, 32);
+    if (CC_E) goto L00451b8d;
+    edx = esi;
+    ecx = ebp;
+    eax = (uint32_t)(uintptr_t)TestObjectOverlap((tPhysics_object*)PTR(ecx), (tPhysics_object*)PTR(edx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (!CC_E) goto L00451ba4;
+L00451b8d:;
+    esi = M32(esi + 0x220u);
+    FLAGS_CMP(esi, edi, 32);
+    if (!CC_E) goto L00451b7c;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    eax = 0x1u;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x24u;
+    goto done;
+L00451ba4:;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x24u;
+    goto done;
+L00451bae:;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    eax = 0x1u;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x24u;
+    goto done;
+L00451bbb:;
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x24u;
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
+    return (int)eax;
 #else
     __asm {
             sub esp, 0x24
@@ -2022,27 +2494,236 @@ void C2_HOOK_FASTCALL StartProcessingThisDrone(tDrone_spec* pDrone) {
 // FUNCTION: CARMA2_HW 0x0044f700
 void C2_NAKED C2_HOOK_FASTCALL InitDrones(tRace_info* pRace_info) {
 #ifndef CARPOCALYPSE2_MATCHING
-    int i;
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[520] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    (void)pRace_info;
-    C2_HOOK_BUG_ON(sizeof(tDrone_spec) != 1496);
-
-    gDrones_unmodified = 1;
-    gCount_rendered_drones = 0;
-    gCurrent_selected_drone = 0;
-    gINT_006820d4 = 0;
-    gINT_006844fc = 0;
-    gINT_00681fb0 = 0;
-
-    for (i = 0; i < gCount_drones; i++) {
-        tDrone_spec* drone = &gDrone_specs[i];
-        tDrone_form* form = drone->form;
-
-        NewDroneState(drone, 1);
-        if (form->type == kDroneType_plane) {
-            StartProcessingThisDrone(drone);
-        }
-    }
+    ecx = (uint32_t)(uintptr_t)pRace_info;
+    esp -= 4u; /* return address */
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    ebp = esp;
+    esp &= 0xfffffff8u;
+    esp -= 0x8u;
+    eax = M32(ADDR(gCount_drones));
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    ebx = 0u;
+    FLAGS_RESULT(0u, 32);
+    edi = 0x1u;
+    FLAGS_CMP(eax, ebx, 32);
+    M32(ADDR(gDrones_unmodified)) = edi;
+    M32(ADDR(gCount_rendered_drones)) = ebx;
+    M32(ADDR(gCurrent_selected_drone)) = ebx;
+    M32(ADDR(gINT_006820d4)) = ebx;
+    M32(ADDR(gINT_006844fc)) = ebx;
+    M32(ADDR(gINT_00681fb0)) = ebx;
+    M32(esp + 0x10u) = ebx;
+    if (CC_LE) goto L0044f96b;
+    ebp = 0u;
+    FLAGS_RESULT(0u, 32);
+    M32(esp + 0x14u) = ebp;
+    goto L0044f756;
+L0044f751:;
+    edi = 0x1u;
+L0044f756:;
+    eax = M32(ADDR(gDrone_specs));
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    ecx = M32(eax + ebp + 0x38u);
+    edx = M32(eax + ebp);
+    esi = eax + ebp;
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948f8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(esi + 0x38u);
+    esp += 0x10u;
+    FLAGS_CMP(eax, edi, 32);
+    if (CC_E) goto L0044f7b6;
+    eax = M32(eax * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044f790;
+    edx = 0x4u;
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044f790:;
+    eax = M32(ADDR(gTime_stamp_for_this_munging));
+    ecx = M32(esi + 0x3cu);
+    edx = M32(esi + 0x38u);
+    M32(esi + 0x30u) = eax;
+    M32(esi + 0x40u) = ecx;
+    M32(esi + 0x3cu) = edx;
+    M32(esi + 0x38u) = edi;
+    eax = M32(ADDR(gDrone_state_functions) + 0x4u);
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044f7b6;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044f7b6:;
+    eax = M32(ADDR(gDrone_specs));
+    ecx = M32(eax + ebp + 4u);
+    esi = eax + ebp;
+    FLAGS_CMP(M32(ecx + 0x10u), edi, 32);
+    if (!CC_E) goto L0044f94a;
+    FLAGS_CMP(M32(ADDR(gShow_drone_paths)), ebx, 32);
+    if (!CC_E) goto L0044f94a;
+    FLAGS_CMP(M8(esi + 0x44u), (uint8_t)(ebx >> 0), 8);
+    if (!CC_E) goto L0044f94a;
+    edx = ecx;
+    FLAGS_RESULT(M8(edx + 0x2cu) & 0x4u, 8);
+    if (!CC_E) goto L0044f7f5;
+    FLAGS_CMP(M32(ADDR(gCount_active_drones)), 0xcu, 32);
+    if (!CC_L) goto L0044f94a;
+L0044f7f5:;
+    ecx = M32(esi + 0x34u);
+    eax = M32(ADDR(gTime_stamp_for_this_munging));
+    cf = (uint32_t)(ecx + 0x3e8u) < (uint32_t)ecx;
+    ecx = ecx + 0x3e8u;
+    FLAGS_RESULT(ecx, 32);
+    FLAGS_CMP(eax, ecx, 32);
+    if (CC_BE) goto L0044f85a;
+    ecx = esi;
+    M32(esi + 0x34u) = eax;
+    InitDroneCollisionObject((tDrone_spec *)PTR(ecx));
+    edi = M32(ADDR(gList_collision_infos));
+    ebp = esi + 0xf8u;
+    FLAGS_CMP(edi, ebx, 32);
+    if (CC_E) goto L0044f84f;
+L0044f821:;
+    FLAGS_CMP(ebp, edi, 32);
+    if (CC_E) goto L0044f832;
+    edx = edi;
+    ecx = ebp;
+    eax = (uint32_t)(uintptr_t)TestObjectOverlap((tPhysics_object*)PTR(ecx), (tPhysics_object*)PTR(edx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (!CC_E) goto L0044f847;
+L0044f832:;
+    edi = M32(edi + 0x220u);
+    FLAGS_CMP(edi, ebx, 32);
+    if (!CC_E) goto L0044f821;
+    ebp = M32(esp + 0x14u);
+    eax = 0x1u;
+    goto L0044f85c;
+L0044f847:;
+    ebp = M32(esp + 0x14u);
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    goto L0044f85c;
+L0044f84f:;
+    ebp = M32(esp + 0x14u);
+    eax = 0x1u;
+    goto L0044f85c;
+L0044f85a:;
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+L0044f85c:;
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044f94a;
+    edi = esi + 0xf8u;
+    ecx = edi;
+    eax = (uint32_t)(uintptr_t)PHILAddObject((tPhysics_object*)PTR(ecx));
+    FLAGS_CMP(eax, ebx, 32);
+    if (!CC_E) goto L0044f94a;
+    { uint32_t t_ = 0x3ff00000u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    eax = (uint32_t)(uintptr_t)PHILSetObjectProperty((tPhysics_object *)PTR(M32(esp + 0u)), (int)M32(esp + 4u), M32(esp + 8u), M32(esp + 12u), M32(esp + 16u), M32(esp + 20u));
+    esp += 0x10u;
+    { uint32_t t_ = 0x1u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x3u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    eax = (uint32_t)(uintptr_t)PHILSetObjectProperty((tPhysics_object *)PTR(M32(esp + 0u)), (int)M32(esp + 4u), M32(esp + 8u), M32(esp + 12u), M32(esp + 16u), M32(esp + 20u));
+    esp += 0xcu;
+    { uint32_t t_ = 0x1u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x7u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    eax = (uint32_t)(uintptr_t)PHILSetObjectProperty((tPhysics_object *)PTR(M32(esp + 0u)), (int)M32(esp + 4u), M32(esp + 8u), M32(esp + 12u), M32(esp + 16u), M32(esp + 20u));
+    esp += 0xcu;
+    { uint32_t t_ = 0x1u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x6u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    eax = (uint32_t)(uintptr_t)PHILSetObjectProperty((tPhysics_object *)PTR(M32(esp + 0u)), (int)M32(esp + 4u), M32(esp + 8u), M32(esp + 12u), M32(esp + 16u), M32(esp + 20u));
+    edx = M32(esi + 0xecu);
+    esp += 0xcu;
+    cf = (uint32_t)(edx + 0x2cu) < (uint32_t)edx;
+    edx = edx + 0x2cu;
+    FLAGS_RESULT(edx, 32);
+    eax = esi + 0x184u;
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34Copy((br_matrix34*)PTR(M32(esp + 0u)), (const br_matrix34*)PTR(M32(esp + 4u)));
+    ecx = M32(esi + 4u);
+    M8(esi + 0x44u) = 0x1u;
+    esp += 0x8u;
+    FLAGS_RESULT(M8(ecx + 0x2cu) & 0x4u, 8);
+    if (!CC_E) goto L0044f8dc;
+    M32(ADDR(gCount_active_drones)) = M32(ADDR(gCount_active_drones)) + 1u;
+    FLAGS_RESULT(M32(ADDR(gCount_active_drones)), 32);
+L0044f8dc:;
+    edx = M32(esi + 0x38u);
+    eax = M32(edx * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044f8f3;
+    edx = 0x3u;
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044f8f3:;
+    eax = M32(esi + 0x38u);
+    ecx = M32(esi);
+    edx = M32(ADDR(gFrame));
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"PROCESSING ON: Frame %d, Drone %d, state %d"); esp -= 4u; M32(esp) = t_; }
+    esi = M32(esi + 0xecu);
+    esp += 0x10u;
+    cf = (uint32_t)(esi + 0x50u) < (uint32_t)esi;
+    esi = esi + 0x50u;
+    FLAGS_RESULT(esi, 32);
+    esp -= 0x8u;
+    esp -= 0x8u;
+    eax = M32(ADDR(gFrame));
+    FPUSH(FS(esi + 8u));
+    FD(esp + 8u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 4u));
+    FD(esp) = ST(0);
+    FPOP();
+    FPUSH(FS(esi));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"    Pos"); esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x594870u; esp -= 4u; M32(esp) = t_; }
+    esp += 0x24u;
+L0044f94a:;
+    eax = M32(esp + 0x10u);
+    ecx = M32(ADDR(gCount_drones));
+    eax = eax + 1u;
+    FLAGS_RESULT(eax, 32);
+    cf = (uint32_t)(ebp + 0x5d8u) < (uint32_t)ebp;
+    ebp = ebp + 0x5d8u;
+    FLAGS_RESULT(ebp, 32);
+    FLAGS_CMP(eax, ecx, 32);
+    M32(esp + 0x10u) = eax;
+    M32(esp + 0x14u) = ebp;
+    if (CC_L) goto L0044f751;
+L0044f96b:;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp = ebp;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             push ebp
@@ -3683,23 +4364,284 @@ void C2_HOOK_FASTCALL DoDroneDistanceChecks(tDrone_spec* pDrone) {
 // FUNCTION: CARMA2_HW 0x004512f0
 void C2_NAKED C2_HOOK_FASTCALL DoDronePerGameFrameStuff(void) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[512] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    UpdateEditModels();
-    gINT_006844fc = 0;
-    gINT_006820d4 = 0;
-    if (gDrones_unmodified) {
-        int i;
-
-        for (i = 0; i < gCount_drones; i++) {
-            tDrone_spec *drone = &gDrone_specs[i];
-
-            DoDroneDistanceChecks(drone);
-            if (drone->current_state != 5) {
-                ProcessThisDrone(i);
-            }
-            DoNotDprintf("FINISHED processing Drone %d, state %d", drone->id, drone->current_state);
-        }
-    }
+    esp -= 4u; /* return address */
+    eax = M32(ADDR(gDrone_path_model_actor));
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L00451360;
+    ecx = M32(ADDR(gElasticatey_drone_path_model));
+    FLAGS_RESULT(ecx & ecx, 32);
+    if (CC_E) goto L00451360;
+    eax = M32(ADDR(gDrone_paths_elasticating));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L00451360;
+    eax = M32(ADDR(gSelected_drone_path_node_index));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_L) goto L00451360;
+    edx = M32(ADDR(gMat_lt_grn));
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    edx = M32(ADDR(gMat_dk_grn));
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    edx = M32(ADDR(gProgram_state) + 0xbcu);
+    cf = (uint32_t)(edx + 0x50u) < (uint32_t)edx;
+    edx = edx + 0x50u;
+    FLAGS_RESULT(edx, 32);
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    eax = edx + eax * 4u;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x0u; esp -= 4u; M32(esp) = t_; }
+    MakeAISimpleEditSectionHere((br_model*)PTR(ecx), (int)edx, (int)M32(esp + 0u), (tDrone_path_node*)PTR(M32(esp + 4u)), (br_vector3*)PTR(M32(esp + 8u)), (br_material*)PTR(M32(esp + 12u)), (br_material*)PTR(M32(esp + 16u)));
+    esp += 20u;
+    ecx = M32(ADDR(gElasticatey_drone_path_model));
+    { uint32_t t_ = 0x7fffu; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    BrModelUpdate((br_model*)PTR(M32(esp + 0u)), (br_uint_16)M32(esp + 4u));
+    esp += 0x8u;
+L00451360:;
+    eax = M32(ADDR(gSelected_edit_drone_path));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_L) goto L00451387;
+    edx = M32(ADDR(gTime_stamp_for_this_munging));
+    eax = M32(ADDR(gNext_drone_edit_path_munge));
+    FLAGS_CMP(edx, eax, 32);
+    if (CC_BE) goto L00451387;
+    M32(ADDR(gSelected_edit_drone_path)) = 0xffffffffu;
+    eax = (uint32_t)(uintptr_t)InitialiseEditModelsEtc();
+L00451387:;
+    ecx = M32(ADDR(gSelected_drone_path_index));
+    FLAGS_RESULT(ecx & ecx, 32);
+    if (CC_L) goto L004513e3;
+    eax = M32(ADDR(gTime_stamp_for_this_munging));
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    esi = 0x3e8u;
+    { uint64_t n_ = ((uint64_t)edx << 32) | eax; uint32_t d_ = esi; eax = (uint32_t)(n_ / d_); edx = (uint32_t)(n_ % d_); }
+    eax = ecx;
+    FLAGS_CMP(edx, 0x2bcu, 32);
+    if (CC_BE) goto L004513c7;
+    eax = (uint32_t)eax << (0x5u & 31u);
+    FLAGS_RESULT(eax, 32);
+    edx = M32(ADDR(gDrone_specs));
+    cf = (uint32_t)eax < (uint32_t)ecx;
+    eax = eax - ecx;
+    FLAGS_RESULT(eax, 32);
+    eax = eax + eax * 2u;
+    ecx = ecx + eax * 2u;
+    eax = M32(edx + ecx * 8u + 0xecu);
+    M8(eax + 0x20u) = 0x7u;
+    goto L004513e3;
+L004513c7:;
+    eax = (uint32_t)eax << (0x5u & 31u);
+    FLAGS_RESULT(eax, 32);
+    cf = (uint32_t)eax < (uint32_t)ecx;
+    eax = eax - ecx;
+    FLAGS_RESULT(eax, 32);
+    edx = eax + eax * 2u;
+    eax = ecx + edx * 2u;
+    ecx = M32(ADDR(gDrone_specs));
+    edx = M32(ecx + eax * 8u + 0xecu);
+    M8(edx + 0x20u) = 0x4u;
+L004513e3:;
+    eax = M32(ADDR(gDrones_unmodified));
+    M32(ADDR(gINT_006844fc)) = 0x0u;
+    FLAGS_RESULT(eax & eax, 32);
+    M32(ADDR(gINT_006820d4)) = 0x0u;
+    if (CC_E) goto L0045160e;
+    eax = M32(ADDR(gCount_drones));
+    ebp = 0u;
+    FLAGS_RESULT(0u, 32);
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_LE) goto L0045160e;
+    edi = 0u;
+    FLAGS_RESULT(0u, 32);
+L00451415:;
+    eax = M32(ADDR(gDrone_specs));
+    FPUSH(FS(ADDR(gTrack_drone_min_y)));
+    ST(0) = ST(0) - 50.0;
+    ecx = M32(eax + edi + 0xecu);
+    esi = eax + edi;
+    FCOM(FS(ecx + 0x54u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L004514a4;
+    edx = M32(esi + 0x38u);
+    eax = M32(esi);
+    { uint32_t t_ = 0x5u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948f8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(esi + 0x38u);
+    esp += 0x10u;
+    FLAGS_CMP(eax, 0x5u, 32);
+    if (CC_E) goto L004515cc;
+    eax = M32(eax * 4u + ADDR(gDrone_state_functions));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L00451470;
+    edx = 0x4u;
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L00451470:;
+    ecx = M32(ADDR(gTime_stamp_for_this_munging));
+    edx = M32(esi + 0x3cu);
+    eax = M32(esi + 0x38u);
+    M32(esi + 0x30u) = ecx;
+    M32(esi + 0x40u) = edx;
+    M32(esi + 0x3cu) = eax;
+    M32(esi + 0x38u) = 0x5u;
+    eax = M32(ADDR(gDrone_state_functions) + 0x14u);
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004515cc;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+    goto L004515cc;
+L004514a4:;
+    CalcRenderBoundsCentre();
+    ecx = M32(esi + 4u);
+    edx = M32(ecx + 0x10u);
+    ecx = M32(esi + 0xecu);
+    cf = (uint32_t)(ecx + 0x50u) < (uint32_t)ecx;
+    ecx = ecx + 0x50u;
+    FLAGS_RESULT(ecx, 32);
+    eax = (uint32_t)((tDrone_form_within_rendering_distance_cbfn*)PTR(M32(edx * 4u + ADDR(gDrone_form_within_rendering_distance_functions))))((const br_vector3*)PTR(ecx));
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    M8(esi + 0x45u) = (uint8_t)(eax >> 0);
+    if (!CC_E) goto L004514eb;
+    eax = M32(esi + 4u);
+    FLAGS_RESULT(M8(eax + 0x2cu) & 0x4u, 8);
+    if (!CC_E) goto L004514e6;
+    ecx = M32(esi + 0xecu);
+    eax = M32(eax + 0x10u);
+    cf = (uint32_t)(ecx + 0x50u) < (uint32_t)ecx;
+    ecx = ecx + 0x50u;
+    FLAGS_RESULT(ecx, 32);
+    eax = (uint32_t)((tDrone_form_within_processing_distance_cbfn*)PTR(M32(eax * 4u + ADDR(gDrone_form_within_processing_distance_functions))))((const br_vector3*)PTR(ecx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004514eb;
+L004514e6:;
+    eax = 0x1u;
+L004514eb:;
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004515ae;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(esi + 0x45u)) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    if (CC_E) goto L00451507;
+    eax = M32(ADDR(gFirst_drone_processing));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004515b7;
+L00451507:;
+    eax = M32(ADDR(gShow_drone_paths));
+    FLAGS_RESULT(eax & eax, 32);
+    if (!CC_E) goto L004515b7;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(esi + 0x44u)) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    if (!CC_E) goto L004515b7;
+    ecx = M32(esi + 4u);
+    FLAGS_RESULT(M8(ecx + 0x2cu) & 0x4u, 8);
+    if (!CC_E) goto L00451535;
+    FLAGS_CMP(M32(ADDR(gCount_active_drones)), 0xcu, 32);
+    if (!CC_L) goto L004515b7;
+L00451535:;
+    ecx = esi;
+    eax = (uint32_t)(uintptr_t)CheckDroneInSensiblePlaceBeforeStartingToProcessTheCuntingThing((tDrone_spec*)PTR(ecx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004515b7;
+    ecx = esi;
+    eax = (uint32_t)(uintptr_t)ReallyAddDroneToPHIL((tDrone_spec*)PTR(ecx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L004515b7;
+    edx = M32(esi + 0xecu);
+    eax = esi + 0x184u;
+    cf = (uint32_t)(edx + 0x2cu) < (uint32_t)edx;
+    edx = edx + 0x2cu;
+    FLAGS_RESULT(edx, 32);
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34Copy((br_matrix34*)PTR(M32(esp + 0u)), (const br_matrix34*)PTR(M32(esp + 4u)));
+    ecx = M32(esi + 4u);
+    M8(esi + 0x44u) = 0x1u;
+    esp += 0x8u;
+    FLAGS_RESULT(M8(ecx + 0x2cu) & 0x4u, 8);
+    if (!CC_E) goto L00451577;
+    M32(ADDR(gCount_active_drones)) = M32(ADDR(gCount_active_drones)) + 1u;
+    FLAGS_RESULT(M32(ADDR(gCount_active_drones)), 32);
+L00451577:;
+    ecx = esi;
+    DoDefaultDroneStateAction((tDrone_spec*)PTR(ecx));
+    edx = M32(esi + 0x38u);
+    eax = M32(esi);
+    ecx = M32(ADDR(gFrame));
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"PROCESSING ON: Frame %d, Drone %d, state %d"); esp -= 4u; M32(esp) = t_; }
+    edx = M32(esi + 0xecu);
+    esp += 0x10u;
+    cf = (uint32_t)(edx + 0x50u) < (uint32_t)edx;
+    edx = edx + 0x50u;
+    FLAGS_RESULT(edx, 32);
+    ecx = ((uint32_t)(uintptr_t)"    Pos");
+    CrappyLittleVector3DPrintf((const char*)PTR(ecx), (br_vector3*)PTR(edx));
+    goto L004515b7;
+L004515ae:;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = esi;
+    StopProcessingThisDrone((tDrone_spec*)PTR(ecx), (int)edx);
+L004515b7:;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(esi + 0x45u)) << 0);
+    ecx = esi;
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    if (CC_E) goto L004515c7;
+    StartRenderingThisDrone((tDrone_spec*)PTR(ecx));
+    goto L004515cc;
+L004515c7:;
+    StopRenderingThisDrone((tDrone_spec*)PTR(ecx));
+L004515cc:;
+    eax = M32(ADDR(gDrone_specs));
+    FLAGS_CMP(M32(eax + edi + 0x38u), 0x5u, 32);
+    if (CC_E) goto L004515e4;
+    ecx = ebp;
+    ProcessThisDrone((int)ecx);
+    eax = M32(ADDR(gDrone_specs));
+L004515e4:;
+    edx = M32(eax + edi + 0x38u);
+    eax = M32(eax + edi);
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"FINISHED processing Drone %d, state %d"); esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gCount_drones));
+    esp += 0xcu;
+    ebp = ebp + 1u;
+    FLAGS_RESULT(ebp, 32);
+    cf = (uint32_t)(edi + 0x5d8u) < (uint32_t)edi;
+    edi = edi + 0x5d8u;
+    FLAGS_RESULT(edi, 32);
+    FLAGS_CMP(ebp, eax, 32);
+    if (CC_L) goto L00451415;
+L0045160e:;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             mov eax, dword ptr [gDrone_path_model_actor]
@@ -4044,27 +4986,285 @@ void C2_HOOK_FASTCALL SemiInitDroneSpec(tDrone_spec* pDrone) {
 // FUNCTION: CARMA2_HW 0x0044cc70
 void C2_NAKED C2_HOOK_FASTCALL DroneStateFuncReset(tDrone_spec* pDrone, tDroneStateFuncState state) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[520] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    switch (state) {
-    case eDrone_state_START:
-        DoNotDprintf("DroneStateFuncReset() START");
-        StopRenderingThisDrone(pDrone);
-        StopProcessingThisDrone(pDrone, 1);
-        SemiInitDroneSpec(pDrone);
-        BrVector3Copy(&pDrone->actor->t.t.translate.t, &gDrone_path_nodes[pDrone->field_0x8_pathnode_id].position);
-        break;
-    case eDrone_state_RUN:
-        DoNotDprintf("DroneStateFuncReset() RUN");
-        if (!gShow_drone_paths) {
-            NewDroneState(pDrone,2);
-        }
-        break;
-    case eDrone_state_STOP:
-        DoNotDprintf("DroneStateFuncReset() STOP");
-        break;
-    default:
-        break;
-    }
+    ecx = (uint32_t)(uintptr_t)pDrone;
+    edx = (uint32_t)state;
+    esp -= 4u; /* return address */
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    eax = edx;
+    ebx = 0u;
+    FLAGS_RESULT(0u, 32);
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    cf = (uint32_t)eax < (uint32_t)ebx;
+    eax = eax - ebx;
+    FLAGS_RESULT(eax, 32);
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    ebp = ecx;
+    if (CC_E) goto L0044cd25;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044cca0;
+    cf = (uint32_t)eax < (uint32_t)0x3u;
+    eax = eax - 0x3u;
+    FLAGS_RESULT(eax, 32);
+    if (!CC_E) goto L0044cfbb;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"DroneStateFuncReset() STOP"); esp -= 4u; M32(esp) = t_; }
+    esp += 0x4u;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    goto done;
+L0044cca0:;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"DroneStateFuncReset() RUN"); esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gShow_drone_paths));
+    esp += 0x4u;
+    FLAGS_CMP(eax, ebx, 32);
+    if (!CC_E) goto L0044cfbb;
+    eax = M32(ebp + 0x38u);
+    ecx = M32(ebp);
+    { uint32_t t_ = 0x2u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948f8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(ebp + 0x38u);
+    esp += 0x10u;
+    FLAGS_CMP(eax, 0x2u, 32);
+    if (CC_E) goto L0044cfbb;
+    eax = M32(eax * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044ccf1;
+    edx = 0x4u;
+    ecx = ebp;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044ccf1:;
+    edx = M32(ADDR(gTime_stamp_for_this_munging));
+    eax = M32(ebp + 0x3cu);
+    ecx = M32(ebp + 0x38u);
+    M32(ebp + 0x30u) = edx;
+    M32(ebp + 0x40u) = eax;
+    M32(ebp + 0x3cu) = ecx;
+    M32(ebp + 0x38u) = 0x2u;
+    eax = M32(ADDR(gDrone_state_functions) + 0x8u);
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044cfbb;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = ebp;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    goto done;
+L0044cd25:;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"DroneStateFuncReset() START"); esp -= 4u; M32(esp) = t_; }
+    edx = M32(ebp + 0xecu);
+    esp += 0x4u;
+    FLAGS_CMP(M8(edx + 0x20u), 0x4u, 8);
+    if (!CC_E) goto L0044cd6d;
+    eax = M32(ebp);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948c8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gCount_rendered_drones));
+    esp += 0x8u;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    M32(ADDR(gCount_rendered_drones)) = eax;
+    ecx = M32(ebp + 0xecu);
+    M8(ecx + 0x20u) = 0x1u;
+    ecx = ebp;
+    PipeSingleDroneRender((tDrone_spec*)PTR(ecx), (int)edx);
+L0044cd6d:;
+    FLAGS_CMP(M8(ebp + 0x44u), (uint8_t)(ebx >> 0), 8);
+    if (CC_E) goto L0044ce3b;
+    M8(ebp + 0x44u) = (uint8_t)(ebx >> 0);
+    ecx = M32(ADDR(gCount_active_drones));
+    ecx = ecx - 1u;
+    FLAGS_RESULT(ecx, 32);
+    M32(ADDR(gCount_active_drones)) = ecx;
+    edx = M32(ebp + 0xecu);
+    FLAGS_CMP(M8(edx + 0x20u), 0x4u, 8);
+    if (!CC_E) goto L0044cdc1;
+    eax = M32(ebp);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948c8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gCount_rendered_drones));
+    esp += 0x8u;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    M32(ADDR(gCount_rendered_drones)) = eax;
+    ecx = M32(ebp + 0xecu);
+    M8(ecx + 0x20u) = 0x1u;
+    ecx = ebp;
+    PipeSingleDroneRender((tDrone_spec*)PTR(ecx), (int)edx);
+L0044cdc1:;
+    ecx = ebp + 0xf8u;
+    eax = (uint32_t)(uintptr_t)PHILRemoveObject((tPhysics_object*)PTR(ecx));
+    edx = M32(ebp + 0x38u);
+    eax = M32(edx * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044cde3;
+    edx = 0x2u;
+    ecx = ebp;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044cde3:;
+    eax = M32(ebp + 0x38u);
+    ecx = M32(ebp);
+    edx = M32(ADDR(gFrame));
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x594898u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(ebp + 0xecu);
+    esp += 0x10u;
+    cf = (uint32_t)(eax + 0x50u) < (uint32_t)eax;
+    eax = eax + 0x50u;
+    FLAGS_RESULT(eax, 32);
+    esp -= 0x8u;
+    esp -= 0x8u;
+    FPUSH(FS(eax + 8u));
+    FD(esp + 8u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 4u));
+    FD(esp) = ST(0);
+    FPOP();
+    FPUSH(FS(eax));
+    eax = M32(ADDR(gFrame));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = 0x59488cu; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x594870u; esp -= 4u; M32(esp) = t_; }
+    esp += 0x24u;
+L0044ce3b:;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"SemiInitDroneSpec() - REINITIALISING DRONE SPEC"); esp -= 4u; M32(esp) = t_; }
+    eax = (eax & 0xffff0000u) | (uint16_t)(M16(ebp + 8u));
+    ecx = ecx | 0xffffffffu;
+    FLAGS_RESULT(ecx, 32);
+    M16(ebp + 0xau) = (uint16_t)eax;
+    M16(ebp + 0xeu) = (uint16_t)ecx;
+    eax = (uint32_t)(int32_t)(int16_t)(uint16_t)eax;
+    M16(ebp + 0xcu) = (uint16_t)ecx;
+    M32(ebp + 0x14u) = ebx;
+    ecx = eax + eax * 8u;
+    M32(ebp + 0x10u) = ebx;
+    M32(ebp + 0x18u) = ebx;
+    M32(ebp + 0x1cu) = ebx;
+    edx = eax + ecx * 2u;
+    M32(ebp + 0x20u) = ebx;
+    ecx = M32(ADDR(gDrone_path_nodes));
+    esp += 0x4u;
+    eax = eax + edx * 4u;
+    eax = (uint32_t)eax << (0x2u & 31u);
+    FLAGS_RESULT(eax, 32);
+    edx = M32(ecx + eax);
+    M32(ebp + 0x24u) = edx;
+    ecx = M32(ADDR(gDrone_path_nodes));
+    edx = M32(ecx + eax + 4u);
+    M32(ebp + 0x28u) = edx;
+    ecx = M32(ADDR(gDrone_path_nodes));
+    edx = M32(ecx + eax + 8u);
+    eax = 0x3f800000u;
+    M32(ebp + 0xe4u) = eax;
+    M32(ebp + 0x48u) = eax;
+    eax = M32(ebp + 0xf4u);
+    M32(ebp + 0x2cu) = edx;
+    FLAGS_CMP(eax, ebx, 32);
+    M32(ebp + 0xdcu) = ebx;
+    if (CC_L) goto L0044cf36;
+    ecx = M32(ebp + 4u);
+    edx = M32(ecx + 0x84u);
+    ecx = M32(ecx + 0x78u);
+    eax = M32(edx + eax * 4u);
+    edx = M32(ADDR(gDroneStorage) + 0x2cu);
+    edx = M32(edx + ecx * 4u);
+    edi = M32(eax + 8u);
+    ecx = M32(edx + 0xcu);
+    M32(eax + 0xcu) = ecx;
+    ecx = (ecx & 0xffff0000u) | (uint16_t)(M16(edx + 0x12u));
+    M16(eax + 0x12u) = (uint16_t)ecx;
+    ecx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = (ecx & 0xffff0000u) | (uint16_t)(M16(eax + 0x10u));
+    esi = M32(edx + 8u);
+    ecx = ecx + ecx * 4u;
+    ecx = (uint32_t)ecx << (0x3u & 31u);
+    FLAGS_RESULT(ecx, 32);
+    edx = ecx;
+    ecx = (uint32_t)ecx >> (0x2u & 31u);
+    FLAGS_RESULT(ecx, 32);
+    while (ecx != 0) { M32(edi) = M32(esi); esi += 4u; edi += 4u; ecx--; }
+    ecx = edx;
+    ecx = ecx & 0x3u;
+    FLAGS_RESULT(ecx, 32);
+    while (ecx != 0) { M8(edi) = M8(esi); esi += 1u; edi += 1u; ecx--; }
+    eax = M32(ebp + 4u);
+    edx = M32(ebp + 0xf4u);
+    ecx = M32(eax + 0x80u);
+    M8(ecx + edx) = (uint8_t)(ebx >> 0);
+    eax = M32(ebp + 4u);
+    edx = M32(ebp + 0xf0u);
+    M32(ebp + 0xf4u) = 0xffffffffu;
+    ecx = M32(eax + 0x78u);
+    eax = M32(ADDR(gDroneStorage) + 0x2cu);
+    ecx = M32(eax + ecx * 4u);
+    M32(edx + 0x18u) = ecx;
+L0044cf36:;
+    edx = M32(ebp + 4u);
+    ecx = M32(ebp + 0xecu);
+    cf = (uint32_t)(ecx + 0x50u) < (uint32_t)ecx;
+    ecx = ecx + 0x50u;
+    FLAGS_RESULT(ecx, 32);
+    eax = M32(edx + 0x10u);
+    eax = (uint32_t)((tDrone_form_within_rendering_distance_cbfn*)PTR(M32(eax * 4u + ADDR(gDrone_form_within_rendering_distance_functions))))((const br_vector3*)PTR(ecx));
+    ecx = ebp;
+    M8(ebp + 0x45u) = (uint8_t)(eax >> 0);
+    M32(ebp + 0x5d4u) = ebx;
+    PipeDroneMatrix((tDrone_spec*)PTR(ecx));
+    eax = (uint32_t)(int32_t)(int16_t)M16(ebp + 8u);
+    ecx = eax + eax * 8u;
+    edx = eax + ecx * 2u;
+    ecx = M32(ebp + 0xecu);
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    eax = M32(edx + eax * 4u);
+    M32(ecx + 0x50u) = eax;
+    eax = (uint32_t)(int32_t)(int16_t)M16(ebp + 8u);
+    ecx = eax + eax * 8u;
+    edx = eax + ecx * 2u;
+    ecx = M32(ebp + 0xecu);
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    eax = M32(edx + eax * 4u + 4u);
+    M32(ecx + 0x54u) = eax;
+    eax = (uint32_t)(int32_t)(int16_t)M16(ebp + 8u);
+    ecx = eax + eax * 8u;
+    edx = eax + ecx * 2u;
+    ecx = M32(ebp + 0xecu);
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    eax = M32(edx + eax * 4u + 8u);
+    M32(ecx + 0x58u) = eax;
+L0044cfbb:;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             push ebx
@@ -4492,33 +5692,985 @@ static int C2_NAKED C2_HOOK_FASTCALL AdvanceDroneSection(tDrone_spec* pDrone) {
 // FUNCTION: CARMA2_HW 0x0044dac0
 static void C2_NAKED C2_HOOK_FASTCALL CalculateDrivingInfo(tDrone_spec* pDrone) {
 #ifndef CARPOCALYPSE2_MATCHING
-    tDrone_form* form;
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[616] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    form = pDrone->form;
-    pDrone->field_0xe0 = 0.f;
-    pDrone->field_0x74 = 0.f;
-    if (pDrone->field_0x14 == 0 || (form->flags & 1) == 0) {
-        pDrone->field_0x68 = 400.f;
-        pDrone->field_0x6c = 0;
-    } else {
-        /* TODO: arc radius through (previous node, centre node, next node) */
-        pDrone->field_0x68 = 400.f;
-        pDrone->field_0x6c = 0;
-    }
-
-    if (form->speed >= 0.f) {
-        pDrone->field_0x50 = form->speed;
-    } else {
-        pDrone->field_0x50 = pDrone->field_0x68 * 0.5f;
-        if (pDrone->field_0x50 < form->min_speed) {
-            pDrone->field_0x50 = form->min_speed;
-        }
-        if (pDrone->field_0x50 > form->max_speed) {
-            pDrone->field_0x50 = form->max_speed;
-        }
-    }
-    DoNotDprintf("CalculateDrivingInfo called - centre node %d, radius %f, section after corner %p",
-        pDrone->field_0xc, pDrone->field_0x68, (void*)pDrone->field_0x10);
+    ecx = (uint32_t)(uintptr_t)pDrone;
+    esp -= 4u; /* return address */
+    esp -= 0x68u;
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    esi = ecx;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    M32(esp + 0x20u) = esi;
+    ecx = M32(esi + 4u);
+    M32(esp + 0x1cu) = ecx;
+    eax = M32(ecx + 0x10u);
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044daeb;
+    M32(esp + 0x14u) = 0x3ca3d70au;
+    M32(esp + 0xcu) = 0x3f000000u;
+    goto L0044dafb;
+L0044daeb:;
+    M32(esp + 0x14u) = 0x3dcccccdu;
+    M32(esp + 0xcu) = 0x40400000u;
+L0044dafb:;
+    edx = M32(esi + 0x14u);
+    eax = 0u;
+    FLAGS_RESULT(0u, 32);
+    FLAGS_CMP(edx, eax, 32);
+    M32(esi + 0xe0u) = eax;
+    M32(esi + 0x74u) = eax;
+    if (CC_E) goto L0044e36d;
+    FLAGS_RESULT(M8(ecx + 0x2cu) & 0x1u, 8);
+    if (CC_E) goto L0044e36d;
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    edi = M32(ADDR(gDrone_path_nodes));
+    edx = eax + eax * 8u;
+    esi = ecx + ecx * 8u;
+    M32(esp + 0x28u) = ecx;
+    edx = eax + edx * 2u;
+    esi = ecx + esi * 2u;
+    eax = eax + edx * 4u;
+    ecx = ecx + esi * 4u;
+    esi = M32(esp + 0x20u);
+    FPUSH(FS(edi + eax * 4u));
+    ST(0) = ST(0) - FS(edi + ecx * 4u);
+    edx = edi + eax * 4u;
+    eax = edi + ecx * 4u;
+    ecx = (uint32_t)(int32_t)(int16_t)M16(esi + 0xeu);
+    FS(esp + 0x44u) = ST(0);
+    FPOP();
+    FPUSH(FS(edx + 4u));
+    ST(0) = ST(0) - FS(eax + 4u);
+    ebx = ecx + ecx * 8u;
+    FS(esp + 0x48u) = ST(0);
+    FPOP();
+    FPUSH(FS(edx + 8u));
+    ST(0) = ST(0) - FS(eax + 8u);
+    edx = ecx + ebx * 2u;
+    ecx = ecx + edx * 4u;
+    FS(esp + 0x4cu) = ST(0);
+    FPOP();
+    FPUSH(FS(edi + ecx * 4u));
+    ST(0) = ST(0) - FS(eax);
+    ecx = edi + ecx * 4u;
+    FS(esp + 0x50u) = ST(0);
+    FPOP();
+    FPUSH(FS(ecx + 4u));
+    ST(0) = ST(0) - FS(eax + 4u);
+    FPUSH(FS(esp + 0x50u));
+    ST(0) = ST(0) * FS(esp + 0x4cu);
+    FPUSH(FS(esp + 0x50u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x54u) = ST(0);
+    FPOP();
+    FPUSH(FS(ecx + 8u));
+    ST(0) = ST(0) - FS(eax + 8u);
+    FPUSH(FS(esp + 0x54u));
+    FPUSH(FS(esp + 0x54u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x58u) = ST(0);
+    ST(0) = ST(0) * FS(esp + 0x44u);
+    FPUSH(FS(esp + 0x58u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x4cu);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x48u);
+    ST(2) = ST(2) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(3) = ST(3) - ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x48u);
+    FPUSH(ST(2));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x44u);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    ST(1) = ST(1) - ST(0);
+    FPOP();
+    if (CC_E) goto L0044dbf1;
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = -ST(0);
+L0044dbf1:;
+    FPUSH(ST(2));
+    FPUSH(ST(2));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    FPUSH(ST(2));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = sqrtf(ST(0));
+    FCOM(2.384185791015625e-07);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dc3a;
+    ST(0) = 1.0 / ST(0);
+    FPUSH(ST(0));
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(5) = ST(5) * ST(0);
+    FPOP();
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(2);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x6cu) = ST(0);
+    FPOP();
+    ST(2) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044dc56;
+L0044dc3a:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+    M32(esp + 0x6cu) = 0x0u;
+L0044dc56:;
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(3) - ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - ST(3);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(3) = ST(0);
+    FPOP();
+    FPUSH(ST(2));
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FPUSH(ST(2));
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x40u) = ST(0);
+    ST(0) = ST(0) * FS(esp + 0x40u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(2) = ST(2) + ST(0);
+    FPOP();
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = sqrtf(ST(0));
+    FCOM(2.384185791015625e-07);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dcc9;
+    ST(0) = 1.0 / ST(0);
+    FPUSH(ST(0));
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x40u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x38u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x3cu) = ST(0);
+    FPOP();
+    FS(esp + 0x40u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044dce7;
+L0044dcc9:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    M32(esp + 0x38u) = 0x3f800000u;
+    M32(esp + 0x3cu) = 0x0u;
+    M32(esp + 0x40u) = 0x0u;
+L0044dce7:;
+    FPUSH(FS(esp + 0x6cu));
+    ST(0) = acosf(ST(0));
+    ST(0) = ST(0) * 10430.378350470453;
+    { int64_t t_ = (int64_t)ST(0); FPOP(); eax = (uint32_t)t_; edx = (uint32_t)(t_ >> 32); }
+    ecx = eax;
+    edx = ecx;
+    edx = edx & 0xffffu;
+    FLAGS_RESULT(edx, 32);
+    M32(esp + 0x28u) = edx;
+    FPUSH((double)(int32_t)M32(esp + 0x28u));
+    ST(0) = ST(0) * 9.5873799242852573e-05;
+    FCOM(3.1415926535897931);
+    FS(esp + 0x2cu) = ST(0);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dd2c;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+L0044dd2c:;
+    FCOM(1.5707963267948966);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dd3f;
+    ST(0) = 3.1415926535897931 - ST(0);
+L0044dd3f:;
+    eax = M32(esp + 0x1cu);
+    eax = M32(eax + 0x10u);
+    FLAGS_CMP(eax, 0x1u, 32);
+    if (CC_E) goto L0044dd74;
+    FLAGS_CMP(eax, 0x3u, 32);
+    if (CC_E) goto L0044dd74;
+    ST(0) = ST(0) * 0.63661977236758138;
+    FPUSH(FS(esp + 0xcu));
+    ST(0) = ST(0) - FS(esp + 0x14u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = 1.0 - ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) * ST(0);
+    FPOP();
+    ST(0) = ST(0) + FS(esp + 0x14u);
+    FS(esp + 0xcu) = ST(0);
+    FPOP();
+    goto L0044dd7e;
+L0044dd74:;
+    edx = M32(esp + 0xcu);
+    ST(0) = ST(0);
+    FPOP();
+    M32(esp + 0xcu) = edx;
+L0044dd7e:;
+    eax = esp + 0x38u;
+    edi = esi + 0x78u;
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34Rotate((br_matrix34*)PTR(M32(esp + 0u)), (br_angle)M32(esp + 4u), (const br_vector3*)PTR(M32(esp + 8u)));
+    esp += 0xcu;
+    ecx = esi + 0xa8u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34LPInverse((br_matrix34*)PTR(M32(esp + 0u)), (const br_matrix34*)PTR(M32(esp + 4u)));
+    esp += 0x8u;
+    edx = esp + 0x44u;
+    eax = esp + 0x5cu;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34ApplyV((br_vector3*)PTR(M32(esp + 0u)), (const br_vector3*)PTR(M32(esp + 4u)), (const br_matrix34*)PTR(M32(esp + 8u)));
+    esp += 0xcu;
+    ecx = esp + 0x50u;
+    edx = esp + 0x68u;
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    BrMatrix34ApplyV((br_vector3*)PTR(M32(esp + 0u)), (const br_vector3*)PTR(M32(esp + 4u)), (const br_matrix34*)PTR(M32(esp + 8u)));
+    eax = M32(esp + 0x68u);
+    ecx = M32(esp + 0x70u);
+    M32(esp + 0x2cu) = eax;
+    M32(esp + 0x30u) = ecx;
+    FPUSH(FS(esp + 0x2cu));
+    ST(0) = ST(0) * FS(esp + 0x2cu);
+    FPUSH(FS(esp + 0x30u));
+    ST(0) = ST(0) * FS(esp + 0x30u);
+    edx = M32(esp + 0x74u);
+    eax = M32(esp + 0x7cu);
+    M32(esp + 0x3cu) = edx;
+    M32(esp + 0x40u) = eax;
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    esp += 0xcu;
+    FS(esp + 0x1cu) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x30u));
+    ST(0) = ST(0) * FS(esp + 0x30u);
+    FPUSH(FS(esp + 0x34u));
+    ST(0) = ST(0) * FS(esp + 0x34u);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    FS(esp + 0x14u) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x1cu));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x40u, 8);
+    if (!CC_E) goto L0044e35d;
+    FPUSH(FS(esp + 0x14u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x40u, 8);
+    if (!CC_E) goto L0044e35d;
+    FPUSH(FS(esp + 0x34u));
+    FPUSH(FS(esp + 0x30u));
+    FPUSH(FS(esp + 0x34u));
+    FPUSH(FS(esp + 0x20u));
+    FPUSH(FS(esp + 0x30u));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x20u);
+    { double t_ = ST(0); ST(0) = ST(4); ST(4) = t_; }
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x24u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0x28u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(3) = ST(3) + ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x24u);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    FPUSH(ST(1));
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(2);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = sqrtf(ST(0));
+    FCOM(2.384185791015625e-07);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dea1;
+    ST(0) = 1.0 / ST(0);
+    FPUSH(ST(0));
+    ST(3) = ST(3) * ST(0);
+    FPOP();
+    ST(1) = ST(1) * ST(0);
+    FPOP();
+    goto L0044deb3;
+L0044dea1:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+L0044deb3:;
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dec7;
+    ebx = 0x1u;
+    goto L0044decb;
+L0044dec7:;
+    ebx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ST(0) = -ST(0);
+L0044decb:;
+    FPUSH(ST(1));
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FCOM(0.039999999105930328);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    ST(0) = ST(0) + FS(esp + 0xcu);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e357;
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - -1.0;
+    FPUSH(ST(2));
+    ST(0) = ST(0) / ST(2);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(2) / ST(0);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FPUSH(ST(3));
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x20u) = ST(0);
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * -2.0;
+    FPUSH(ST(4));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(2) = ST(2) - ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0xcu);
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    ST(0) = sqrtf(ST(0));
+    FS(esp + 0xcu) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = ST(0) + FS(esp + 0x20u);
+    ST(2) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(ST(0));
+    ST(0) = ST(0) * ST(1);
+    ST(0) = ST(0) * 9.0;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0x6cu) = ST(0);
+    FPOP();
+    FCOM(FS(esp + 0x1cu));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044df69;
+    FPUSH(FS(esp + 0x1cu));
+    ST(0) = sqrtf(ST(0));
+    ST(0) = ST(0) * 0.3333333432674408;
+    FS(esi + 0x6cu) = ST(0);
+    FPOP();
+L0044df69:;
+    FPUSH(FS(esi + 0x6cu));
+    FPUSH(ST(0));
+    ST(0) = ST(0) * ST(1);
+    ST(0) = ST(0) * 9.0;
+    FCOM(FS(esp + 0x14u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    ST(0) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044df92;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = sqrtf(ST(0));
+    ST(0) = ST(0) * 0.3333333432674408;
+    FS(esi + 0x6cu) = ST(0);
+    FPOP();
+L0044df92:;
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    FS(esi + 0x68u) = ST(0);
+    FPUSH(FS(esp + 0x30u));
+    FLAGS_RESULT(ebx & ebx, 32);
+    if (CC_E) goto L0044dfcd;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x28u);
+    FPUSH(FS(esp + 0x34u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    FPUSH(FS(esp + 0x30u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(2) = ST(2) + ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0x54u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    FS(esi + 0x58u) = ST(0);
+    FPOP();
+    goto L0044dffa;
+L0044dfcd:;
+    FPUSH(FS(esp + 0x34u));
+    ST(0) = ST(0) * ST(2);
+    FPUSH(FS(esp + 0x34u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    FS(esi + 0x54u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x68u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = -ST(0);
+    ST(0) = ST(0) * FS(esp + 0x30u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    FS(esi + 0x58u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+L0044dffa:;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = sqrtf(ST(0));
+    FPUSH(FS(esi + 0x58u));
+    FPUSH(FS(esi + 0x54u));
+    ST(0) = ST(0) / ST(2);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) / ST(2);
+    FPUSH(FS(esp + 0x5cu));
+    FPUSH(FS(esp + 0x64u));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esi + 0x54u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x54u));
+    FPUSH(FS(esi + 0x58u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) - FS(esi + 0x54u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) - FS(esi + 0x58u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x34u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x30u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x34u);
+    FPUSH(FS(esi + 0x54u));
+    FPUSH(FS(esi + 0x58u));
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(4) = ST(0);
+    FPOP();
+    FPUSH(ST(3));
+    FPUSH(ST(2));
+    FPUSH(FS(esp + 0x2cu));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(6);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(5); ST(5) = t_; }
+    FS(esp + 0x20u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(5); ST(5) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x28u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = sinf(ST(0));
+    M8(esi + 0xd8u) = (uint8_t)(ebx >> 0);
+    { double t_ = ST(0); ST(0) = ST(5); ST(5) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x20u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(4); ST(4) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = sqrtf(ST(0));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = sqrtf(ST(0));
+    FPUSH(FS(esp + 0x2cu));
+    ST(0) = ST(0) * -7.0;
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = 1.0 - ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x20u) = ST(0);
+    FCOM(2.384185791015625e-07);
+    FPOP();
+    FPUSH(FS(esp + 0x68u));
+    FPUSH(FS(esp + 0x70u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(4) = ST(4) * ST(0);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    ST(0) = ST(0) - FS(esi + 0x54u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esi + 0x58u);
+    FPUSH(FS(esi + 0x68u));
+    { double t_ = ST(0); ST(0) = ST(4); ST(4) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    FPUSH(FS(esp + 0x28u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0xe8u) = ST(0);
+    FPOP();
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    FS(esi + 0x70u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0xcu) = ST(0);
+    FPOP();
+    FS(esp + 0x14u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044e125;
+    FPUSH(FS(esp + 0x20u));
+    ST(0) = 1.0 / ST(0);
+    FPUSH(ST(0));
+    ST(3) = ST(3) * ST(0);
+    FPOP();
+    ST(0) = ST(0) * ST(1);
+    FS(esp + 0x24u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044e137;
+L0044e125:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    M32(esp + 0x24u) = 0x0u;
+L0044e137:;
+    FPUSH(FS(esi + 0x68u));
+    FPUSH(FS(esi + 0x6cu));
+    ST(0) = ST(0) * ST(2);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(2) = ST(0);
+    FPOP();
+    FPUSH(ST(1));
+    ST(0) = ST(0) * ST(2);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x30u);
+    FPUSH(FS(esi + 0x6cu));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    FPOP();
+    ecx = M32(esp + 0x28u);
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    FPUSH(-1.0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    M32(esp + 0x1cu) = ecx;
+    ST(0) = ST(0) / FS(esp + 0x1cu);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x24u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(3) = ST(0);
+    FPOP();
+    FPUSH(ST(2));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FCOM(ST(1));
+    FPOP();
+    FPOP();
+    ST(0) = ST(0) + FS(esp + 0x34u);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    FS(esp + 0x24u) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044e199;
+    FPUSH(-1.0);
+    goto L0044e19b;
+L0044e199:;
+    FPUSH(ST(0));
+L0044e19b:;
+    FPUSH(1.0);
+    FCOM(ST(1));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    ST(0) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e1b6;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    goto L0044e1cd;
+L0044e1b6:;
+    FPUSH(ST(0));
+    FCOM(-1.0);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044e1cd;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(-1.0);
+L0044e1cd:;
+    FS(esp + 0x2cu) = ST(0);
+    ST(0) = acosf(ST(0));
+    FPUSH(FS(esp + 0x24u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FPUSH(ST(0));
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    FS(esi + 0x5cu) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e1f7;
+    ST(0) = 6.2831853071795862 - ST(0);
+    FS(esi + 0x5cu) = ST(0);
+    FPOP();
+    goto L0044e1f9;
+L0044e1f7:;
+    ST(0) = ST(0);
+    FPOP();
+L0044e1f9:;
+    FPUSH(FS(esp + 0x18u));
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) - FS(esp + 0x30u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x34u);
+    FPUSH(ST(1));
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(2);
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = sqrtf(ST(0));
+    FCOM(2.384185791015625e-07);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e23c;
+    ST(0) = 1.0 / ST(0);
+    FPUSH(ST(0));
+    ST(3) = ST(3) * ST(0);
+    FPOP();
+    ST(0) = ST(0) * ST(1);
+    FS(esp + 0x24u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044e250;
+L0044e23c:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    M32(esp + 0x24u) = 0x0u;
+L0044e250:;
+    ST(0) = ST(0) * FS(esi + 0x6cu);
+    FPUSH(FS(esi + 0x6cu));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x30u);
+    FPUSH(-1.0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0xcu);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    edx = M32(esp + 0x28u);
+    M32(esp + 0x1cu) = edx;
+    ST(0) = ST(0) / FS(esp + 0x1cu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x24u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FPUSH(ST(2));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FCOM(ST(1));
+    FPOP();
+    FPOP();
+    ST(0) = ST(0) + FS(esp + 0x34u);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    FS(esp + 0x24u) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044e2a1;
+    FPUSH(-1.0);
+    goto L0044e2a3;
+L0044e2a1:;
+    FPUSH(ST(0));
+L0044e2a3:;
+    FPUSH(1.0);
+    FCOM(ST(1));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    ST(0) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e2be;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(1.0);
+    goto L0044e2d5;
+L0044e2be:;
+    FPUSH(ST(0));
+    FCOM(-1.0);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044e2d5;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(-1.0);
+L0044e2d5:;
+    FS(esp + 0x2cu) = ST(0);
+    ST(0) = acosf(ST(0));
+    FPUSH(FS(esp + 0x24u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FPUSH(ST(0));
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    FS(esi + 0x64u) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e2ff;
+    ST(0) = 6.2831853071795862 - ST(0);
+    FS(esi + 0x64u) = ST(0);
+    FPOP();
+    goto L0044e301;
+L0044e2ff:;
+    ST(0) = ST(0);
+    FPOP();
+L0044e301:;
+    FPUSH(FS(esi + 0x64u));
+    FCOM(FS(esi + 0x5cu));
+    FPOP();
+    FLAGS_RESULT(ebx & ebx, 32);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    if (CC_E) goto L0044e32a;
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044e345;
+    FPUSH(FS(esi + 0x64u));
+L0044e315:;
+    ST(0) = ST(0) - -6.2831853071795862;
+    FCOM(FS(esi + 0x5cu));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e315;
+    FS(esi + 0x64u) = ST(0);
+    FPOP();
+    goto L0044e345;
+L0044e32a:;
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e345;
+L0044e32f:;
+    FPUSH(FS(esi + 0x5cu));
+    ST(0) = ST(0) - -6.2831853071795862;
+    FCOM(FS(esi + 0x64u));
+    FS(esi + 0x5cu) = ST(0);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e32f;
+L0044e345:;
+    eax = M32(esi + 0x5cu);
+    M32(esi + 0xdcu) = 0x1u;
+    M32(esi + 0x60u) = eax;
+    goto L0044e377;
+L0044e357:;
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+L0044e35d:;
+    M32(esi + 0x68u) = 0x447a0000u;
+    M32(esi + 0x6cu) = 0x0u;
+    goto L0044e377;
+L0044e36d:;
+    M32(esi + 0x68u) = 0x447a0000u;
+    M32(esi + 0x6cu) = eax;
+L0044e377:;
+    ecx = M32(esi + 4u);
+    FPUSH(FS(ecx + 0x18u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044e3d7;
+    FPUSH(FS(esi + 0x68u));
+    ST(0) = ST(0) * 0.5;
+    FS(esi + 0x50u) = ST(0);
+    FPUSH(FS(ecx + 0x1cu));
+    FCOM(ST(1));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e3a7;
+    FPUSH(FS(ecx + 0x1cu));
+    goto L0044e3a9;
+L0044e3a7:;
+    FPUSH(ST(0));
+L0044e3a9:;
+    FPUSH(FS(ecx + 0x20u));
+    FCOM(ST(1));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    ST(0) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e3c1;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(ecx + 0x20u));
+    FS(esi + 0x50u) = ST(0);
+    FPOP();
+    goto L0044e3dd;
+L0044e3c1:;
+    FPUSH(FS(ecx + 0x1cu));
+    FCOM(ST(1));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e3d2;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(ecx + 0x1cu));
+L0044e3d2:;
+    FS(esi + 0x50u) = ST(0);
+    FPOP();
+    goto L0044e3dd;
+L0044e3d7:;
+    ecx = M32(ecx + 0x18u);
+    M32(esi + 0x50u) = ecx;
+L0044e3dd:;
+    edx = M32(esi + 0x10u);
+    FPUSH(FS(esi + 0x68u));
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"CalculateDrivingInfo called - centre node %d, radius %f, section after corner %p"); esp -= 4u; M32(esp) = t_; }
+    esp += 0x14u;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x68u;
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             sub esp, 0x68
@@ -5377,29 +7529,763 @@ typedef enum {
 // FUNCTION: CARMA2_HW 0x0044d2a0
 void C2_NAKED C2_HOOK_FASTCALL MoveThisDronePlane(tDrone_spec* pDrone) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[584] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    DoNotDprintf("MoveThisDronePlane()");
-    if (gDrone_delta_time <= gDrone_render_zero) {
-        return;
-    }
-    for (;;) {
-        switch (pDrone->field_0xdc) {
-        case 0:
-            DoNotDprintf("eDDS_straight_start");
-            if (!AdvanceDroneSection(pDrone)) {
-                NewDroneState(pDrone, 4);
-                return;
-            }
-            CalculateDrivingInfo(pDrone);
-            PointActorAlongThisBloodyVector(pDrone->actor,
-                &pDrone->field_0x10->field_0x04);
-            pDrone->field_0xdc = 1;
-            break;
-        default:
-            /* TODO: eDDS_straight_driving / corner traversal not yet decompiled */
-            return;
-        }
-    }
+    ecx = (uint32_t)(uintptr_t)pDrone;
+    esp -= 4u; /* return address */
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    ebp = esp;
+    esp &= 0xfffffff8u;
+    esp -= 0x48u;
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    esi = ecx;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"MoveThisDronePlane()"); esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gDrone_delta_time));
+    esp += 0x4u;
+    M32(esp + 0x14u) = eax;
+    FPUSH(FS(esp + 0x14u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044dab3;
+    ebx = 0u;
+    FLAGS_RESULT(0u, 32);
+L0044d2dc:;
+    eax = M32(esi + 0xdcu);
+    cf = (uint32_t)eax < (uint32_t)ebx;
+    eax = eax - ebx;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044da00;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044d532;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (!CC_E) goto L0044da3a;
+    FPUSH(FS(esi + 0x68u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d51b;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(esi + 0xd8u)) << 0);
+    edi = ebx;
+    FLAGS_CMP((uint8_t)(eax >> 0), (uint8_t)(ebx >> 0), 8);
+    ST(0) = ST(0) / FS(esi + 0x68u);
+    if (CC_E) goto L0044d35a;
+    ST(0) = ST(0) + FS(esi + 0x60u);
+    FCOM(FS(esi + 0x64u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044d34e;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x64u));
+    ST(0) = ST(0) - FS(esi + 0x60u);
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ecx = M32(esi + 0x64u);
+    edi = 0x1u;
+    ST(0) = ST(0) / FS(esi + 0x48u);
+    M32(esi + 0x60u) = ecx;
+    FS(esp + 0x1cu) = ST(0);
+    FPOP();
+    goto L0044d393;
+L0044d34e:;
+    edx = M32(ADDR(gDrone_delta_time));
+    M32(esp + 0x1cu) = edx;
+    goto L0044d390;
+L0044d35a:;
+    ST(0) = FS(esi + 0x60u) - ST(0);
+    FCOM(FS(esi + 0x64u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044d386;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = ST(0) - FS(esi + 0x64u);
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    eax = M32(esi + 0x64u);
+    edi = 0x1u;
+    ST(0) = ST(0) / FS(esi + 0x48u);
+    M32(esi + 0x60u) = eax;
+    FS(esp + 0x1cu) = ST(0);
+    FPOP();
+    goto L0044d393;
+L0044d386:;
+    ecx = M32(ADDR(gDrone_delta_time));
+    M32(esp + 0x1cu) = ecx;
+L0044d390:;
+    FS(esi + 0x60u) = ST(0);
+    FPOP();
+L0044d393:;
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = cosf(ST(0));
+    ecx = M32(esi + 0xecu);
+    edx = esi + 0xa8u;
+    eax = esp + 0x4cu;
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    cf = (uint32_t)(ecx + 0x50u) < (uint32_t)ecx;
+    ecx = ecx + 0x50u;
+    FLAGS_RESULT(ecx, 32);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    M32(esp + 0x5cu) = 0x0u;
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ST(0) = ST(0) + FS(esi + 0x54u);
+    FS(esp + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = sinf(ST(0));
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ST(0) = ST(0) + FS(esi + 0x58u);
+    FS(esp + 0x60u) = ST(0);
+    FPOP();
+    BrMatrix34ApplyV((br_vector3*)PTR(M32(esp + 0u)), (const br_vector3*)PTR(M32(esp + 4u)), (const br_matrix34*)PTR(M32(esp + 8u)));
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    esp += 0xcu;
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u));
+    ST(0) = ST(0) + FS(ecx + 0x50u);
+    FS(ecx + 0x50u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 4u));
+    ST(0) = ST(0) + FS(ecx + 0x54u);
+    FS(ecx + 0x54u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 8u));
+    ST(0) = ST(0) + FS(ecx + 0x58u);
+    FS(ecx + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = ST(0) - FS(esi + 0x5cu);
+    FPUSH(FS(esi + 0x64u));
+    ST(0) = ST(0) - FS(esi + 0x5cu);
+    eax = M32(esi + 0x14u);
+    ecx = M32(esi + 0x10u);
+    ST(1) = ST(1) / ST(0);
+    FPOP();
+    FS(esp + 0x18u) = ST(0);
+    FPUSH(FS(esp + 0x18u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0xe0u) = ST(0);
+    FPOP();
+    FS(esi + 0x74u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x10u));
+    ST(0) = ST(0) * FS(esp + 0x18u);
+    FPUSH(FS(ecx + 0x10u));
+    FPUSH(FS(ecx + 0x14u));
+    FPUSH(FS(ecx + 0x18u));
+    FPUSH(1.0);
+    ST(0) = ST(0) - FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(4); ST(4) = t_; }
+    FS(esp + 0x34u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x14u));
+    ST(0) = ST(0) * FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x38u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x18u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x18u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x40u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x44u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x48u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x34u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x38u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x3cu) = ST(0);
+    FPOP();
+    ecx = M32(esi + 0xecu);
+    edx = esp + 0x34u;
+    ST(0) = ST(0) + FS(esp + 0x3cu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x34u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x38u) = ST(0);
+    FPOP();
+    FS(esp + 0x3cu) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    PointActorAlongThisBloodyVector((br_actor*)PTR(ecx), (br_vector3*)PTR(edx));
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) - FS(esp + 0x1cu);
+    FLAGS_CMP(edi, ebx, 32);
+    FS(esp + 0x14u) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044d524;
+    eax = M32(esi + 0x6cu);
+    ecx = M32(esi + 0x48u);
+    M32(esi + 0x4cu) = eax;
+    M32(esi + 0xdcu) = ebx;
+    M32(esi + 0xe4u) = ecx;
+    goto L0044da3a;
+L0044d51b:;
+    M32(esi + 0x4cu) = ebx;
+    M32(esi + 0xdcu) = ebx;
+L0044d524:;
+    ecx = M32(esi + 0x48u);
+    M32(esi + 0xe4u) = ecx;
+    goto L0044da3a;
+L0044d532:;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    edx = M32(esi + 0x10u);
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(edx + 0x20u)) << 0);
+    FLAGS_CMP((uint8_t)(eax >> 0), 0x4u, 8);
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    if (CC_B) goto L0044d5a8;
+    FLAGS_CMP((uint8_t)(eax >> 0), 0x5u, 8);
+    if (CC_BE) goto L0044d57a;
+    FLAGS_CMP((uint8_t)(eax >> 0), 0x6u, 8);
+    if (!CC_E) goto L0044d5a8;
+    eax = M32(esi + 4u);
+    esp -= 0x8u;
+    FPUSH(FS(eax + 0x1cu));
+    FS(esp + 0x20u) = ST(0);
+    FD(esp + 0x30u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    edi = M32(esp + 0x34u);
+    ebp = M32(esp + 0x30u);
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: TAXI/LANDING %f %f"); esp -= 4u; M32(esp) = t_; }
+    goto L0044d5ce;
+L0044d57a:;
+    ecx = M32(esi + 4u);
+    esp -= 0x8u;
+    FPUSH(FS(ecx + 0x20u));
+    ST(0) = ST(0) * 0.6600000262260437;
+    FS(esp + 0x20u) = ST(0);
+    FD(esp + 0x30u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    edi = M32(esp + 0x34u);
+    ebp = M32(esp + 0x30u);
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: APPROACH %f %f"); esp -= 4u; M32(esp) = t_; }
+    goto L0044d5ce;
+L0044d5a8:;
+    edx = M32(esi + 4u);
+    esp -= 0x8u;
+    FPUSH(FS(edx + 0x20u));
+    FS(esp + 0x20u) = ST(0);
+    FD(esp + 0x30u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    edi = M32(esp + 0x34u);
+    ebp = M32(esp + 0x30u);
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: TAKEOFF/INFLIGHT %f %f"); esp -= 4u; M32(esp) = t_; }
+L0044d5ce:;
+    eax = M32(esi + 0x10u);
+    esp += 0x14u;
+    FPUSH(FS(esi + 0x4cu));
+    FPUSH(FS(eax + 0x1cu));
+    ST(0) = ST(0) - FS(esi + 0x6cu);
+    FS(esp + 0x20u) = ST(0);
+    FPOP();
+    FCOM(FS(esp + 0x20u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044d606;
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+    M32(esi + 0xdcu) = 0x2u;
+    goto L0044d8f4;
+L0044d606:;
+    FPUSH(FS(esp + 0x30u));
+    FCOM(FS(esp + 0x20u));
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d672;
+    FCOM(FS(esp + 0x18u));
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d654;
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 2a %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esi + 0x48u));
+    ecx = M32(esi + 4u);
+    esp += 0x14u;
+    ST(0) = ST(0) - FS(esp + 0x18u);
+    ST(0) = ST(0) / FS(ecx + 0x24u);
+    FPUSH(FS(esp + 0x18u));
+    FS(esi + 0x48u) = ST(0);
+    FPOP();
+    goto L0044d8f4;
+L0044d654:;
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 2b %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esp + 0x28u));
+    esp += 0x14u;
+    goto L0044d8f4;
+L0044d672:;
+    FPUSH(FS(esp + 0x18u));
+    ST(0) = ST(0) * FS(esp + 0x18u);
+    FPUSH(ST(1));
+    ST(2) = ST(2) * ST(0);
+    FPOP();
+    esp -= 0x8u;
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x30u);
+    ST(0) = ST(0) * 0.5;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    ST(0) = FS(esp + 0x30u) - ST(0);
+    esp -= 0x8u;
+    FS(esp + 0x3cu) = ST(0);
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: decel_envelope %f %f %f"); esp -= 4u; M32(esp) = t_; }
+    edx = M32(esi + 0x10u);
+    esp += 0x1cu;
+    ecx = (ecx & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(edx + 0x20u)) << 0);
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x2u, 8);
+    if (CC_E) goto L0044d890;
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x3u, 8);
+    if (CC_E) goto L0044d7dd;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esp + 0x18u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d7dd;
+    FPUSH(FS(esi + 0x4cu));
+    FCOM(FS(esp + 0x24u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044d7dd;
+    FPUSH(FS(esi + 0x48u));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 4 %f %f"); esp -= 4u; M32(esp) = t_; }
+    eax = M32(esi + 0x10u);
+    esp += 0x14u;
+    FPUSH(FS(esi + 0x48u));
+    FPUSH(FS(eax + 0x1cu));
+    ST(0) = ST(0) - FS(esi + 0x6cu);
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esi + 0x4cu);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(2);
+    FPUSH(FS(esi + 0x48u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) + ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x28u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) / ST(0);
+    FPOP();
+    esp -= 0x8u;
+    ST(0) = -ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) - FS(esp + 0x20u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    ST(0) = -ST(0);
+    ST(1) = ST(1) / ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    esp -= 0x8u;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x38u));
+    FPUSH(FS(esp + 0x3cu));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FD(esp) = ST(0);
+    FPOP();
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: a %f, time_to_hit_max_corner_speed %f %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esp + 0x44u));
+    FCOM(FS(esp + 0x38u));
+    FPOP();
+    FPUSH(FS(esi + 0x48u));
+    esp += 0x24u;
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044d7af;
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 4a %f %f"); esp -= 4u; M32(esp) = t_; }
+    ecx = M32(esp + 0x2cu);
+    esp += 0x14u;
+    FPUSH(FS(esp + 0x20u));
+    M32(esi + 0x48u) = ecx;
+    goto L0044d8f4;
+L0044d7af:;
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 4b %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esp + 0x38u));
+    ST(0) = ST(0) * FS(esp + 0x28u);
+    FPUSH(FS(esp + 0x28u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esi + 0x48u);
+    esp += 0x14u;
+    FS(esi + 0x48u) = ST(0);
+    FPOP();
+    goto L0044d8f4;
+L0044d7dd:;
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x2u, 8);
+    if (CC_E) goto L0044d890;
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x3u, 8);
+    if (CC_E) goto L0044d829;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esp + 0x18u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d829;
+    FPUSH(FS(esp + 0x30u));
+    FCOM(FS(esp + 0x24u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d829;
+    FPUSH(FS(esi + 0x48u));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 5 %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esp + 0x28u));
+    esp += 0x14u;
+    goto L0044d8f4;
+L0044d829:;
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x2u, 8);
+    if (CC_E) goto L0044d890;
+    FLAGS_CMP((uint8_t)(ecx >> 0), 0x3u, 8);
+    if (CC_E) goto L0044d890;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esp + 0x18u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d890;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    edx = M32(esi + 4u);
+    FPUSH(FS(esi + 0x48u));
+    FPUSH(FS(edx + 0x24u));
+    ST(2) = ST(2) * ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * 0.5;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+    FCOM(FS(esp + 0x24u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d890;
+    FPUSH(FS(esi + 0x48u));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 6 %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esp + 0x28u));
+    esp += 0x14u;
+    goto L0044d8f4;
+L0044d890:;
+    FPUSH(FS(esi + 0x48u));
+    esp -= 0x8u;
+    FD(esp) = ST(0);
+    FPOP();
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_driving: CLAUSE 7 %f %f"); esp -= 4u; M32(esp) = t_; }
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esp + 0x2cu));
+    FPOP();
+    ecx = M32(esi + 4u);
+    esp += 0x14u;
+    FPUSH(FS(ecx + 0x24u));
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d8d8;
+    ST(0) = FS(esi + 0x48u) - ST(0);
+    FS(esi + 0x48u) = ST(0);
+    FCOM(FS(ecx + 0x1cu));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044d8ee;
+    eax = M32(ecx + 0x1cu);
+    M32(esi + 0x48u) = eax;
+    goto L0044d8ee;
+L0044d8d8:;
+    ST(0) = ST(0) + FS(esi + 0x48u);
+    FS(esi + 0x48u) = ST(0);
+    FCOM(FS(ecx + 0x20u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044d8ee;
+    ecx = M32(ecx + 0x20u);
+    M32(esi + 0x48u) = ecx;
+L0044d8ee:;
+    FPUSH(FS(ADDR(gDrone_delta_time)));
+L0044d8f4:;
+    FLAGS_CMP(M32(esi + 0xdcu), 0x2u, 32);
+    if (!CC_E) goto L0044d93f;
+    eax = M32(esi + 0x10u);
+    edx = M32(esi + 0xecu);
+    FPUSH(FS(eax + 0x1cu));
+    ST(0) = ST(0) - FS(esi + 0x6cu);
+    FS(esi + 0x4cu) = ST(0);
+    FPUSH(FS(eax + 0x10u));
+    ST(0) = ST(0) * ST(1);
+    FS(edx + 0x50u) = ST(0);
+    FPOP();
+    eax = M32(esi + 0x10u);
+    ecx = M32(esi + 0xecu);
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x14u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(ecx + 0x54u) = ST(0);
+    FPOP();
+    edx = M32(esi + 0x10u);
+    eax = M32(esi + 0xecu);
+    FPUSH(FS(edx + 0x18u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(eax + 0x58u) = ST(0);
+    FPOP();
+    goto L0044d981;
+L0044d93f:;
+    FPUSH(ST(0));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    eax = M32(esi + 0x10u);
+    ecx = M32(esi + 0xecu);
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+    FS(esi + 0x4cu) = ST(0);
+    FPUSH(FS(eax + 0x10u));
+    ST(0) = ST(0) * ST(1);
+    FS(ecx + 0x50u) = ST(0);
+    FPOP();
+    edx = M32(esi + 0x10u);
+    eax = M32(esi + 0xecu);
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(edx + 0x14u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(eax + 0x54u) = ST(0);
+    FPOP();
+    ecx = M32(esi + 0x10u);
+    edx = M32(esi + 0xecu);
+    FPUSH(FS(ecx + 0x18u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(edx + 0x58u) = ST(0);
+    FPOP();
+L0044d981:;
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u));
+    ST(0) = ST(0) + FS(ecx + 0x50u);
+    FS(ecx + 0x50u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 4u));
+    ST(0) = ST(0) + FS(ecx + 0x54u);
+    FS(ecx + 0x54u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 8u));
+    ST(0) = ST(0) + FS(ecx + 0x58u);
+    FS(ecx + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x14u));
+    eax = M32(esi + 0x48u);
+    ST(0) = ST(0) - ST(1);
+    M32(esi + 0xe4u) = eax;
+    FS(esp + 0x14u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044da3a;
+L0044da00:;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_start"); esp -= 4u; M32(esp) = t_; }
+    esp += 0x4u;
+    ecx = esi;
+    eax = (uint32_t)(uintptr_t)AdvanceDroneSection((tDrone_spec*)PTR(ecx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L0044da57;
+    ecx = esi;
+    CalculateDrivingInfo((tDrone_spec*)PTR(ecx));
+    edx = M32(esi + 0x10u);
+    ecx = M32(esi + 0xecu);
+    cf = (uint32_t)(edx + 0x4u) < (uint32_t)edx;
+    edx = edx + 0x4u;
+    FLAGS_RESULT(edx, 32);
+    PointActorAlongThisBloodyVector((br_actor*)PTR(ecx), (br_vector3*)PTR(edx));
+    M32(esi + 0xdcu) = 0x1u;
+L0044da3a:;
+    FPUSH(FS(esp + 0x14u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044d2dc;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp = ebp;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    goto done;
+L0044da57:;
+    ecx = M32(esi + 0x38u);
+    edx = M32(esi);
+    { uint32_t t_ = 0x4u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948f8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(esi + 0x38u);
+    esp += 0x10u;
+    FLAGS_CMP(eax, 0x4u, 32);
+    if (CC_E) goto L0044dab3;
+    eax = M32(eax * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044da89;
+    edx = 0x4u;
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044da89:;
+    eax = M32(ADDR(gTime_stamp_for_this_munging));
+    ecx = M32(esi + 0x3cu);
+    edx = M32(esi + 0x38u);
+    M32(esi + 0x30u) = eax;
+    M32(esi + 0x40u) = ecx;
+    M32(esi + 0x3cu) = edx;
+    M32(esi + 0x38u) = 0x4u;
+    eax = M32(ADDR(gDrone_state_functions) + 0x10u);
+    FLAGS_CMP(eax, ebx, 32);
+    if (CC_E) goto L0044dab3;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044dab3:;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp = ebp;
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             push ebp
@@ -6116,35 +9002,583 @@ void C2_NAKED C2_HOOK_FASTCALL MoveThisDronePlane(tDrone_spec* pDrone) {
 // FUNCTION: CARMA2_HW 0x0044e540
 void C2_NAKED C2_HOOK_FASTCALL MoveThisDroneCar(tDrone_spec* pDrone) {
 #ifndef CARPOCALYPSE2_MATCHING
+    /* translated from the retail code by tools/x86toc.py */
+    uint8_t stack[572] __attribute__((aligned(8)));
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0, esi = 0, edi = 0, ebp = 0;
+    uint32_t esp = (uint32_t)(uintptr_t)(stack + sizeof(stack));
+    X87_STATE;
 
-    DoNotDprintf("MoveThisDroneCar()");
-    if (gDrone_delta_time <= gDrone_render_zero) {
-        return;
-    }
-    for (;;) {
-        switch (pDrone->field_0xdc) {
-        case 0: {
-            br_vector3 dir;
-
-            DoNotDprintf("eDDS_straight_start");
-            if (!AdvanceDroneSection(pDrone)) {
-                NewDroneState(pDrone, 4);
-                return;
-            }
-            CalculateDrivingInfo(pDrone);
-            dir = pDrone->field_0x10->field_0x04;
-            if ((pDrone->form->flags & 0x10) != 0) {
-                dir.v[1] = 0.f;
-            }
-            PointActorAlongThisBloodyVector(pDrone->actor, &dir);
-            pDrone->field_0xdc = 1;
-            break;
-        }
-        default:
-            /* TODO: eDDS_straight_driving / corner traversal not yet decompiled */
-            return;
-        }
-    }
+    ecx = (uint32_t)(uintptr_t)pDrone;
+    esp -= 4u; /* return address */
+    esp -= 0x3cu;
+    { uint32_t t_ = ebx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ebp; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = esi; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edi; esp -= 4u; M32(esp) = t_; }
+    esi = ecx;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"MoveThisDroneCar()"); esp -= 4u; M32(esp) = t_; }
+    eax = M32(ADDR(gDrone_delta_time));
+    esp += 0x4u;
+    M32(esp + 0x10u) = eax;
+    FPUSH(FS(esp + 0x10u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044eb62;
+    ebx = (ebx & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(0x10u) << 0);
+L0044e576:;
+    eax = M32(esi + 0xdcu);
+    ebp = 0u;
+    FLAGS_RESULT(0u, 32);
+    cf = (uint32_t)eax < (uint32_t)ebp;
+    eax = eax - ebp;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044ea86;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (CC_E) goto L0044e7de;
+    eax = eax - 1u;
+    FLAGS_RESULT(eax, 32);
+    if (!CC_E) goto L0044eae8;
+    FPUSH(FS(esi + 0x68u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e7c7;
+    FPUSH(FS(esp + 0x10u));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(esi + 0xd8u)) << 0);
+    edi = ebp;
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(eax >> 0), 8);
+    ST(0) = ST(0) / FS(esi + 0x68u);
+    if (CC_E) goto L0044e5f6;
+    ST(0) = ST(0) + FS(esi + 0x60u);
+    FCOM(FS(esi + 0x64u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e5ea;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x64u));
+    ST(0) = ST(0) - FS(esi + 0x60u);
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ecx = M32(esi + 0x64u);
+    edi = 0x1u;
+    ST(0) = ST(0) / FS(esi + 0x48u);
+    M32(esi + 0x60u) = ecx;
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    goto L0044e62f;
+L0044e5ea:;
+    edx = M32(ADDR(gDrone_delta_time));
+    M32(esp + 0x18u) = edx;
+    goto L0044e62c;
+L0044e5f6:;
+    ST(0) = FS(esi + 0x60u) - ST(0);
+    FCOM(FS(esi + 0x64u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044e622;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = ST(0) - FS(esi + 0x64u);
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    eax = M32(esi + 0x64u);
+    edi = 0x1u;
+    ST(0) = ST(0) / FS(esi + 0x48u);
+    M32(esi + 0x60u) = eax;
+    FS(esp + 0x18u) = ST(0);
+    FPOP();
+    goto L0044e62f;
+L0044e622:;
+    ecx = M32(ADDR(gDrone_delta_time));
+    M32(esp + 0x18u) = ecx;
+L0044e62c:;
+    FS(esi + 0x60u) = ST(0);
+    FPOP();
+L0044e62f:;
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = cosf(ST(0));
+    ecx = M32(esi + 0xecu);
+    edx = esi + 0xa8u;
+    eax = esp + 0x40u;
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    cf = (uint32_t)(ecx + 0x50u) < (uint32_t)ecx;
+    ecx = ecx + 0x50u;
+    FLAGS_RESULT(ecx, 32);
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = ecx; esp -= 4u; M32(esp) = t_; }
+    M32(esp + 0x50u) = 0x0u;
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ST(0) = ST(0) + FS(esi + 0x54u);
+    FS(esp + 0x4cu) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = sinf(ST(0));
+    ST(0) = ST(0) * FS(esi + 0x68u);
+    ST(0) = ST(0) + FS(esi + 0x58u);
+    FS(esp + 0x54u) = ST(0);
+    FPOP();
+    BrMatrix34ApplyV((br_vector3*)PTR(M32(esp + 0u)), (const br_vector3*)PTR(M32(esp + 4u)), (const br_matrix34*)PTR(M32(esp + 8u)));
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    esp += 0xcu;
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u));
+    ST(0) = ST(0) + FS(ecx + 0x50u);
+    FS(ecx + 0x50u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 4u));
+    ST(0) = ST(0) + FS(ecx + 0x54u);
+    FS(ecx + 0x54u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xcu);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 8u));
+    ST(0) = ST(0) + FS(ecx + 0x58u);
+    FS(ecx + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esi + 0x60u));
+    ST(0) = ST(0) - FS(esi + 0x5cu);
+    FPUSH(FS(esi + 0x64u));
+    ST(0) = ST(0) - FS(esi + 0x5cu);
+    eax = M32(esi + 0x14u);
+    ecx = M32(esi + 0x10u);
+    ST(1) = ST(1) / ST(0);
+    FPOP();
+    FS(esp + 0x14u) = ST(0);
+    FPUSH(FS(esp + 0x14u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esi + 0xe0u) = ST(0);
+    FPOP();
+    FS(esi + 0x74u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x10u));
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    FPUSH(FS(ecx + 0x10u));
+    FPUSH(FS(ecx + 0x14u));
+    FPUSH(FS(ecx + 0x18u));
+    FPUSH(1.0);
+    ST(0) = ST(0) - FS(esp + 0x14u);
+    { double t_ = ST(0); ST(0) = ST(4); ST(4) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x14u));
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    FPOP();
+    FPUSH(FS(eax + 0x18u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * ST(4);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x14u);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x34u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x38u) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x3cu) = ST(0);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x28u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) + FS(esp + 0x2cu);
+    { double t_ = ST(0); ST(0) = ST(3); ST(3) = t_; }
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    eax = M32(esi + 4u);
+    ST(0) = ST(0) + FS(esp + 0x30u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x28u) = ST(0);
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    FS(esp + 0x2cu) = ST(0);
+    FPOP();
+    FS(esp + 0x30u) = ST(0);
+    FPOP();
+    FLAGS_RESULT(M8(eax + 0x2cu) & (uint8_t)(ebx >> 0), 8);
+    ST(0) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e78e;
+    M32(esp + 0x2cu) = 0x0u;
+L0044e78e:;
+    ecx = M32(esi + 0xecu);
+    edx = esp + 0x28u;
+    PointActorAlongThisBloodyVector((br_actor*)PTR(ecx), (br_vector3*)PTR(edx));
+    FPUSH(FS(esp + 0x10u));
+    ST(0) = ST(0) - FS(esp + 0x18u);
+    FLAGS_CMP(edi, ebp, 32);
+    FS(esp + 0x10u) = ST(0);
+    FPOP();
+    if (CC_E) goto L0044e7d0;
+    ecx = M32(esi + 0x6cu);
+    edx = M32(esi + 0x48u);
+    M32(esi + 0x4cu) = ecx;
+    M32(esi + 0xdcu) = ebp;
+    M32(esi + 0xe4u) = edx;
+    goto L0044eae8;
+L0044e7c7:;
+    M32(esi + 0x4cu) = ebp;
+    M32(esi + 0xdcu) = ebp;
+L0044e7d0:;
+    edx = M32(esi + 0x48u);
+    M32(esi + 0xe4u) = edx;
+    goto L0044eae8;
+L0044e7de:;
+    edx = M32(esi + 4u);
+    FPUSH(FS(edx + 0x18u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e7fa;
+    FPUSH(FS(edx + 0x18u));
+    FS(esi + 0x48u) = ST(0);
+    FS(esi + 0x50u) = ST(0);
+    FPOP();
+L0044e7fa:;
+    ecx = M32(esi + 0x10u);
+    FPUSH(FS(ecx + 0x1cu));
+    ST(0) = ST(0) - FS(esi + 0x6cu);
+    FPUSH(FS(esi + 0x4cu));
+    FPUSH(FS(esp + 0x10u));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FS(esp + 0x14u) = ST(0);
+    FPOP();
+    FCOM(FS(esp + 0x14u));
+    FPOP();
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    FS(esp + 0x24u) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044e851;
+    FPUSH(FS(ADDR(gDrone_render_zero)));
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esi + 0x50u));
+    FPOP();
+    M32(esi + 0xdcu) = 0x2u;
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e9b7;
+    eax = M32(esi + 0x50u);
+    M32(esi + 0x48u) = eax;
+    goto L0044e9b7;
+L0044e851:;
+    FPUSH(FS(esp + 0x24u));
+    FCOM(FS(esp + 0x14u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e882;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esi + 0x50u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e9b3;
+    FPUSH(FS(esi + 0x48u));
+    ST(0) = ST(0) - FS(esi + 0x50u);
+    edx = M32(esi + 0x50u);
+    M32(esi + 0x48u) = edx;
+    goto L0044e9b7;
+L0044e882:;
+    FPUSH(FS(edx + 0x18u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (CC_E) goto L0044e9b3;
+    FPUSH(FS(esi + 0x50u));
+    FPUSH(FS(esi + 0x48u));
+    FS(esp + 0x1cu) = ST(0);
+    FPUSH(ST(1));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * FS(esp + 0x1cu);
+    FPUSH(FS(esi + 0x48u));
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    ST(0) = ST(0) * ST(3);
+    { double t_ = ST(0); ST(0) = ST(2); ST(2) = t_; }
+    FCOM(FS(esi + 0x50u));
+    FPOP();
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) - ST(0);
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FS(esp + 0x20u) = ST(0);
+    FPOP();
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x20u));
+    ST(0) = ST(0) * 0.5;
+    ST(0) = FS(esp + 0x14u) - ST(0);
+    FS(esp + 0x1cu) = ST(0);
+    FPOP();
+    if (!CC_E) goto L0044e935;
+    FPUSH(FS(esi + 0x4cu));
+    FCOM(FS(esp + 0x1cu));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x1u, 8);
+    if (!CC_E) goto L0044e935;
+    FPUSH(FS(esp + 0x14u));
+    ST(0) = ST(0) - FS(esi + 0x4cu);
+    FPUSH(FS(esi + 0x48u));
+    ST(0) = ST(0) - FS(esi + 0x50u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + ST(0);
+    ST(0) = FS(esp + 0x20u) / ST(0);
+    ST(0) = -ST(0);
+    FS(esp + 0x20u) = ST(0);
+    ST(0) = -ST(0);
+    ST(1) = ST(1) / ST(0);
+    FPOP();
+    FCOM(FS(esp + 0x10u));
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044e91a;
+    eax = M32(esi + 0x50u);
+    M32(esi + 0x48u) = eax;
+    goto L0044e9b7;
+L0044e91a:;
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x20u));
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(esp + 0x10u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) + FS(esi + 0x48u);
+    FS(esi + 0x48u) = ST(0);
+    FPOP();
+    goto L0044e9b7;
+L0044e935:;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esi + 0x50u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e951;
+    FPUSH(FS(esp + 0x24u));
+    FCOM(FS(esp + 0x1cu));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044e9b3;
+L0044e951:;
+    FPUSH(FS(esi + 0x48u));
+    FCOM(FS(esi + 0x50u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e98e;
+    FPUSH(FS(esp + 0x10u));
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    FPUSH(FS(edx + 0x24u));
+    FPUSH(FS(esi + 0x48u));
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(2) = ST(2) * ST(0);
+    FPOP();
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(0) = ST(0) * 0.5;
+    { double t_ = ST(0); ST(0) = ST(1); ST(1) = t_; }
+    ST(1) = ST(1) + ST(0);
+    FPOP();
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+    FCOM(FS(esp + 0x1cu));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044e9b3;
+L0044e98e:;
+    FPUSH(FS(edx + 0x24u));
+    ST(0) = ST(0) * FS(esp + 0x10u);
+    ST(0) = ST(0) + FS(esi + 0x48u);
+    FS(esi + 0x48u) = ST(0);
+    FCOM(FS(edx + 0x20u));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (!CC_E) goto L0044e9ab;
+    edx = M32(edx + 0x20u);
+    M32(esi + 0x48u) = edx;
+L0044e9ab:;
+    FPUSH(FS(ADDR(gDrone_delta_time)));
+    goto L0044e9b7;
+L0044e9b3:;
+    FPUSH(FS(esp + 0x10u));
+L0044e9b7:;
+    FLAGS_CMP(M32(esi + 0xdcu), 0x2u, 32);
+    if (!CC_E) goto L0044e9c8;
+    FPUSH(FS(ecx + 0x1cu));
+    ST(0) = ST(0) - FS(esi + 0x6cu);
+    goto L0044e9d0;
+L0044e9c8:;
+    FPUSH(ST(0));
+    ST(0) = ST(0) * FS(esi + 0x48u);
+    ST(0) = ST(0) + FS(esi + 0x4cu);
+L0044e9d0:;
+    FS(esi + 0x4cu) = ST(0);
+    FPUSH(FS(ecx + 0x10u));
+    eax = M32(esi + 0xecu);
+    ST(0) = ST(0) * ST(1);
+    FS(eax + 0x50u) = ST(0);
+    FPOP();
+    ecx = M32(esi + 0x10u);
+    edx = M32(esi + 0xecu);
+    ST(0) = ST(0);
+    FPOP();
+    FPUSH(FS(ecx + 0x14u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(edx + 0x54u) = ST(0);
+    FPOP();
+    eax = M32(esi + 0x10u);
+    ecx = M32(esi + 0xecu);
+    FPUSH(FS(eax + 0x18u));
+    ST(0) = ST(0) * FS(esi + 0x4cu);
+    FS(ecx + 0x58u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u));
+    ST(0) = ST(0) + FS(ecx + 0x50u);
+    FS(ecx + 0x50u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 4u));
+    ST(0) = ST(0) + FS(ecx + 0x54u);
+    FS(ecx + 0x54u) = ST(0);
+    FPOP();
+    eax = (uint32_t)(int32_t)(int16_t)M16(esi + 0xau);
+    ecx = M32(esi + 0xecu);
+    edx = eax + eax * 8u;
+    edx = eax + edx * 2u;
+    eax = eax + edx * 4u;
+    edx = M32(ADDR(gDrone_path_nodes));
+    FPUSH(FS(edx + eax * 4u + 8u));
+    ST(0) = ST(0) + FS(ecx + 0x58u);
+    FS(ecx + 0x58u) = ST(0);
+    FPOP();
+    FPUSH(FS(esp + 0x10u));
+    eax = M32(esi + 0x48u);
+    ST(0) = ST(0) - ST(1);
+    M32(esi + 0xe4u) = eax;
+    FS(esp + 0x10u) = ST(0);
+    FPOP();
+    ST(0) = ST(0);
+    FPOP();
+    goto L0044eae8;
+L0044ea86:;
+    { uint32_t t_ = ((uint32_t)(uintptr_t)"eDDS_straight_start"); esp -= 4u; M32(esp) = t_; }
+    esp += 0x4u;
+    ecx = esi;
+    eax = (uint32_t)(uintptr_t)AdvanceDroneSection((tDrone_spec*)PTR(ecx));
+    FLAGS_RESULT(eax & eax, 32);
+    if (CC_E) goto L0044eb05;
+    ecx = esi;
+    CalculateDrivingInfo((tDrone_spec*)PTR(ecx));
+    eax = M32(esi + 0x10u);
+    ecx = M32(eax + 4u);
+    M32(esp + 0x28u) = ecx;
+    edx = M32(eax + 8u);
+    ecx = M32(esi + 4u);
+    M32(esp + 0x2cu) = edx;
+    eax = M32(eax + 0xcu);
+    M32(esp + 0x30u) = eax;
+    eax = (eax & ~(0xffu << 0)) | ((uint32_t)(uint8_t)(M8(ecx + 0x2cu)) << 0);
+    FLAGS_RESULT((uint8_t)(eax >> 0) & (uint8_t)(ebx >> 0), 8);
+    if (CC_E) goto L0044eacf;
+    M32(esp + 0x2cu) = 0x0u;
+L0044eacf:;
+    ecx = M32(esi + 0xecu);
+    edx = esp + 0x28u;
+    PointActorAlongThisBloodyVector((br_actor*)PTR(ecx), (br_vector3*)PTR(edx));
+    M32(esi + 0xdcu) = 0x1u;
+L0044eae8:;
+    FPUSH(FS(esp + 0x10u));
+    FCOM(FS(ADDR(gDrone_render_zero)));
+    FPOP();
+    eax = (eax & 0xffff0000u) | (uint16_t)(sw);
+    FLAGS_RESULT((uint8_t)(eax >> 8) & 0x41u, 8);
+    if (CC_E) goto L0044e576;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x3cu;
+    goto done;
+L0044eb05:;
+    edx = M32(esi + 0x38u);
+    eax = M32(esi);
+    { uint32_t t_ = 0x4u; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = edx; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = eax; esp -= 4u; M32(esp) = t_; }
+    { uint32_t t_ = 0x5948f8u; esp -= 4u; M32(esp) = t_; }
+    eax = M32(esi + 0x38u);
+    esp += 0x10u;
+    FLAGS_CMP(eax, 0x4u, 32);
+    if (CC_E) goto L0044eb62;
+    eax = M32(eax * 4u + ADDR(gDrone_state_functions));
+    FLAGS_CMP(eax, ebp, 32);
+    if (CC_E) goto L0044eb37;
+    edx = 0x4u;
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044eb37:;
+    ecx = M32(ADDR(gTime_stamp_for_this_munging));
+    edx = M32(esi + 0x3cu);
+    eax = M32(esi + 0x38u);
+    M32(esi + 0x30u) = ecx;
+    M32(esi + 0x40u) = edx;
+    M32(esi + 0x3cu) = eax;
+    M32(esi + 0x38u) = 0x4u;
+    eax = M32(ADDR(gDrone_state_functions) + 0x10u);
+    FLAGS_CMP(eax, ebp, 32);
+    if (CC_E) goto L0044eb62;
+    edx = 0u;
+    FLAGS_RESULT(0u, 32);
+    ecx = esi;
+    ((tDrone_state_function*)PTR(eax))((tDrone_spec*)PTR(ecx), (tDroneStateFuncState)edx);
+L0044eb62:;
+    { uint32_t t_ = M32(esp); esp += 4u; edi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; esi = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebp = t_; }
+    { uint32_t t_ = M32(esp); esp += 4u; ebx = t_; }
+    esp += 0x3cu;
+    goto done;
+done:;
+    (void)eax; (void)ebx; (void)ecx; (void)edx; (void)esi; (void)edi; (void)ebp; (void)cf; (void)sw;
 #else
     __asm {
             sub esp, 0x3c

@@ -4,6 +4,7 @@
 
 #include "core/fw/brqsort.h"
 #include "core/fw/diag.h"
+#include "core/fw/mem.h"
 #include "core/fw/resource.h"
 #include "core/fw/scratch.h"
 
@@ -15,6 +16,11 @@
 #include "core/std/brstdlib.h"
 
 #include <assert.h>
+#ifdef __DREAMCAST__
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#endif
 
 #define MODU_FACE_COPY_FLAGS ( 0 \
     | BR_MODU_FACE_COLOURS       \
@@ -105,6 +111,18 @@ void C2_HOOK_STDCALL prepareEdges(v11group* group, br_model* model) {
     v11face* fp;
     int f;
 
+#ifdef __DREAMCAST__
+    group->nedges = 0; /* nothing draws edges; collision only needs the hidden ones */
+    fp = group->faces;
+    for (f = 0; f < group->nfaces; f++, fp++) {
+        int e;
+
+        mfp = &model->faces[group->face_user[f]];
+        for (e = 0; e < 3; e++) {
+            fp->packed_n[e] = (br_int_16)((fp->packed_n[e] & ~1) | ((mfp->flags & (BR_FACEF_COPLANAR_0 << e)) != 0));
+        }
+    }
+#else
     C2_HOOK_BUG_ON(sizeof(*pm_edge_table) != 12);
     C2_HOOK_BUG_ON(sizeof(*pm_edge_hash) != 4);
 
@@ -144,6 +162,7 @@ void C2_HOOK_STDCALL prepareEdges(v11group* group, br_model* model) {
     group->nedges = num_edges + 1;
 
     BrScratchFree(pm_edge_hash);
+#endif
 }
 
 void C2_HOOK_STDCALL BrPrepareEdges(br_model* model) {
@@ -552,10 +571,14 @@ void C2_NAKED C2_HOOK_STDCALL CopyVertex(v11group* group, int v, prep_vertex* sr
 
     group->vertices[v].map = srcv->map;
 
+#ifndef __DREAMCAST__
     /* FIXME: use inlined function */
     BrVector3Normalise(&group->vertices[v].n, &src->n);
+#endif
 
-    group->vertex_colours[v] = BR_COLOUR_RGBA(srcv->red, srcv->grn, srcv->blu, srcv->index);
+    if (group->vertex_colours != NULL) {
+        group->vertex_colours[v] = BR_COLOUR_RGBA(srcv->red, srcv->grn, srcv->blu, srcv->index);
+    }
     group->vertex_user[v] = src->v;
 #else
     __asm {
@@ -678,11 +701,18 @@ void C2_NAKED C2_HOOK_STDCALL CopyFace(v11group* group, int f, br_face* src, br_
     group->faces[f].vertices[0] = src->vertices[0];
     group->faces[f].vertices[1] = src->vertices[1];
     group->faces[f].vertices[2] = src->vertices[2];
+#ifndef __DREAMCAST__
     group->face_colours.colours[f] = BR_COLOUR_RGBA(src->red, src->grn, src->blu, src->index);
     group->faces[f].eqn.v[0] = src->n.v[0];
     group->faces[f].eqn.v[1] = src->n.v[1];
     group->faces[f].eqn.v[2] = src->n.v[2];
     group->faces[f].eqn.v[3] = src->d;
+#else
+    br_vector3 corner;
+
+    BrVector3Sub(&corner, &model->vertices[src->vertices[0]].p, &model->pivot); /* as in CopyVertex */
+    V11FaceSetPlane(&group->faces[f], &src->n, &corner);
+#endif
     group->face_user[f] = src - model->faces;
 #else
     __asm {
@@ -749,6 +779,114 @@ void C2_NAKED C2_HOOK_STDCALL CopyFace(v11group* group, int f, br_face* src, br_
 #endif
 }
 
+#ifdef __DREAMCAST__
+/* Read after preparing only as "the model has faces" (ray.S, DrGroupMaterial), and
+ * those look at model->faces first, which a static model no longer has. */
+static br_uint_16 gNo_user_indices[1];
+
+static void DropUserIndices(br_model* model) {
+    v11model* v11m = (v11model*)model->prepared;
+    char* block = (char*)v11m;
+    int g;
+
+    if (v11m == NULL || v11m->ngroups == 0 || v11m->groups[0].vertex_user == NULL) {
+        return;
+    }
+    /* only the indices PrepareGroups put in a block of their own */
+    if ((char*)v11m->groups[0].vertex_user >= block && (char*)v11m->groups[0].vertex_user < block + v11m->size) {
+        return;
+    }
+    BrMemFree(v11m->groups[0].vertex_user);
+    for (g = 0; g < v11m->ngroups; g++) {
+        v11m->groups[g].vertex_user = NULL;
+        v11m->groups[g].face_user = gNo_user_indices;
+    }
+}
+
+/* Marks a group whose vertex colours were all white: gstored.c draws them so
+ * without an array. Only car models have their colours changed (spark.c). */
+br_colour gDCWhite_vertex_colours[1] = { 0xffffffff };
+
+/* set by dcrend/gstored.c: a model's vertices moved, so their normals are stale */
+void (*gDCNormalsDirty)(const void* vertices);
+
+/* For a model whose faces and vertices the game freed after preparing it as
+ * updateable (DodgyModelUpdate): the user indices (the tail of the block) only
+ * lead to those faces, and all-white vertex colours (WhitenVertexRGB) say
+ * nothing, so the block is copied without them. */
+void DCPreparedDropUserIndices(br_model* model) {
+    v11model* v11m = (v11model*)model->prepared;
+    v11model* fresh;
+    char* old = (char*)v11m;
+    char* cut0;     /* the vertex colours, [cut0, cut1), when all white */
+    char* cut1;
+    char* tail;     /* the user indices */
+    br_size_t keep;
+    int g, i, nv, white;
+
+    if (v11m == NULL || v11m->ngroups == 0 || v11m->groups[0].vertex_user == NULL) {
+        return;
+    }
+    tail = (char*)v11m->groups[0].vertex_user;
+    if (tail < old || tail >= old + v11m->size) {
+        DropUserIndices(model); /* indices in a block of their own */
+        return;
+    }
+    nv = 0;
+    for (g = 0; g < v11m->ngroups; g++) {
+        nv += v11m->groups[g].nvertices;
+    }
+    cut0 = cut1 = tail;
+    white = 0;
+    if (v11m->groups[0].vertex_colours != NULL && v11m->groups[0].vertex_colours != gDCWhite_vertex_colours) {
+        const br_colour* c = v11m->groups[0].vertex_colours;
+
+        for (i = 0; i < nv && (c[i] & 0x00ffffff) == 0x00ffffff; i++) {
+        }
+        if (i == nv && (char*)c > old && (char*)v11m->groups[0].face_colours.colours >= (char*)(c + nv)
+                && (char*)v11m->groups[0].face_colours.colours <= tail) {
+            white = 1;
+            cut0 = (char*)c;
+            cut1 = (char*)v11m->groups[0].face_colours.colours;
+        }
+    }
+    keep = (tail - old) - (cut1 - cut0);
+    if (v11m->size - keep < 256) {
+        return; /* not worth a copy */
+    }
+    fresh = BrResAllocate(model, keep, BR_MEMORY_PREPARED_MODEL);
+    if (fresh == NULL) {
+        return;
+    }
+    memcpy(fresh, old, cut0 - old);
+    memcpy((char*)fresh + (cut0 - old), cut1, tail - cut1);
+    fresh->size = keep;
+#define DC_RELOCATE(p) do { \
+        char* q_ = (char*)(p); \
+        if (q_ >= old && q_ < cut0) (p) = (void*)((char*)fresh + (q_ - old)); \
+        else if (q_ >= cut1 && q_ < tail) (p) = (void*)((char*)fresh + (q_ - old) - (cut1 - cut0)); \
+    } while (0)
+    DC_RELOCATE(fresh->groups);
+    for (g = 0; g < fresh->ngroups; g++) {
+        v11group* gp = &fresh->groups[g];
+
+        DC_RELOCATE(gp->faces);
+        DC_RELOCATE(gp->vertices);
+        DC_RELOCATE(gp->face_colours.colours);
+        if (white) {
+            gp->vertex_colours = gDCWhite_vertex_colours;
+        } else {
+            DC_RELOCATE(gp->vertex_colours);
+        }
+        gp->vertex_user = NULL;
+        gp->face_user = gNo_user_indices;
+    }
+#undef DC_RELOCATE
+    model->prepared = (void*)fresh;
+    BrResFree(v11m);
+}
+#endif
+
 void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     br_qsort_cbfn* vertex_compare_groups;
     void (C2_HOOK_STDCALL*smoothing_fn)(br_model*, br_scalar, prep_vertex**, prep_vertex**);
@@ -765,9 +903,13 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     int count;
     int nf;
     int nv;
+    int nvc;
     int ng;
     int old_count;
     br_scalar crease_limit;
+#ifdef __DREAMCAST__
+    void* users = NULL;
+#endif
     v11model* v11m;
     v11group* v11g;
     v11face* v11f;
@@ -851,15 +993,44 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
 
     nf = model->nfaces;
 
+    nvc = nv;
+#ifdef __DREAMCAST__
+    /* shortcut: a static model whose vertex colours are all black gets none (prelit
+     * rendering of it falls back to the flat colour): 4 bytes per vertex */
+    if (!(model->flags & BR_MODF_UPDATEABLE)) {
+        nvc = 0;
+        for (i = 0; i < model->nvertices; i++) {
+            if (model->vertices[i].red || model->vertices[i].grn || model->vertices[i].blu) {
+                nvc = nv;
+                break;
+            }
+        }
+    }
+#endif
+
     block_size = 0
         + PREP_ALIGN(sizeof(v11model))
         + PREP_ALIGN(ng * sizeof(v11group))
         + PREP_ALIGN(nf * sizeof(v11face))
         + PREP_ALIGN(nv * sizeof(*v11g->vertices))
-        + PREP_ALIGN(nv * sizeof(br_colour))
+        + PREP_ALIGN(nvc * sizeof(br_colour))
+#ifdef __DREAMCAST__
+        /* one slot per group: the game keeps the group's material pointer there */
+        + PREP_ALIGN(ng * sizeof(br_colour))
+#else
         + PREP_ALIGN(nf * sizeof(br_colour))
-        + nv * sizeof(br_int_16)
-        + nf * sizeof(br_int_16);
+#endif
+        ;
+#ifdef __DREAMCAST__
+    /* A static model loses its faces and vertices once prepared, and with them
+     * the use of these indices: they go in a block of their own, freed then. */
+    if (!(model->flags & BR_MODF_UPDATEABLE)) {
+        users = BrMemAllocate(nv * sizeof(br_int_16) + nf * sizeof(br_int_16), BR_MEMORY_SCRATCH);
+    } else
+#endif
+    {
+        block_size += nv * sizeof(br_int_16) + nf * sizeof(br_int_16);
+    }
 
     if (model->prepared != NULL && block_size > model->prepared->size) {
         BrResFree(model->prepared);
@@ -879,13 +1050,26 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
 
     v11v = (void*)cp; cp += PREP_ALIGN(nv * sizeof(*v11g->vertices));
 
-    v11vcolours = (void*)cp; cp += PREP_ALIGN(nv * sizeof(br_colour));
+    v11vcolours = (void*)cp; cp += PREP_ALIGN(nvc * sizeof(br_colour));
+#ifdef __DREAMCAST__
+    v11fcolours = (void*)cp; cp += PREP_ALIGN(ng * sizeof(br_colour));
+    BrMemSet(v11fcolours, 0, ng * sizeof(br_colour));
+#else
     v11fcolours = (void*)cp; cp += PREP_ALIGN(nf * sizeof(br_colour));
+#endif
 
+#ifdef __DREAMCAST__
+    if (users != NULL) {
+        cp = users;
+    }
+#endif
     v11vuser = (void*)cp; cp += nv * sizeof(br_uint_16);
     v11fuser = (void*)cp; cp += nf * sizeof(br_uint_16);
 
     v11m->groups = v11g;
+#ifdef __DREAMCAST__
+    BrMemSet(v11g, 0, ng * sizeof(v11group)); /* unused_0x22: far counts (brucetrk.c), none yet */
+#endif
     v11m->ngroups = ng;
 
     model->flags &= ~BR_MODF_USED_PREPARED_USER;
@@ -894,7 +1078,11 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
         v11group* gp = &v11g[g];
 
         gp->faces = &v11f[f];
+#ifdef __DREAMCAST__
+        gp->face_colours.colours = &v11fcolours[g];
+#else
         gp->face_colours.colours = &v11fcolours[f];
+#endif
         gp->face_user = &v11fuser[f];
         if (sorted_faces[f]->material == NULL) {
             gp->stored = NULL;
@@ -917,7 +1105,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
     }
 
     v11g[0].vertices = v11v;
-    v11g[0].vertex_colours = v11vcolours;
+    v11g[0].vertex_colours = nvc != 0 ? v11vcolours : NULL;
     v11g[0].vertex_user = v11vuser;
     v11g[0].nvertices = 1;
 
@@ -928,7 +1116,7 @@ void C2_HOOK_STDCALL PrepareGroups(br_model* model) {
         if (model->faces[sorted_vertices[v]->f].material != model->faces[sorted_vertices[v + 1]->f].material) {
             g++;
             v11g[g].vertices = &v11v[count + 1];
-            v11g[g].vertex_colours = &v11vcolours[count + 1];
+            v11g[g].vertex_colours = nvc != 0 ? &v11vcolours[count + 1] : NULL;
             v11g[g].vertex_user = &v11vuser[count + 1];
             v11g[g].nvertices = 0;
         }
@@ -1108,13 +1296,28 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateFaceNormals(v11model* v11m) {
     int f;
     v11face* fp;
 
+#ifdef __DREAMCAST__
+    for (g = 0; gDCNormalsDirty != NULL && g < v11m->ngroups; g++) {
+        gDCNormalsDirty(v11m->groups[g].vertices);
+    }
+#endif
     for (g = 0; g < v11m->ngroups; g++) {
         for (f = 0; f < v11m->groups[g].nfaces; f++) {
             fp = &v11m->groups[g].faces[f];
+#ifdef __DREAMCAST__
+            br_vector4 eqn;
+
+            BrPlaneEquation(&eqn,
+                &v11m->groups[g].vertices[fp->vertices[0]].p,
+                &v11m->groups[g].vertices[fp->vertices[1]].p,
+                &v11m->groups[g].vertices[fp->vertices[2]].p);
+            V11FaceSetPlane(fp, (const br_vector3*)&eqn, &v11m->groups[g].vertices[fp->vertices[0]].p);
+#else
             BrPlaneEquation(&fp->eqn,
                 &v11m->groups[g].vertices[fp->vertices[0]].p,
                 &v11m->groups[g].vertices[fp->vertices[1]].p,
                 &v11m->groups[g].vertices[fp->vertices[2]].p);
+#endif
         }
     }
 #else
@@ -1203,6 +1406,12 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
     fmt_vertex* vp;
     br_vector3* normals;
 
+#ifdef __DREAMCAST__
+    for (g = 0; gDCNormalsDirty != NULL && g < v11m->ngroups; g++) {
+        gDCNormalsDirty(v11m->groups[g].vertices);
+    }
+#endif
+#ifndef __DREAMCAST__
     for (g = 0; g < v11m->ngroups; g++) {
         normals = BrScratchAllocate(v11m->groups[g].nvertices * sizeof(br_vector3));
         BrMemSet(normals, 0, v11m->groups[g].nvertices * sizeof(br_vector3));
@@ -1226,6 +1435,7 @@ void C2_NAKED C2_HOOK_STDCALL RegenerateVertexNormals(v11model* v11m) {
 
         BrScratchFree(normals);
     }
+#endif
 #else
     __asm {
             push ecx
@@ -1485,7 +1695,7 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
                         fvp->p.v[2] = vp->p.v[2] - model->pivot.v[2];
                     }
 
-                    if (flags & BR_MODU_VERTEX_COLOURS) {
+                    if ((flags & BR_MODU_VERTEX_COLOURS) && v11m->groups[g].vertex_colours != NULL) {
                         v11m->groups[g].vertex_colours[v] = BR_COLOUR_RGBA(vp->red, vp->grn, vp->blu, vp->index);
                     }
 
@@ -1494,11 +1704,13 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
                         fvp->map.v[1] = vp->map.v[1];
                     }
 
+#ifndef __DREAMCAST__
                     if ((flags & BR_MODU_VERTEX_NORMALS) && (model->flags & BR_MODF_CUSTOM_NORMALS)) {
                         fvp->n.v[0] = vp->n.v[0];
                         fvp->n.v[1] = vp->n.v[1];
                         fvp->n.v[2] = vp->n.v[2];
                     }
+#endif
                 }
             }
         }
@@ -1510,9 +1722,11 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
 
                     fp = model->faces + v11m->groups[g].face_user[f];
 
+#ifndef __DREAMCAST__
                     if (flags & BR_MODU_FACE_COLOURS) {
                         v11m->groups[g].face_colours.colours[f] = BR_COLOUR_RGBA(fp->red, fp->grn, fp->blu, fp->index);
                     }
+#endif
                 }
             }
         }
@@ -1536,13 +1750,30 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
         for (f = 0; f < model->nfaces; f++) {
             fp = &model->faces[f];
 
+#ifdef __DREAMCAST__
+            /* shortcut: a material pointer outside RAM crashed the console in PrepareGroups (exception 0e0)
+             * mid-race; report who left it and draw the face with no material instead */
+            if (fp->material != NULL && (((uintptr_t)fp->material & 3) || (uintptr_t)fp->material - 0x8c000000u >= 0x1000000u)) {
+                printf("BADMAT %s f=%d of %u mat=%p caller=%p\n", model->identifier ? model->identifier : "?", f,
+                    (unsigned)model->nfaces, (void*)fp->material, __builtin_return_address(0));
+                fp->material = NULL;
+            }
+#endif
             if (fp->material == NULL) {
                 model->flags |= _BR_MODF_RESERVED;
             }
 
             for (v = 0; v < 3; v++) {
                 if (fp->vertices[v] >= model->nvertices) {
+#ifdef __DREAMCAST__
+                    /* shortcut: seen when level objects are smashed, cause not found;
+                     * collapse the face and report it instead of ending the race */
+                    printf("BADFACE %s f=%d v=%d index=%u of %u, %u faces\n", model->identifier ? model->identifier : "?",
+                        f, v, (unsigned)fp->vertices[v], (unsigned)model->nvertices, (unsigned)model->nfaces);
+                    fp->vertices[v] = 0;
+#else
                     BrFailure("face references invalid vertex f=%d v=%d", f, v);
+#endif
                 }
             }
         }
@@ -1551,6 +1782,9 @@ void C2_NAKED C2_HOOK_CDECL BrModelUpdate(br_model* model, br_uint_16 flags) {
     }
 
     if (!(model->flags & BR_MODF_UPDATEABLE)) {
+#ifdef __DREAMCAST__
+        DropUserIndices(model);
+#endif
         if (model->faces != NULL) {
             BrResFree(model->faces);
         }

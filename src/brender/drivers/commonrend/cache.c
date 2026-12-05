@@ -86,6 +86,10 @@ static void negate_y_row(br_matrix4* m) {
 }
 #endif
 
+#if defined(BREND_DRIVER_DC) && defined(C2_ASM_DCMatrix4Mul)
+void DCMatrix4Mul(br_matrix4* a, const br_matrix4* b, const br_matrix4* c);
+#endif
+
 /*
 ** Update the per-model matrices.
 **
@@ -93,6 +97,15 @@ static void negate_y_row(br_matrix4* m) {
 ** http://cse.csusb.edu/tongyu/courses/cs520/notes/glsl.php
 */
 static void UpdateMatrices(state_cache* cache, state_matrix* matrix) {
+#if defined(BREND_DRIVER_DC)
+    /* the PVR driver reads only mvp (and mv to build it) */
+    BrMatrix4Copy34(&cache->model.mv, &matrix->model_to_view);
+#if defined(C2_ASM_DCMatrix4Mul)
+    DCMatrix4Mul(&cache->model.mvp, &cache->model.mv, &matrix->view_to_screen); /* dcrend/sh4/emit.S */
+#else
+    BrMatrix4Mul(&cache->model.mvp, &cache->model.mv, &matrix->view_to_screen);
+#endif
+#else
     if (matrix->view_to_environment_hint != BRT_DONT_CARE) {
         br_matrix34 tmp;
         BrMatrix34Mul(&tmp, &matrix->model_to_view, &matrix->view_to_environment);
@@ -139,6 +152,7 @@ static void UpdateMatrices(state_cache* cache, state_matrix* matrix) {
     BrMatrix4Inverse(&cache->model.normal, &cache->model.mv);
 #endif
     BrMatrix4Transpose(&cache->model.normal);
+#endif
 }
 
 /*
@@ -213,7 +227,9 @@ void BREND_FN(State, UpdateModel)(state_cache* cache, state_matrix* matrix) {
 #endif
     UpdateMatrices(cache, matrix);
 
+#if !defined(BREND_DRIVER_DC)
     cache->model.eye_m = EyeInModel(cache, matrix);
+#endif
 #if defined(__vita__) && defined(BREND_DRIVER_GL)
     cache->model_input = *matrix;
     cache->model_input_valid = BR_TRUE;

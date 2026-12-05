@@ -1,9 +1,15 @@
+/*
+ * Wrecks gallery spec (the cars to buy after a race), as in the retail data at
+ * 0x005f8e68; positions, texts and fonts come from INTRFACE/WRECKS.TXT.
+ */
 #include "interface-wrecks.h"
 
+#include "frontend_wrecks.h"
 #include "interface.h"
+#include "interface-main.h"
+
 // GLOBAL: CARMA2_HW 0x005f8e68
 tFrontend_spec gFrontend_WRECKS = {
-#if 0 // FIXME: enable this
     "Wrecks",
     0,
     12,
@@ -30,8 +36,5 @@ tFrontend_spec gFrontend_WRECKS = {
         { 0xdd,  BuyCurrentCar,     NULL, 0, 0, 0, 0, 0, 0, 0, 1, 1, },
         { 0x7,   temp,              NULL, 1, 0, 0, 0, 0, 0, 0, 1, 1, },
         { 0x402, temp,              NULL, 0, 0, 0, 0, 0, 0, 0, 1, 1, },
-    }
-#else
-    0
-#endif
+    },
 };

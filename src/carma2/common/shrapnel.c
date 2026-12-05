@@ -593,10 +593,6 @@ void C2_NAKED C2_HOOK_FASTCALL ReadNonCarCuboidActivation(FILE* pF, tNon_car_cub
 
         C2_HOOK_BUG_ON(sizeof(tNon_car_cuboid_activation) != 0x40);
 
-#if 1
-        /* FIXME: remove once we found something */
-        PDFatalError("Non-zero non car cuboid activation detected! Notify carpocalypse2 developers!");
-#endif
         pNon_car_cuboid_activations->activations = BrMemAllocate(pNon_car_cuboid_activations->count_activations * sizeof(tNon_car_cuboid_activation), kMem_smash_side_effects);
         for (i = 0; i < pNon_car_cuboid_activations->count_activations; i++) {
             int i1, i2;

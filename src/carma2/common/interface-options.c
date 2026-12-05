@@ -36,7 +36,7 @@ extern tStruct_00686508* gPTR_00686508;
 tFrontend_spec gFrontend_OPTIONS = {
     "Options",
     0,
-    18,
+    22,
     Options_Infunc,
     Options_Outfunc,
     Generic_MenuHandler,
@@ -61,9 +61,14 @@ tFrontend_spec gFrontend_OPTIONS = {
         { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 0, 1, 1, },
         { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 1, 0, 0, },
         { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 1, 0, 0, },
-        { 0x1b,  temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, },
-        { 0x38,  Options_MusicOn,    NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, },
-        { 0x39,  Options_MusicOff,   NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, },
+        /* Dreamcast: music has a slider like the effects one (OPTIONS.TXT is patched to match) */
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 0, 1, },
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 0, 1, },
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 0, 1, },
+        { 0x1b,  temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 0, 1, },
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 0, 1, 1, },
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 1, 0, 0, },
+        { 0x402, temp,               NULL,                       0, 0,  0,  0, 0, 0, 0, 1, 1, 1, 0, 0, },
         { 0x7,   Options_Ok,         (void*)1,                   0, 17, 18, 0, 0, 0, 0, 1, 1, },
         { 0x1c,  temp,               &gFrontend_QUIT,       0, 17, 18, 0, 0, 0, 0, 1, 1, },
     },
@@ -76,6 +81,7 @@ int gValid_stashed_save_game;
 
 // GLOBAL: CARMA2_HW 0x00763820
 tFrontend_slider gOptions_sound_slider;
+static tFrontend_slider gOptions_music_slider;
 
 #ifdef CARPOCALYPSE2_MATCHING
 extern void C2_HOOK_FASTCALL EdgeTriggerModeOff(void);
@@ -88,6 +94,12 @@ extern char gDouble_0058a068[];
 extern tNet_mode gNet_mode;
 extern tProgram_state gProgram_state;
 #endif
+static void C2_HOOK_FASTCALL Slider_MusicProc(tFrontend_slider* pSlider) {
+
+    gProgram_state.music_volume = (int)(255.0 * pSlider->value);
+    SetSoundVolumes(1);
+}
+
 // FUNCTION: CARMA2_HW 0x00474660
 void C2_HOOK_FASTCALL Slider_EffectsProc(tFrontend_slider* pSlider) {
 
@@ -99,11 +111,7 @@ void C2_HOOK_FASTCALL Slider_EffectsProc(tFrontend_slider* pSlider) {
 void C2_HOOK_FASTCALL DisplayVolumeSettings(tFrontend_spec* pFrontend) {
 
     gOptions_sound_slider.value = gProgram_state.effects_volume / 255.0;
-    if (gProgram_state.music_volume < 128) {
-        SelectThisItemIn(pFrontend, 1, 15);
-    } else {
-        SelectThisItemIn(pFrontend, 1, 14);
-    }
+    gOptions_music_slider.value = gProgram_state.music_volume / 255.0;
 }
 
 // FUNCTION: CARMA2_HW 0x00474530
@@ -131,7 +139,12 @@ int C2_NAKED C2_HOOK_FASTCALL Options_Infunc(tFrontend_spec* pFrontend) {
     gOptions_sound_slider.callback = Slider_EffectsProc;
     gOptions_sound_slider.field_0x14 = 0.f;
     gOptions_sound_slider.field_0x18 = 1.f;
-    gOptions_sound_slider.next = NULL;
+    gOptions_sound_slider.next = &gOptions_music_slider;
+    gOptions_music_slider = gOptions_sound_slider;
+    gOptions_music_slider.itemid_left_reference = 17;
+    gOptions_music_slider.itemid_start = 13;
+    gOptions_music_slider.callback = Slider_MusicProc;
+    gOptions_music_slider.next = NULL;
     gCurrent_frontend_scrollbars = &gOptions_sound_slider;
     DisplayVolumeSettings(pFrontend);
     if (gProgram_state.racing) {

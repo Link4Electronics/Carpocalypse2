@@ -664,7 +664,7 @@ int C2_NAKED C2_HOOK_STDCALL FopRead_OLD_MATERIAL_INDEX(br_datafile* df, br_uint
     }
     mip = BrResAllocate(v1db.res, num_materials * sizeof(*mip), BR_MEMORY_MATERIAL_INDEX);
     cp = mblock;
-    for (i = 0; i < (int)length; i++) {
+    for (i = 0; i < num_materials; i++) { /* as retail (it was length: wrote past mip, corrupting the heap) */
         mip[i] = BrMaterialFind(cp);
         while (*cp++ != '\0') {
         }
