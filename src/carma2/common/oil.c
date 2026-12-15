@@ -401,11 +401,7 @@ int C2_HOOK_FASTCALL OKToSpillOil(tOil_spill_info* pOil) {
     face_count = FindFacesInBox(&kev_bounds, the_list, CARPOCALYPSE2_ASIZE(the_list), NULL);
     BrVector3Set(&v, .0f, .2f, .0f);
     BrVector3Add(&ray_pos, &pOil->car_actor->t.t.translate.t, &v);
-    if (ray_dir.v[1] * ray_dir.v[1] <= 2 * BR_SCALAR_EPSILON) {
-        BrVector3Set(&ray_dir, 1.f, 0.f, 0.f);
-    } else {
-        BrVector3Set(&ray_dir, 0.f, 1.f, 0.f);
-    }
+    BrVector3Set(&ray_dir, 0.f, -1.f, 0.f); /* down, to the ground under the car */
     if (face_count == 0) {
         return 0;
     }
@@ -432,7 +428,7 @@ int C2_HOOK_FASTCALL OKToSpillOil(tOil_spill_info* pOil) {
     for (i = 0; i < face_count; i++) {
         face_ref = &the_list[i];
         mr_dotty = BrVector3Dot(&face_ref->normal, &normal);
-        if (mr_dotty < .98f && (mr_dotty > .8f || !NormalSideOfPlane(&pOil->actor->t.t.translate.t, &face_ref->normal, face_ref->d))) {
+        if (mr_dotty < .98f && (mr_dotty > .8f || !NormalSideOfPlane(&pOil->position, &face_ref->normal, face_ref->d))) {
             return 0;
         }
     }
@@ -1542,6 +1538,9 @@ void C2_HOOK_FASTCALL InitOilSpills(void) {
         BrMaterialUpdate(oily_material, BR_MATU_ALL);
         the_model = BrModelAllocate(NULL, 4, 2);
         the_model->flags |= BR_MODF_KEEP_ORIGINAL;
+#ifdef __DREAMCAST__
+        the_model->flags |= 0x2000; /* DC_MODF_SKID: drawn a little nearer than the ground */
+#endif
 
         the_model->faces[0].vertices[0] = 2;
         the_model->faces[0].vertices[1] = 1;

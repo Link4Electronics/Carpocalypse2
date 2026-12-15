@@ -120,4 +120,9 @@ extern void C2_HOOK_FASTCALL EnableLights(void);
 
 extern void C2_HOOK_FASTCALL DRPixelmapBlend75Copy(br_pixelmap* pDest, br_int_16 pDest_x, br_int_16 pDest_y, br_pixelmap* pSource);
 
+#ifdef __DREAMCAST__
+/* Progress bar over the loading screen, percent in 0..100. */
+extern void C2_HOOK_FASTCALL DrawLoadingBar(int pPercent);
+#endif
+
 #endif // GUARD_GRAPHICS2_H

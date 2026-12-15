@@ -176,7 +176,7 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_NewGameMenuHandler(tFrontend_spec* pFront
             item_at_mouse = GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
             gFrontend_selected_item_index = item_at_mouse;
             if (item_at_mouse == -1) {
-                gFrontend_selected_item_index = 99;
+                gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
             }
         }
         if (PDKeyDown(72) || PDKeyDown(89)) {

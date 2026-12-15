@@ -17,6 +17,11 @@
 #include "packfile.h"
 #include "utility.h"
 extern void C2_HOOK_FASTCALL SplungeSomeData(void* pData, size_t size);
+#ifdef __DREAMCAST__
+/* platform/dreamcast/dc_options.c: the disc is read-only, the games go to a VMU */
+const char* DCSavesLoad(void);
+void DCSavesStore(const tSave_game* pSave);
+#endif
 // GLOBAL: CARMA2_HW 0x00688780
 tSave_game gStashed_save_game;
 
@@ -367,9 +372,11 @@ static __inline void C2_HOOK_FASTCALL Encryptificate(tSave_game* pSave_games, in
 // FUNCTION: CARMA2_HW 0x00491ac0
 void C2_NAKED C2_HOOK_FASTCALL DoSaveGame(void) {
 #ifndef CARPOCALYPSE2_MATCHING
+#ifndef __DREAMCAST__
     tPath_name the_path;
-    tSave_game save_game;
     FILE* f;
+#endif
+    tSave_game save_game;
     int i;
 
     C2_HOOK_BUG_ON(sizeof(tSave_game) != 0x328);
@@ -377,6 +384,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoSaveGame(void) {
     if (gNet_mode != eNet_mode_none) {
         return;
     }
+#ifndef __DREAMCAST__
     PathCat(the_path, gApplication_path, "SAVEDGAMES.ARS");
     PDFileUnlock(the_path);
     f = DRfopen(the_path, "ab+");
@@ -384,6 +392,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoSaveGame(void) {
         return;
     }
     PFfseek(f, 0, SEEK_END);
+#endif
     for (i = 0; i < 3; i++) {
         gCurrent_APO_potential_levels[i] = gProgram_state.current_car.power_up_slots[i];
     }
@@ -392,8 +401,12 @@ void C2_NAKED C2_HOOK_FASTCALL DoSaveGame(void) {
     }
     MakeSavedGame(&save_game);
     Encryptificate(&save_game, 1);
+#ifdef __DREAMCAST__
+    DCSavesStore(&save_game);
+#else
     PFfwrite(&save_game, 1, sizeof(save_game), f);
     PFfclose(f);
+#endif
     gSave_game_out_of_sync = 0;
 #else
     __asm {
@@ -475,7 +488,11 @@ int C2_NAKED C2_HOOK_FASTCALL StartSavedGamesList(void) {
     if (gSaved_games != NULL) {
         PDFatalError("Saved games list already started");
     }
+#ifdef __DREAMCAST__
+    strcpy(path, DCSavesLoad());
+#else
     PathCat(path, gApplication_path, "SAVEDGAMES.ARS");
+#endif
     f = DRfopen(path, "rb");
     if (f == NULL) {
         return 0;

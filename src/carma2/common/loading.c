@@ -10038,6 +10038,13 @@ void C2_HOOK_FASTCALL LoadAIWorldForRace(tRace_info* pRace_info) {
     LoadCopCars(pRace_info);
     PrintMemoryDump(0,"AFTER LoadOpponentsCars(), BEFORE LoadPerRaceDroneStuff()");
     LoadPerRaceDroneStuff();
+#ifdef __DREAMCAST__
+    {
+        extern void DCCacheSmallFree(void); /* dc_cdcache.c: the drones' packs, read whole */
+
+        DCCacheSmallFree();
+    }
+#endif
     PrintMemoryDump(0,"AFTER LoadPerRaceDroneStuff()");
 }
 #pragma inline_depth()

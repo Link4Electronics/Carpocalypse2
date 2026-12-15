@@ -287,8 +287,13 @@ target_compile_definitions(brender_softrendr_float
         BrDrv1Begin=BrDrv1SoftRendBegin
         BASED_FLOAT
 )
-target_link_libraries(brender-static PRIVATE brender_softrendr_float)
+if(NOT DREAMCAST) # dcrend replaces it there
+    target_link_libraries(brender-static PRIVATE brender_softrendr_float)
+else()
+    set_target_properties(brender_softrendr_float PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
 
+if(NOT DREAMCAST) # Windows import libraries
 add_library(brender-brcore1-imp SHARED IMPORTED)
 add_library(brender-brpmap1-imp SHARED IMPORTED)
 add_library(brender-brhost1-imp SHARED IMPORTED)
@@ -300,6 +305,7 @@ endif()
 set_property(TARGET brender-brcore1-imp PROPERTY IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/dll/${arch_dir}/brcore1.lib")
 set_property(TARGET brender-brpmap1-imp PROPERTY IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/dll/${arch_dir}/brpmap1.lib")
 set_property(TARGET brender-brhost1-imp PROPERTY IMPORTED_IMPLIB "${CMAKE_CURRENT_SOURCE_DIR}/dll/${arch_dir}/brhost1.lib")
+endif()
 
 # The DX7-era d3d driver links the vendored x86 d3dim.lib and includes d3d.h,
 # so only 32-bit Windows builds it (matching, MinGW, x86 MSVC).
@@ -307,14 +313,33 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     add_subdirectory(drivers/d3d)
 endif()
 
+if(DREAMCAST)
+    # C/asm pairs, see cmake/DreamcastAsm.cmake
+    c2_dc_asm(brender-static BrVector3Dot core/math/sh4/vector.S)
+    c2_dc_asm(brender-static BrMatrix34Mul core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34Pre core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34Post core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34Inverse core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34ApplyP core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34ApplyV core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34TApplyP core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34TApplyV core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34LPNormalise core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34Translate core/math/sh4/matrix.S)
+    c2_dc_asm(brender-static BrMatrix34PreTranslate core/math/sh4/matrix.S)
+endif()
+
 add_library(BRender::DDI ALIAS brender_ddi)
 add_library(BRender::BRender ALIAS brender-static)
 
-if(NOT CARPOCALYPSE2_MATCHING)
+if(NOT CARPOCALYPSE2_MATCHING AND NOT CARPOCALYPSE2_PLATFORM_DREAMCAST)
     add_subdirectory(drivers/glrend)
     if(CARPOCALYPSE2_PLATFORM_SDL3)
         add_subdirectory(drivers/sdl3gpurend)
     endif()
+endif()
+if(CARPOCALYPSE2_PLATFORM_DREAMCAST)
+    add_subdirectory(drivers/dcrend)
 endif()
 
 if(CARPOCALYPSE2_MATCHING)

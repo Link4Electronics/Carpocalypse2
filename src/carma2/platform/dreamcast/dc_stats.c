@@ -1,0 +1,182 @@
+/* Dreamcast: on-screen meter drawn over the race, and "a race is on screen". */
+#include <kos.h>
+#include <dc/sound/sound.h>
+#include <malloc.h>
+#include <stdio.h>
+#include <unistd.h>
+
+#include <brender/brender.h>
+
+extern uint64_t gDCPvrWaitUs; /* dcrend/video.c */
+extern int gDCHudHidden;      /* dcrend/video.c: this frame's 2D layer is not shown */
+extern size_t gDCListPeak[2]; /* dcrend/video.c: opaque, translucent */
+extern void DCMusicStatus(int* pTrack, unsigned* pSecond, int* pVolume); /* dc_music.c */
+
+static uint64_t gRace_frame_at;
+
+unsigned gDCCarStat[2]; /* graphics.c */
+/* the meter at the right: L+R+B (dc_input.c); drawing it costs ~1.4 ms a frame */
+int gDCMeterOn = 1; /* on until the player toggles it */
+uint64_t gDCProfUs[13]; /* dc_prof.h: eDCProf_count */
+
+int DCRaceActive(void) {
+    return gRace_frame_at != 0 && timer_us_gettime64() - gRace_frame_at < 250000;
+}
+
+static char gWarning[100];
+
+/* An error the race goes on after: the last one stays under the meter, in red,
+ * with how many there have been. */
+void DCWarn(const char* pText) {
+    static unsigned count;
+
+    if (count++ == 0) { /* it may come every frame: the serial line gets the first */
+        printf("[warn] %s\n", pText);
+    }
+    snprintf(gWarning, sizeof(gWarning), "ERROR x%u: %s", count, pText);
+}
+
+void DCCheats(void); /* dc_input.c */
+void DCFogTuneInput(void);
+int DCFogTuneLine(int pRow, char* pOut, int pSize); /* dc_fog.c */
+
+extern float gDCAutoMult; /* graphics.c */
+/* Black behind the text, as a PVR quad (colour 1, blue's lowest bit: 0 is the overlay's key and is erased by the CPU).
+ * A quad would hide the text when there is no video memory left for glyph textures and the CPU draws it: then no box. */
+#define DC_METER_BG (vram < 16 * 1024 ? 0x0000 : 0x0001)
+
+/* Draw distance that follows the CPU: the busy part of a frame (not the wait for the PVR)
+ * over the budget of 30 fps pulls the track's reach in fast, well under it lets it grow back
+ * slowly, between the retail reach (1x) and the extended one (2x); under 1x (down to 0.5) the reach
+ * stays and only its full-detail part shrinks (graphics.c DCLod0Now). Busy time, unlike the frame
+ * time, does not jump between vsync steps, so the reach settles instead of breathing. */
+static void AutoReach(uint64_t pNow, int pFirst) {
+    static uint64_t last_at, last_wait;
+    const uint64_t frame = pNow - last_at;
+    const uint64_t wait = gDCPvrWaitUs - last_wait;
+
+    last_at = pNow;
+    last_wait = gDCPvrWaitUs;
+    if (pFirst || frame > 200000) { /* after a menu, a load or a pause */
+        return;
+    }
+    if (frame - (wait < frame ? wait : frame) > 31000) {
+        gDCAutoMult -= 0.03f;
+    } else if (frame - (wait < frame ? wait : frame) < 25000) {
+        gDCAutoMult += 0.004f;
+    }
+    gDCAutoMult = gDCAutoMult < 0.5f ? 0.5f : gDCAutoMult > 2.0f ? 2.0f : gDCAutoMult;
+}
+
+/* Called once per rendered race frame, after the HUD. */
+void DCRaceFrame(br_pixelmap* pScreen, const float* pPos, int pWheels) {
+    static uint64_t window_start, wait_start, memory_at;
+    static unsigned frames, fps, cpu;
+    static unsigned ram, vram, aica;
+    uint64_t now = timer_us_gettime64();
+    static char rows[8][40];
+    static unsigned prof[13]; /* tenths of a ms per frame */
+    static uint64_t prof_from[13];
+    extern unsigned gDCStat[3]; /* dcrend/gstored.c */
+    static unsigned car_from[2], car_groups, car_faces, all_from[2], all_groups, all_faces;
+    static uint64_t text_at;
+    int x, y;
+    int track, volume;
+    unsigned second;
+
+    if (!DCRaceActive()) { /* first frame after a menu or a load */
+        window_start = now;
+        wait_start = gDCPvrWaitUs;
+        frames = 0;
+        memory_at = 0;
+    }
+    AutoReach(now, !DCRaceActive());
+    gRace_frame_at = now;
+    DCCheats();
+    DCFogTuneInput();
+    frames++;
+    if (now - window_start >= 1000000) {
+        uint64_t elapsed = now - window_start;
+        uint64_t waited = gDCPvrWaitUs - wait_start;
+
+        fps = (unsigned)((frames * 1000000ull + elapsed / 2) / elapsed);
+        for (x = 0; x < 13; x++) {
+            prof[x] = (unsigned)((gDCProfUs[x] - prof_from[x]) / 100 / frames);
+            prof_from[x] = gDCProfUs[x];
+        }
+        car_groups = (gDCCarStat[0] - car_from[0]) / frames;
+        car_faces = (gDCCarStat[1] - car_from[1]) / frames;
+        car_from[0] = gDCCarStat[0];
+        car_from[1] = gDCCarStat[1];
+        all_groups = (gDCStat[0] - all_from[0]) / frames;
+        all_faces = (gDCStat[2] - all_from[1]) / frames;
+        all_from[0] = gDCStat[0];
+        all_from[1] = gDCStat[2];
+        cpu = waited < elapsed ? (unsigned)((elapsed - waited) * 100 / elapsed) : 0;
+        window_start = now;
+        wait_start = gDCPvrWaitUs;
+        frames = 0;
+#if defined(CARPOCALYPSE2_DC_STRICT) || defined(CARPOCALYPSE2_DC_AUTOPLAY)
+        printf("[perf] fps %u cpu %u%% peak OP %uK TR %uK\n", fps, cpu, (unsigned)(gDCListPeak[0] / 1024),
+            (unsigned)(gDCListPeak[1] / 1024));
+        printf("[prof] ms*10 ai %u ped %u phy %u crs %u trk %u car %u shd %u efx %u ren %u pass %u swap %u hud %u meter %u dist %d car g%u f%u all g%u f%u\n", prof[0], prof[1], prof[2],
+            prof[3], prof[4], prof[5], prof[6], prof[7], prof[8], prof[9], prof[10], prof[11], prof[12], (int)(gDCAutoMult * 100), car_groups, car_faces, all_groups, all_faces);
+#endif
+        gDCListPeak[0] = gDCListPeak[1] = 0;
+    }
+    if (memory_at == 0 || now - memory_at >= 2000000) { /* mallinfo walks the heap */
+        /* free: untouched space below the main stack, plus holes in the heap */
+        ram = (unsigned)(_arch_mem_top - 0x10000 - (uintptr_t)sbrk(0)) + (unsigned)mallinfo().fordblks;
+        vram = (unsigned)pvr_mem_available();
+        aica = (unsigned)snd_mem_available();
+        memory_at = now;
+    }
+    if (gDCHudHidden) {
+        return;
+    }
+    if (gDCMeterOn && (text_at == 0 || now - text_at >= 250000)) { /* printf showed in profiles */
+        text_at = now;
+        snprintf(rows[0], sizeof(rows[0]), "FPS %u  CPU %u%%", fps, cpu);
+        snprintf(rows[1], sizeof(rows[1]), "RAM %uK  VRAM %uK", ram / 1024, vram / 1024);
+        snprintf(rows[2], sizeof(rows[2]), "AICA %uK libres", aica / 1024);
+        /* where the car is, so a screenshot pins down a fault in the level */
+        DCMusicStatus(&track, &second, &volume);
+        snprintf(rows[3], sizeof(rows[3]), "POS %d %d %d", (int)(pPos[0] * 10), (int)(pPos[1] * 10), (int)(pPos[2] * 10));
+        snprintf(rows[4], sizeof(rows[4]), "ruedas %d  MUS %d %us v%d", pWheels, track, second, volume);
+#define T(k) prof[k] / 10, prof[k] % 10
+        snprintf(rows[5], sizeof(rows[5]), "IA%u.%u PED%u.%u FIS%u.%u CRS%u.%u", T(0), T(1), T(2), T(3));
+        snprintf(rows[6], sizeof(rows[6]), "PIS%u.%u AUT%u.%u SOM%u.%u EFX%u.%u REN%u.%u", T(4), T(5), T(6), T(7), T(8));
+        snprintf(rows[7], sizeof(rows[7]), "ESC%u.%u SWP%u.%u HUD%u.%u MED%u.%u D%d.%02d", T(9), T(10), T(11), T(12), (int)gDCAutoMult, (int)(gDCAutoMult * 100) % 100);
+#undef T
+    }
+    { /* the fog tuner, at the left */
+        char line[40];
+        int row;
+
+        y = pScreen->height / 2 - 36 - pScreen->origin_y;
+        for (row = 0; DCFogTuneLine(row, line, sizeof(line)); row++, y += 12) {
+            const int w = BrPixelmapTextWidth(pScreen, BrFontProp7x9, line);
+
+            BrPixelmapRectangleFill(pScreen, 4 - pScreen->origin_x, y - 1, w + 4, 11, DC_METER_BG);
+            BrPixelmapText(pScreen, 6 - pScreen->origin_x, y, row && line[0] == '>' ? 0x07ff : 0xffe0, BrFontProp7x9, line);
+        }
+    }
+    /* a column at the right edge, in the middle of the screen */
+    {
+        const char* lines[9] = { rows[0], rows[1], rows[2], rows[3], rows[4], rows[5], rows[6], rows[7], gWarning };
+        int row;
+
+        y = pScreen->height / 2 - 36 - pScreen->origin_y;
+        for (row = 0; row < 9; row++, y += 12) {
+            int w;
+
+            if (lines[row][0] == '\0' || (row < 8 && !gDCMeterOn)) {
+                continue;
+            }
+            w = BrPixelmapTextWidth(pScreen, BrFontProp7x9, lines[row]);
+            x = pScreen->width - w - 6 - pScreen->origin_x;
+            BrPixelmapRectangleFill(pScreen, x - 2, y - 1, w + 4, 11, row == 8 ? 0xf800 : DC_METER_BG);
+            BrPixelmapText(pScreen, x, y, row == 8 ? 0xffff : 0xffe0, BrFontProp7x9, lines[row]);
+        }
+    }
+}

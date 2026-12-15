@@ -556,7 +556,7 @@ void C2_NAKED C2_HOOK_FASTCALL SimpleCrushModel(br_model* pModel, int pCount, fl
     v = 0;
     if (pModel->nvertices != 0) {
         do {
-            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * 0x28);
+            pVert = (float*)((tU8*)pModel->vertices + (tU32)v * sizeof(br_vertex));
             dist_sq = CrushShapeDistSq(pVert, count, unique);
             if (dist_sq <= gMax_crush_dist_sq) {
                 bend = gFLOAT_00589a54 - (float)sqrt(dist_sq * gFloat_00589a78);
@@ -3044,6 +3044,7 @@ void C2_NAKED C2_HOOK_FASTCALL TotallyRepairACar(tCar_spec* pCar_spec) {
     for (i = 0; i < car_crush->field_0x2b0; i++) {
         ReAttachBit(pCar_spec, car_crush->field_0x2b4[i].field_0x4, car_crush->field_0x2b4[i].field_0x0, NULL);
     }
+    car_crush->field_0x2b0 = 0;
     for (i = 0; i < car_crush->field_0x270; i++) {
         ReAttachBit(pCar_spec, car_crush->field_0x274[i].field_0x4, car_crush->field_0x274[i].field_0x0, car_crush->field_0x274[i].field_0x8);
     }

@@ -996,6 +996,12 @@ void C2_HOOK_FASTCALL DisposeActionReplay(void) {
     gPipe_buffer_oldest = NULL;
     gPipe_record_ptr = NULL;
     gPipe_buffer_size = 0;
+    /* as the original below; without it every race leaks 16 K */
+    if (gCrush_space != NULL) {
+        BrMemFree(gCrush_space);
+        gCrush_space = NULL;
+        gSmudge_space = NULL;
+    }
 #else
     DisposePiping();
     if (gCrush_space != NULL) {

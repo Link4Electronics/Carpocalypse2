@@ -150,7 +150,7 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
 
         GL_CHECK_ERROR();
     }
-#else
+#elif defined(BREND_DRIVER_SDL3GPUREND)
     {
         /* Whether this is the FIRST scene of the frame. renderingStarted is 0 at
          * frame start (reset by SDL3GPUREND_EnsureRecording) and set to 1 by the first
@@ -320,6 +320,11 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
             }
         }
     }
+#else
+    /* Dreamcast: geometry goes straight to the Tile Accelerator. */
+    (void)depth_target;
+    DCVideoSceneBegin(hVideo, colour_target->pm_base_x, colour_target->pm_base_y,
+        colour_target->pm_width, colour_target->pm_height);
 #endif
 
     self->has_begun = 1;
@@ -340,7 +345,7 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneEnd)(br_renderer* 
     glUseProgram(0);
     self->has_begun = 0;
     GL_CHECK_ERROR();
-#else
+#elif defined(BREND_DRIVER_SDL3GPUREND)
     {
         br_device_pixelmap* screen = self->pixelmap->screen;
         HVIDEO hVideo = &screen->asFront.video;
@@ -386,6 +391,8 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneEnd)(br_renderer* 
 
         self->has_begun = 0;
     }
+#else
+    self->has_begun = 0;
 #endif
 }
 
@@ -466,7 +473,7 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), bufferStoredNew)(br
 #if defined(BREND_DRIVER_GL)
     if ((sm = BufferStoredGLAllocate(self, use, pm, tv)) == NULL)
 #else
-    if ((sm = BufferStoredSDL3GPURENDAllocate(self, use, pm, tv)) == NULL)
+    if ((sm = BREND_FN(BufferStored, Allocate)(self, use, pm, tv)) == NULL)
 #endif
         return BRE_FAIL;
 
@@ -486,6 +493,14 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), partSet)(br_rendere
     br_error r;
     br_uint_32 m;
     struct br_tv_template* tp;
+
+#if defined(BREND_DRIVER_DC)
+    /* Set for every transformed actor: the template search showed in profiles. */
+    if (part == BRT_MATRIX && t == BRT_MODEL_TO_VIEW_HINT_T) {
+        self->state.current->matrix.model_to_view_hint = (br_token)value;
+        return BRE_OK;
+    }
+#endif
 
     if ((tp = BREND_FN(State, GetStateTemplate)(&self->state, part, index)) == NULL)
         return BRE_FAIL;
@@ -655,10 +670,27 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), commandModePop)(br_
     return BRE_FAIL;
 }
 
+#if defined(BREND_DRIVER_DC)
+/* a = b * c; a may be c. Rendering only: game code keeps BrMatrix34Mul. */
+void DCMatrix34Mul(br_matrix34* a, const br_matrix34* b, const br_matrix34* c);
+
+#ifndef C2_ASM_DCMatrix34Mul
+void DCMatrix34Mul(br_matrix34* a, const br_matrix34* b, const br_matrix34* c) {
+    br_matrix34 tmp = *c;
+
+    BrMatrix34Mul(a, b, &tmp);
+}
+#endif
+#endif
+
 static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), modelMul)(br_renderer* self, br_matrix34_f* m) {
+#if defined(BREND_DRIVER_DC)
+    DCMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.current->matrix.model_to_view);
+#else
     br_matrix34 om = self->state.current->matrix.model_to_view;
 
     BrMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &om);
+#endif
 
     self->state.current->matrix.model_to_view_hint = BRT_NONE;
 
@@ -669,7 +701,11 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), modelPopPushMul)(br
     if (self->state.top == 0)
         return BRE_UNDERFLOW;
 
+#if defined(BREND_DRIVER_DC)
+    DCMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.stack[0].matrix.model_to_view);
+#else
     BrMatrix34Mul(&self->state.current->matrix.model_to_view, (br_matrix34*)m, &self->state.stack[0].matrix.model_to_view);
+#endif
 
     self->state.current->matrix.model_to_view_hint = BRT_NONE;
 
@@ -772,7 +808,12 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), stateMask)(br_rende
 static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), boundsTest)(br_renderer* self, br_token* r, br_bounds3_f* bounds) {
     // FIXME: Should probably cache this.
     br_matrix4 m2s;
+#if defined(BREND_DRIVER_DC) && defined(C2_ASM_DCMatrix4Mul34)
+    void DCMatrix4Mul34(br_matrix4* a, const br_matrix34* b, const br_matrix4* c); /* dcrend/sh4/emit.S */
+    DCMatrix4Mul34(&m2s, &self->state.current->matrix.model_to_view, &self->state.current->matrix.view_to_screen);
+#else
     BrMatrix4Mul34(&m2s, &self->state.current->matrix.model_to_view, &self->state.current->matrix.view_to_screen);
+#endif
     *r = BREND_FNPREFIX(OnScreenCheck)(self, &m2s, bounds);
     return BRE_OK;
 }

@@ -1,3 +1,6 @@
+#ifdef __DREAMCAST__
+#include <kos/thread.h>
+#endif
 #include "packfile.h"
 
 #include "loading1.h"
@@ -22,6 +25,108 @@ int gDisableTiffConversionStack[2];
 
 // GLOBAL: CARMA2_HW 0x0068c724
 int gDisableTiffConversion;
+
+#ifdef __DREAMCAST__
+/* A whole pack does not fit in RAM: only its header is kept, and each member is
+ * read into its own buffer while it is open. */
+static tPath_name gPackFilePaths[5];
+
+/* Members above this size are streamed through a FILE limited to the member
+ * instead of buffered. */
+#define PACK_BUFFER_MAX (256 * 1024)
+
+typedef struct {
+    FILE* pack;
+    long base;
+    long size;
+    long pos;
+} tPackStream;
+
+static int PackStreamRead(void* cookie, char* buf, int n) {
+    tPackStream* s = cookie;
+
+    if (n > s->size - s->pos) {
+        n = s->size - s->pos;
+    }
+    if (n <= 0) {
+        return 0;
+    }
+    if (fseek(s->pack, s->base + s->pos, SEEK_SET) != 0) {
+        return -1;
+    }
+    n = fread(buf, 1, n, s->pack);
+    s->pos += n;
+    return n;
+}
+
+static fpos_t PackStreamSeek(void* cookie, fpos_t offset, int whence) {
+    tPackStream* s = cookie;
+
+    if (whence == SEEK_CUR) {
+        offset += s->pos;
+    } else if (whence == SEEK_END) {
+        offset += s->size;
+    }
+    if (offset < 0 || offset > s->size) {
+        return -1;
+    }
+    s->pos = offset;
+    return offset;
+}
+
+static int PackStreamClose(void* cookie) {
+    tPackStream* s = cookie;
+
+    fclose(s->pack);
+    BrMemFree(s);
+    return 0;
+}
+
+static FILE* PackStreamOpen(const char* pack_path, long base, long size) {
+    tPackStream* s = BrMemAllocate(sizeof(*s), kMem_packed_file);
+    FILE* f = NULL;
+
+    s->base = base;
+    s->size = size;
+    s->pos = 0;
+    s->pack = fopen(pack_path, "rb");
+    if (s->pack != NULL) {
+        f = funopen(s, PackStreamRead, NULL, PackStreamSeek, PackStreamClose);
+        if (f == NULL) {
+            fclose(s->pack);
+        }
+    }
+    if (f == NULL) {
+        BrMemFree(s);
+    }
+    return f;
+}
+
+/* The last closed buffered member is kept: the font loader reopens the same
+ * 200 KB pixelmap file once per glyph. A key is pack slot and member index. */
+static int gSlotKey[51];
+static int gCacheKey;
+static tU8* gCacheData;
+
+/* The pack last read from stays open: a font alone is over a hundred members,
+ * and each open is a search of the disc's directories. */
+static FILE* gPackReader;
+static int gPackReaderTwt;
+
+static void DropPackReader(void) {
+    if (gPackReader != NULL) {
+        fclose(gPackReader);
+        gPackReader = NULL;
+    }
+}
+
+static void DropPackCache(void) {
+    if (gCacheData != NULL) {
+        BrMemFree(gCacheData);
+        gCacheData = NULL;
+    }
+}
+#endif
 
 #ifdef CARPOCALYPSE2_MATCHING
 #endif
@@ -137,10 +242,46 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
         }
         strcpy(gTwatVfsMountPoints[twt].path, path);
         fileSize = ReadU32(f);
+#ifdef __DREAMCAST__
+        DropPackCache();
+        DropPackReader();
+        strcpy(gPackFilePaths[twt], twatFilePath);
+        /* a failed disc read leaves the count as garbage (a 3 GB allocation was
+         * seen): read the directory again, and give up cleanly if it stays bad */
+        {
+            int attempt;
+
+            for (attempt = 0; ; attempt++) {
+                tU32 count;
+
+                clearerr(f);
+                rewind(f);
+                ReadU32(f);
+                count = ReadU32(f);
+                if (!ferror(f) && !feof(f) && count <= 0x4000) {
+                    fileSize = sizeof(tTwatHeader) + count * sizeof(tTwatFileHeader);
+                    rewind(f);
+                    gTwatVfsMountPoints[twt].header = BrMemAllocate(fileSize, kMem_packed_file);
+                    if (fread(gTwatVfsMountPoints[twt].header, fileSize, 1, f) == 1) {
+                        break;
+                    }
+                    BrMemFree(gTwatVfsMountPoints[twt].header);
+                    gTwatVfsMountPoints[twt].header = NULL;
+                }
+                if (attempt == 3) {
+                    printf("[disc] cannot read the directory of %s\n", twatFilePath);
+                    fclose(f);
+                    return -1;
+                }
+                thd_sleep(100);
+            }
+        }
+#else
         rewind(f);
 
         gTwatVfsMountPoints[twt].header = BrMemAllocate(fileSize, kMem_packed_file);
         fread(gTwatVfsMountPoints[twt].header, fileSize, 1, f);
+#endif
         SplungeSomeData(gTwatVfsMountPoints[twt].header, fileSize);
         gTwatVfsMountPoints[twt].data = (tU8*)gTwatVfsMountPoints[twt].header;
         fclose(f);
@@ -307,6 +448,10 @@ tTWTVFS C2_NAKED C2_HOOK_FASTCALL OpenPackFile(const char* path) {
 // FUNCTION: CARMA2_HW 0x004b4730
 void C2_HOOK_FASTCALL ClosePackFile(tTWTVFS twt) {
     if (twt >= 0) {
+#ifdef __DREAMCAST__
+        DropPackCache();
+        DropPackReader();
+#endif
         BrMemFree(gTwatVfsMountPoints[twt].header);
         gTwatVfsMountPoints[twt].header = NULL;
     }
@@ -317,6 +462,13 @@ int C2_HOOK_FASTCALL PFfclose(FILE* pFile) {
     if ((uintptr_t)pFile >= CARPOCALYPSE2_ASIZE(gTwatVfsFiles)) {
         fclose(pFile);
     } else {
+#ifdef __DREAMCAST__
+        if (gTwatVfsFiles[(uintptr_t)pFile].start != NULL) {
+            DropPackCache();
+            gCacheData = gTwatVfsFiles[(uintptr_t)pFile].start;
+            gCacheKey = gSlotKey[(uintptr_t)pFile];
+        }
+#endif
         gTwatVfsFiles[(uintptr_t)pFile].start = NULL;
     }
 }
@@ -324,7 +476,9 @@ int C2_HOOK_FASTCALL PFfclose(FILE* pFile) {
 // Windows gets neither this fallback nor the dirent.h it is built on: MSVC
 // has no dirent.h, and its filesystem is case-insensitive, so the exact-name
 // fopen below already succeeds on retail case.
-#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32)
+/* The Dreamcast's disc is case-insensitive as well: there the search only
+ * read whole directories for every file that does not exist. */
+#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32) && !defined(__DREAMCAST__)
 #include <dirent.h>
 
 // Case-insensitive filesystem fallback helper. The retail game assumed a
@@ -406,6 +560,9 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
     int i;
     int file_index;
     size_t twt_path_len;
+#ifdef __DREAMCAST__
+    tU32 size;
+#endif
 
     for (twt = 0; twt < (int)CARPOCALYPSE2_ASIZE(gTwatVfsMountPoints); twt++) {
         if (gTwatVfsMountPoints[twt].header != NULL && strstr(pPath, gTwatVfsMountPoints[twt].path) == pPath) {
@@ -417,6 +574,32 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
                         if (gTwatVfsFiles[file_index].start != NULL) {
                             continue;
                         }
+#ifdef __DREAMCAST__
+                        size = gTwatVfsMountPoints[twt].header->fileHeaders[i].fileSize;
+                        if (size > PACK_BUFFER_MAX) {
+                            return PackStreamOpen(gPackFilePaths[twt], gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, size);
+                        }
+                        gSlotKey[file_index] = twt * 0x10000 + i;
+                        if (gCacheData != NULL && gCacheKey == gSlotKey[file_index]) {
+                            data = gCacheData;
+                            gCacheData = NULL;
+                        } else {
+                            data = BrMemAllocate(size + 1, kMem_packed_file);
+                            data[size] = 0;
+                            if (gPackReader == NULL || gPackReaderTwt != twt) {
+                                DropPackReader();
+                                gPackReader = fopen(gPackFilePaths[twt], "rb");
+                                gPackReaderTwt = twt;
+                            }
+                            if (gPackReader == NULL
+                                || fseek(gPackReader, gTwatVfsMountPoints[twt].header->fileHeaders[i].data_offset, SEEK_SET) != 0
+                                || fread(data, 1, size, gPackReader) != size) {
+                                DropPackReader();
+                                BrMemFree(data);
+                                return NULL;
+                            }
+                        }
+#endif
                         gTwatVfsFiles[file_index].start = data;
                         gTwatVfsFiles[file_index].pos = data;
                         gTwatVfsFiles[file_index].end = data + gTwatVfsMountPoints[twt].header->fileHeaders[i].fileSize;
@@ -433,7 +616,7 @@ C2_NAKED FILE* C2_HOOK_FASTCALL PFfopen(const char* pPath, const char* mode) {
         if (disk != NULL) {
             return disk;
         }
-#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32)
+#if defined(CARPOCALYPSE2_FIX_BUGS) && !defined(_WIN32) && !defined(__DREAMCAST__)
         return CI_FopenCaseInsensitive(pPath, mode);
 #else
         return NULL;

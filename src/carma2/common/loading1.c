@@ -2474,6 +2474,30 @@ void C2_HOOK_FASTCALL DisposeRaceInfo(tRace_info* pRace_info) {
     // empty
 }
 
+#ifndef CARPOCALYPSE2_MATCHING
+/* A car part still lying loose in the world would keep pointing at a model the
+ * storage space is about to free, and crash the first frame of the next race. */
+static void UnlinkActorsUsingModels(br_actor* pParent, const tBrender_storage* pStorage) {
+    br_actor* child;
+    br_actor* next;
+    int i;
+
+    for (child = pParent->children; child != NULL; child = next) {
+        next = child->next;
+        for (i = 0; i < pStorage->models_count; i++) {
+            if (child->model != NULL && child->model == pStorage->models[i]) {
+                break;
+            }
+        }
+        if (i < pStorage->models_count) {
+            BrActorRemove(child);
+        } else {
+            UnlinkActorsUsingModels(child, pStorage);
+        }
+    }
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x0044bfa0
 void C2_HOOK_FASTCALL DisposeOpponentsCars(tRace_info* pRace_info) {
     int i;
@@ -2494,6 +2518,12 @@ void C2_HOOK_FASTCALL DisposeOpponentsCars(tRace_info* pRace_info) {
             }
         }
     }
+#ifndef CARPOCALYPSE2_MATCHING
+    if (gNon_track_actor != NULL) {
+        UnlinkActorsUsingModels(gNon_track_actor, &gOur_car_storage_space);
+        UnlinkActorsUsingModels(gNon_track_actor, &gTheir_cars_storage_space);
+    }
+#endif
     ClearOutStorageSpace(&gOur_car_storage_space);
     ClearOutStorageSpace(&gTheir_cars_storage_space);
     gCurrent_race.number_of_racers = 0;

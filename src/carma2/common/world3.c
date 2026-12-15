@@ -1,6 +1,8 @@
+#include "graphics2.h"
 #include "world3.h"
 #include "world.h"
 #include "world2.h"
+#include <stdlib.h>
 #include <ctype.h>
 #include "loading1.h"
 #include "loading.h"
@@ -337,6 +339,11 @@ extern char gMatchString_0066104c[];
 extern char gMatchString_00661050[];
 extern char gMatchString_0066105c[];
 #endif
+#ifdef __DREAMCAST__
+/* dcrend/sbuffer.c */
+extern void BufferStoredDCCompressTexture(br_pixelmap* pm);
+#endif
+
 // FUNCTION: CARMA2_HW 0x00504b30
 void C2_HOOK_FASTCALL InitTreeSurgery(void) {
     tPath_name the_path;
@@ -380,6 +387,125 @@ void C2_HOOK_FASTCALL InitTreeSurgery(void) {
 
 // GetFaceFlag
 
+/* MUNGE-BEGIN: retail compares every pair of vertices and every pair of faces,
+ * seconds per track here. Same result: close vertices are looked for among those
+ * close in x, and shared edges through a list per vertex. */
+typedef struct {
+    float x;
+    int vertex; /* 1-based */
+} tWeld_entry;
+
+static int WeldOrder(const void* pA, const void* pB) {
+    float a = ((const tWeld_entry*)pA)->x;
+    float b = ((const tWeld_entry*)pB)->x;
+
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/* pIndex[v] (1-based, zeroed by the caller) becomes the vertex v is welded to;
+ * the last vertex stays 0 unless an earlier one is close, as in retail. */
+static void WeldVertices(const br_vertex* pVertices, int pCount, int* pIndex) {
+    tWeld_entry* sorted = BrMemAllocate((pCount + 1) * sizeof(*sorted), BR_MEMORY_APPLICATION);
+    int* rank = BrMemAllocate((pCount + 1) * sizeof(int), BR_MEMORY_APPLICATION);
+    int i;
+    int k;
+    int step;
+
+    for (i = 0; i < pCount; i++) {
+        sorted[i].x = pVertices[i].p.v[0];
+        sorted[i].vertex = i + 1;
+    }
+    qsort(sorted, pCount, sizeof(*sorted), WeldOrder);
+    for (i = 0; i < pCount; i++) {
+        rank[sorted[i].vertex] = i;
+    }
+    for (i = 1; i < pCount; i++) {
+        if (pIndex[i] != 0) {
+            continue;
+        }
+        pIndex[i] = i;
+        for (step = -1; step <= 1; step += 2) {
+            for (k = rank[i] + step; k >= 0 && k < pCount; k += step) {
+                int j = sorted[k].vertex;
+                float dx = sorted[k].x - pVertices[i - 1].p.v[0];
+                br_vector3 d;
+
+                if (!(dx * dx < 1e-8f)) {
+                    break;
+                }
+                BrVector3Sub(&d, &pVertices[i - 1].p, &pVertices[j - 1].p);
+                if (j > i && BrVector3LengthSquared(&d) < 1e-8f) {
+                    pIndex[j] = i;
+                }
+            }
+        }
+    }
+    BrMemFree(sorted);
+    BrMemFree(rank);
+}
+
+/* Marks the edges that face pJ (edge pM) shares with the earlier face pI (edge pL). */
+static void MarkSharedEdge(br_model* pModel, int (*pFaces)[3], int pI, int pL, int pJ, int pM) {
+    int s2a = pFaces[pJ][pM];
+    int s2b = pFaces[pJ][(pM + 1) % 3];
+    int s1c = pFaces[pI][(pL + 2) % 3];
+    int s2c = pFaces[pJ][(pM + 2) % 3];
+    br_vector3 d21, o31b, o31a, c2;
+    float d;
+
+    pModel->faces[pJ].flags |= 1 << pM;
+    BrVector3Sub(&d21, &pModel->vertices[s2b - 1].p, &pModel->vertices[s2a - 1].p);
+    BrVector3Sub(&o31b, &pModel->vertices[s2c - 1].p, &pModel->vertices[s2a - 1].p);
+    BrVector3Sub(&o31a, &pModel->vertices[s1c - 1].p, &pModel->vertices[s2c - 1].p);
+    BrVector3Cross(&c2, &o31b, &d21);
+    d = BrVector3Dot(&o31a, &c2);
+    if (d < .0001f && (((pModel->faces[pI].material == NULL ||
+                         !(pModel->faces[pI].material->flags & BR_MATF_TWO_SIDED)) &&
+                        (pModel->faces[pJ].material == NULL ||
+                         !(pModel->faces[pJ].material->flags & BR_MATF_TWO_SIDED))) ||
+                       d >= -.0001f)) {
+        pModel->faces[pJ].flags |= 1 << pL;
+    }
+}
+
+static void MarkSharedEdges(br_model* pModel, int (*pFaces)[3]) {
+    /* edge e = face * 3 + side, listed under its lower welded vertex, latest face first */
+    int* head = BrMemAllocate((pModel->nvertices + 1) * sizeof(int), BR_MEMORY_APPLICATION);
+    int* next = BrMemAllocate((pModel->nfaces * 3 + 1) * sizeof(int), BR_MEMORY_APPLICATION);
+    int i;
+    int l;
+    int e;
+
+    for (i = 0; i <= pModel->nvertices; i++) {
+        head[i] = -1;
+    }
+    for (e = 0; e < pModel->nfaces * 3; e++) {
+        int a = pFaces[e / 3][e % 3];
+        int b = pFaces[e / 3][(e % 3 + 1) % 3];
+
+        next[e] = head[a < b ? a : b];
+        head[a < b ? a : b] = e;
+    }
+    for (i = 0; i < pModel->nfaces; i++) {
+        for (l = 0; l < 3; l++) {
+            int a = pFaces[i][l];
+            int b = pFaces[i][(l + 1) % 3];
+
+            for (e = head[a < b ? a : b]; e >= 0 && e / 3 > i; e = next[e]) {
+                int c = pFaces[e / 3][e % 3];
+                int d = pFaces[e / 3][(e % 3 + 1) % 3];
+
+                if ((c == a && d == b) || (c == b && d == a)) {
+                    MarkSharedEdge(pModel, pFaces, i, l, e / 3, e % 3);
+                }
+            }
+        }
+    }
+    BrMemFree(head);
+    BrMemFree(next);
+}
+/* MUNGE-END */
+
 void C2_HOOK_FASTCALL MungeTrackModel(br_model* pModel) {
     int* vertex_index_buffer;
     int (* face_index_buffer)[3];
@@ -388,21 +514,8 @@ void C2_HOOK_FASTCALL MungeTrackModel(br_model* pModel) {
     vertex_index_buffer = BrMemAllocate((pModel->nvertices + 1) * sizeof(int), BR_MEMORY_APPLICATION);
     face_index_buffer = BrMemAllocate(pModel->nfaces * 3 * sizeof(int), BR_MEMORY_APPLICATION);
 
-    for (i = 1; i < pModel->nvertices; i++) {
-        if (vertex_index_buffer[i] == 0) {
-            int j;
-
-            vertex_index_buffer[i] = i;
-            for (j = i + 1; j <= pModel->nvertices; j++) {
-                br_vector3 d;
-
-                BrVector3Sub(&d, &pModel->vertices[i - 1].p, &pModel->vertices[j - 1].p);
-                if (BrVector3LengthSquared(&d) < 1e-8f) {
-                    vertex_index_buffer[j] = i;
-                }
-            }
-        }
-    }
+    memset(vertex_index_buffer, 0, (pModel->nvertices + 1) * sizeof(int));
+    WeldVertices(pModel->vertices, pModel->nvertices, vertex_index_buffer);
     for (i = 0; i < pModel->nfaces; i++) {
         int j;
 
@@ -410,53 +523,25 @@ void C2_HOOK_FASTCALL MungeTrackModel(br_model* pModel) {
             face_index_buffer[i][j] = vertex_index_buffer[1 + pModel->faces[i].vertices[j]];
         }
     }
-    if (pModel->nfaces > 1) {
-        for (i = 0; i < pModel->nfaces - 1; i++) {
-            int j;
-
-            for (j = i + 1; j < pModel->nfaces; j++) {
-                int l;
-
-                for (l = 0; l < 3; l++) {
-                    int m;
-                    int s1a = face_index_buffer[i][l];
-                    int s1b = face_index_buffer[i][(l + 1) % 3];
-
-                    for (m = 0; m < 3; m++) {
-                        int s2a = face_index_buffer[j][m];
-                        int s2b = face_index_buffer[j][(m + 1) % 3];
-
-                        if ((s1a == s2a && s1b == s2b) || (s1a == s2b && s1b == s2a)) {
-                            br_vector3 d21, o31b, o31a, c2;
-                            float d;
-                            int s1c, s2c;
-
-                            pModel->faces[j].flags |= 1 << m;
-                            BrVector3Sub(&d21, &pModel->vertices[s2b - 1].p, &pModel->vertices[s2a - 1].p);
-                            s1c = face_index_buffer[i][(l + 2) % 3];
-                            s2c = face_index_buffer[j][(m + 2) % 3];
-                            BrVector3Sub(&o31b, &pModel->vertices[s2c - 1].p, &pModel->vertices[s2a - 1].p);
-                            BrVector3Sub(&o31a, &pModel->vertices[s1c - 1].p, &pModel->vertices[s2c - 1].p);
-                            BrVector3Cross(&c2, &o31b, &d21);
-                            d = BrVector3Dot(&o31a, &c2);
-                            if (d < .0001f && (((pModel->faces[i].material == NULL ||
-                                                 !(pModel->faces[i].material->flags & BR_MATF_TWO_SIDED)) &&
-                                                (pModel->faces[j].material == NULL ||
-                                                 !(pModel->faces[j].material->flags & BR_MATF_TWO_SIDED))) ||
-                                               d >= -.0001f)) {
-                                pModel->faces[j].flags |= 1 << l;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    MarkSharedEdges(pModel, face_index_buffer);
     BrMemFree(vertex_index_buffer);
     BrMemFree(face_index_buffer);
     pModel->flags |= BR_MODF_UPDATEABLE;
     BrModelUpdate(pModel, BR_MODU_FACES);
 }
+
+#ifdef __DREAMCAST__
+/* platform/dreamcast/dc_vram.c */
+extern void DCPixelsToVRAM(br_pixelmap* pMap);
+/* only the software renderer reads shade tables */
+static br_uint_32 C2_HOOK_CDECL DCTableToVRAM(br_pixelmap* pTable, void* pArg) {
+    (void)pArg;
+    if (pTable->height * pTable->row_bytes >= 0x8000) {
+        DCPixelsToVRAM(pTable);
+    }
+    return 0;
+}
+#endif
 
 // FUNCTION: CARMA2_HW 0x00504bf0
 void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pTrack_spec, tRace_info* pRace_info) {
@@ -586,12 +671,21 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
 
     PossibleService();
     LoadAllShadeTablesInDirectory(&gTrack_storage_space, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(30);
+#endif
 
     PossibleService();
     LoadTrackMaterials(&gTrack_storage_space, gRace_path);
 
     PossibleService();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(50);
+#endif
     LoadTrackModels(&gTrack_storage_space, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(60);
+#endif
 
     for (i = 0; i < gTrack_storage_space.models_count; i++) {
 
@@ -607,7 +701,13 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     PossibleService();
 
     /* Smashable environment specs */
+#ifdef __DREAMCAST__
+    DrawLoadingBar(65);
+#endif
     ReadSmashableEnvironment(f, gRace_path);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(70);
+#endif
     PrintMemoryDump(0, "AFTER LOADING SMASHABLE ENVIRONMENT");
 
     /* Ped specs */
@@ -617,8 +717,14 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     PackFileRevertTiffLoading();
     ExtractColumns(pTrack_spec);
     PackFileRerevertTiffLoading();
+#ifdef __DREAMCAST__
+    DCPvsLoad(pTrack_spec, gRace_path);
+#endif
 
     FinishUpLoadingPeds();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(80);
+#endif
     PrintMemoryDump(0, "JUST EXTRACTED COLUMNS AND LOADED IN PEDS");
 
     gTrack_actor = pTrack_spec->the_actor;
@@ -785,6 +891,13 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
         }
     }
     BRPM_convert(pRace_info->map_image, gBack_screen->type);
+#ifdef __DREAMCAST__
+    /* read-only from here on: the race map, the loading screens and the large tables */
+    DCPixelsToVRAM(pRace_info->map_image);
+    DCPixelsToVRAM(BrMapFind("loadsclo"));
+    DCPixelsToVRAM(BrMapFind("sentience"));
+    BrTableEnum("*", DCTableToVRAM, NULL);
+#endif
     PrintMemoryDump(0, "JUST LOADING SKY/SPEC VOLS/SCREENS/MAP");
     /* World->map transformation matrix */
     for (i = 0; i < 4; ++i) {
@@ -836,12 +949,15 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
             }
             for (j = 0; j < V11MODEL(model)->ngroups; j++) {
                 v11group* v11_group = &V11MODEL(model)->groups[j];
-                v11_group->face_colours.material = model->faces[*v11_group->face_user].material;
-                if (v11_group->face_colours.material != NULL) {
-                    SmoothificateWorldMaterial(v11_group->face_colours.material);
-                    if (v11_group->face_colours.material->index_shade == NULL) {
-                        v11_group->face_colours.material->index_shade = BrTableFind("DRRENDER.TAB");
-                        BrMaterialUpdate(v11_group->face_colours.material, BR_MATU_ALL);
+                br_material* material = model->faces[*v11_group->face_user].material;
+
+                /* retail stores it in the group's slot: read once the faces are freed */
+                *v11_group->face_colours.materials = material;
+                if (material != NULL) {
+                    SmoothificateWorldMaterial(material);
+                    if (material->index_shade == NULL) {
+                        material->index_shade = BrTableFind("DRRENDER.TAB");
+                        BrMaterialUpdate(material, BR_MATU_ALL);
                     }
                 }
             }
@@ -854,6 +970,13 @@ void C2_NAKED C2_HOOK_FASTCALL LoadTrack(const char* pFile_name, tTrack_spec* pT
     }
     PossibleService();
 
+#ifdef __DREAMCAST__
+    {
+        extern void DCFarModelsMerge(void); /* brucetrk.c */
+
+        DCFarModelsMerge();
+    }
+#endif
     PrintMemoryDump(0, "JUST ABOUT TO LOAD IN AI WORLD");
     LoadAIWorldTrackInfo(f);
     PrintMemoryDump(0, "JUST LOADED IN AI WORLD");
@@ -3942,6 +4065,9 @@ int C2_HOOK_FASTCALL AddPixelmaps(tBrender_storage* pStorage_space, const char* 
             switch (AddPixelmapToStorage(pStorage_space, temp_array[i])) {
             case eStorage_allocated:
                 BrMapAdd(temp_array[i]);
+#ifdef __DREAMCAST__
+                BufferStoredDCCompressTexture(temp_array[i]);
+#endif
                 total += 1;
                 break;
             case eStorage_duplicate:
@@ -3974,6 +4100,9 @@ br_pixelmap* C2_HOOK_FASTCALL LoadSinglePixelmap(tBrender_storage* pStorage, con
     switch (addResult) {
     case eStorage_allocated:
         BrMapAdd(map);
+#ifdef __DREAMCAST__
+        BufferStoredDCCompressTexture(map);
+#endif
         return map;
     case eStorage_duplicate:
         if (gDisallow_duplicates) {
@@ -4129,6 +4258,9 @@ process_pixelmap_result:
                             break;
                         case eStorage_allocated:
                             BrMapAdd(*pixelmap_cursor);
+#ifdef __DREAMCAST__
+                            BufferStoredDCCompressTexture(*pixelmap_cursor);
+#endif
                             total += 1;
                             break;
                         }
@@ -5231,19 +5363,25 @@ int C2_HOOK_FASTCALL AddMaterials(tBrender_storage* pStorage_space, const char* 
 // FUNCTION: CARMA2_HW 0x00502210
 void C2_HOOK_FASTCALL DodgyModelUpdate(br_model* pM) {
 #ifndef CARPOCALYPSE2_MATCHING
-    /* Retail drops faces/vertices once the model is prepared to save memory.
-     * Readers (ProcessModelFaceMaterials2, the raycasts) need them though:
-     * the v11group face_colours union is a 4-byte br_colour array, which
-     * cannot hold a material pointer on 64-bit. */
-    return;
-#else
+    /* The group's material slot is a 4-byte br_colour: a 64-bit pointer does not
+     * fit, so those builds keep the faces. */
+    if (sizeof(br_material*) > sizeof(br_colour)) {
+        return;
+    }
+#endif
+#ifdef __DREAMCAST__
+    {
+        extern void DCPreparedDropUserIndices(br_model* model); /* prepmesh.c */
+
+        DCPreparedDropUserIndices(pM);
+    }
+#endif
     BrResFree(pM->faces);
     BrResFree(pM->vertices);
     pM->nfaces = 0;
     pM->nvertices = 0;
     pM->faces = NULL;
     pM->vertices = NULL;
-#endif
 }
 
 // FUNCTION: CARMA2_HW 0x005024b0

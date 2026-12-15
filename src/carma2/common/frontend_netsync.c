@@ -438,7 +438,7 @@ int C2_NAKED C2_HOOK_FASTCALL NetSync_MenuHandler(tFrontend_spec* pFrontend) {
         mouse_item = GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
         gFrontend_selected_item_index = mouse_item;
         if (mouse_item == -1) {
-            gFrontend_selected_item_index = 99;
+            gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
         }
     }
     if (PDKeyDown(72) || PDKeyDown(89))  {

@@ -29,6 +29,11 @@
 #include "carpocalypse2_macros.h"
 #include "c2_math.h"
 #include "displays.h"
+#ifdef __DREAMCAST__
+#include <string.h>
+/* platform/dreamcast/dc_vram.c */
+extern void DCPixelsToVRAM(br_pixelmap* pMap);
+#endif
 
 #include <stdlib.h>
 
@@ -52,6 +57,12 @@ float gFLOAT_00589d28 = 6.9f;
 #include "globvrpb.h"
 #include "platform.h"
 #include "carpocalypse2_macros.h"
+
+#ifdef __DREAMCAST__
+extern void DCHudDirty(const void* first, int w, int h); /* core/pixelmap/pmmem.c */
+#else
+#define DCHudDirty(first, w, h) ((void)0)
+#endif
 
 #define HELLO _Pragma("error")
 // GLOBAL: CARMA2_HW 0x00686178
@@ -1034,6 +1045,17 @@ void C2_HOOK_FASTCALL DrawCarArrow(br_pixelmap* pScreen, tCar_spec *pCar, tU32 p
     DrawMapBlip(pScreen, pCar, pTime, &pCar->car_master_actor->t.t.mat, pPosition, CarArrowColour(pCar, category));
 }
 
+/* Dreamcast: the 2D layer is only shown every other frame (dcrend/video.c), so
+ * the race HUD draws nothing into it on the others; the state is still updated */
+#ifdef __DREAMCAST__
+extern int gDCHudHidden;
+#define DC_HUD_HIDDEN gDCHudHidden
+#else
+#define DC_HUD_HIDDEN 0
+#endif
+
+#define DCHudText(...) (DC_HUD_HIDDEN ? (void)0 : DRPixelmapText(__VA_ARGS__))
+
 void C2_HOOK_FASTCALL DrawSmashBlip(br_pixelmap* pScreen, tU32 pTime, const br_vector3* pPosition, int pIndex) {
     br_vector3 map_pos;
     br_vector3 dir;
@@ -1052,7 +1074,7 @@ void C2_HOOK_FASTCALL DrawSmashBlip(br_pixelmap* pScreen, tU32 pTime, const br_v
         gVector2_0068d8b0.v[1] = dir.v[1];
         gFLOAT_0074abc4 = dot;
     }
-    if (gNet_mode == eNet_mode_none && (pTime & 0x100)) {
+    if (gNet_mode == eNet_mode_none && (pTime & 0x100) && !DC_HUD_HIDDEN) {
         if (gMap_view == 2) {
             PossibleLock(1);
         }
@@ -2219,20 +2241,20 @@ void C2_NAKED C2_HOOK_FASTCALL DoOpponentStatusHeadup(void) {
     Flash(250, &gOppo_stat_flash_change_1, &gOppo_stat_flash_state_1);
 
     if (gTarget_lock_enabled && Flash(500, &gOppo_stat_flash_change_2, &gOppo_stat_flash_state_2)) {
-        DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x4d8, gCurrent_graf_data->field_0x4dc, &gFonts[23],
+        DCHudText(gBack_screen, gCurrent_graf_data->field_0x4d8, gCurrent_graf_data->field_0x4dc, &gFonts[23],
             GetMiscString(0xfd), gBack_screen->width);
     } else {
         const char* stat_text =
             GetMiscString((gTarget_lock_car_2 == NULL || gTarget_lock_car_2->driver == eDriver_oppo) ? 0xf6 : 0xf7);
-        DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x4d8, gCurrent_graf_data->field_0x4dc, &gFonts[23],
+        DCHudText(gBack_screen, gCurrent_graf_data->field_0x4d8, gCurrent_graf_data->field_0x4dc, &gFonts[23],
             stat_text, gBack_screen->width);
     }
 
-    DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x4e0, gCurrent_graf_data->field_0x4e4, &gFonts[23],
+    DCHudText(gBack_screen, gCurrent_graf_data->field_0x4e0, gCurrent_graf_data->field_0x4e4, &gFonts[23],
         GetMiscString(0xf8), gBack_screen->width);
 
     if (gNet_mode == eNet_mode_none) {
-        DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x4e8, gCurrent_graf_data->field_0x4ec, &gFonts[23],
+        DCHudText(gBack_screen, gCurrent_graf_data->field_0x4e8, gCurrent_graf_data->field_0x4ec, &gFonts[23],
             GetMiscString(0xf9), gBack_screen->width);
     }
 
@@ -2246,7 +2268,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoOpponentStatusHeadup(void) {
         unsigned int cid = gTarget_lock_car_2->car_ID;
         strcpy(text, GetDriverName(cid >> 8, cid & 0xff));
     }
-    DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x4f0, gCurrent_graf_data->field_0x4f4, &gFonts[23],
+    DCHudText(gBack_screen, gCurrent_graf_data->field_0x4f0, gCurrent_graf_data->field_0x4f4, &gFonts[23],
         text, gBack_screen->width);
 
     BrMatrix34Translate(&gCar_icons_model_actor->t.t.mat,
@@ -2263,7 +2285,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoOpponentStatusHeadup(void) {
 
     damage = GetAverageCrushLevel(gTarget_lock_car_2);
     sprintf(text, "%d%%", damage);
-    DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x500, gCurrent_graf_data->field_0x504, &gFonts[23],
+    DCHudText(gBack_screen, gCurrent_graf_data->field_0x500, gCurrent_graf_data->field_0x504, &gFonts[23],
         text, gBack_screen->width);
     sub_576c00(damage, 10);
 
@@ -2347,7 +2369,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoOpponentStatusHeadup(void) {
         strcat(text, copy);
         p = strchr(text, '&');
     }
-    DRPixelmapText(gBack_screen, gCurrent_graf_data->field_0x510, gCurrent_graf_data->field_0x514, &gFonts[23],
+    DCHudText(gBack_screen, gCurrent_graf_data->field_0x510, gCurrent_graf_data->field_0x514, &gFonts[23],
         text, gBack_screen->width);
 #else
     __asm {
@@ -3021,15 +3043,15 @@ void C2_NAKED C2_HOOK_FASTCALL MapOverlay(void) {
     gOrigin_headup_map.v[1] = gOrigin_map.v[1] - (float)(gINT_0074abec / 2);
     gINT_0068c878 = (int)(gOrigin_headup_map.v[0] + .5);
     gINT_0068c874 = (int)(gOrigin_headup_map.v[1] + .5);
-    if (gINT_0068c878 < 0 || gINT_0068c874 < 0
+    if (!DC_HUD_HIDDEN && (gINT_0068c878 < 0 || gINT_0068c874 < 0
             || gINT_0068c878 > gCurrent_race.map_image->width
-            || gINT_0068c874 > gCurrent_race.map_image->height) {
+            || gINT_0068c874 > gCurrent_race.map_image->height)) {
         BrPixelmapFill(gMap_overlay, 0);
     }
     if (gINT_0074ab94 > gINT_0074abec) {
         gINT_0068c858 = (gINT_0074ab94 - gINT_0074abec) / 2;
         gINT_0068d890 = 0;
-        BrPixelmapRectangleCopy(gMap_overlay,
+        if (!DC_HUD_HIDDEN) BrPixelmapRectangleCopy(gMap_overlay,
             0, 0,
             gCurrent_race.map_image,
             gINT_0068c878, gINT_0068c874 - gINT_0068c858,
@@ -3037,7 +3059,7 @@ void C2_NAKED C2_HOOK_FASTCALL MapOverlay(void) {
     } else {
         gINT_0068c858 = 0;
         gINT_0068d890 = (gINT_0074abec - gINT_0074ab94) / 2;
-        BrPixelmapRectangleCopy(gMap_overlay,
+        if (!DC_HUD_HIDDEN) BrPixelmapRectangleCopy(gMap_overlay,
             0, 0,
             gCurrent_race.map_image,
             gINT_0068c878 - gINT_0068d890, gINT_0068c874,
@@ -3060,7 +3082,7 @@ void C2_NAKED C2_HOOK_FASTCALL MapOverlay(void) {
     gCurrent_race.map_transformation.m[3][1] += gOrigin_headup_map.v[1] - (float)gINT_0068c858;
     the_time = PDGetTotalTime();
     PossibleLock(1);
-    if (gMini_map_visible && gMap_overlay != NULL) {
+    if (gMini_map_visible && gMap_overlay != NULL && !DC_HUD_HIDDEN) {
         DRPixelmapRotatedAndFeatheredCopy(&gMatrix23_0068c880,
             gBack_screen,
             gHeadup_map_x + 8, gHeadup_map_y,
@@ -3073,7 +3095,7 @@ void C2_NAKED C2_HOOK_FASTCALL MapOverlay(void) {
 
     original_base_x = gMini_map->base_x;
     gMini_map->base_x = gMini_map->base_x / 2;
-    DoDirectionFinderStuff(gMini_map);
+    if (!DC_HUD_HIDDEN) DoDirectionFinderStuff(gMini_map);
     gMini_map->base_x = original_base_x;
     if (gMini_map_visible) {
         if (gCurrent_race.race_spec->race_type == kRaceType_Carma1
@@ -3091,7 +3113,7 @@ void C2_NAKED C2_HOOK_FASTCALL MapOverlay(void) {
         player_pos.v[2] = gMini_map_arrow_z;
         DrawArrow(gBack_screen, 0, &player_pos, CarArrowColour(&gProgram_state.current_car, eVehicle_self));
     }
-    DoNearestOpponentRelativeheightMarkerStuff(gMini_map);
+    if (!DC_HUD_HIDDEN) DoNearestOpponentRelativeheightMarkerStuff(gMini_map);
     gMini_map->base_x = original_base_x;
     PossibleUnlock(1);
     if (gHeadup_detail_level > 2) {
@@ -4012,8 +4034,20 @@ void C2_HOOK_FASTCALL InitHeadups(void) {
 
     gIcon_test = LoadPixelmap("icontest.tif");
 
+#ifdef __DREAMCAST__
+    /* the dial is drawn on every frame: one working copy in main RAM, the 13
+     * pristine frames (420 KB) in video RAM */
+    gCurrent_rev = BrPixelmapAllocate(gRevs[0]->type, gRevs[0]->width, gRevs[0]->height, NULL, 0);
+    gCurrent_rev->identifier = BrResStrDup(gCurrent_rev, "rev_work");
+    memcpy(gCurrent_rev->pixels, gRevs[0]->pixels, (size_t)gRevs[0]->height * gRevs[0]->row_bytes);
+    BrMapAdd(gCurrent_rev);
+    for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gRevs); i++) {
+        DCPixelsToVRAM(gRevs[i]);
+    }
+#else
     gCurrent_rev = gRevs[0];
     BrMapAdd(gRevs[0]);
+#endif
 
     gHud_curve1 = LoadPixelmap("hudcurve1.tif");
     BrMapAdd(gHud_curve1);
@@ -4624,6 +4658,7 @@ void C2_NAKED C2_HOOK_CDECL DimRectangle(br_pixelmap* pPixelmap, int pLeft, int 
     line_skip = pPixelmap->row_bytes - pRight + pLeft;
     depth_table_ptr = (tU8*)gDepth_shade_table->pixels + gDepth_shade_table->row_bytes * gDim_amount;
     width = pRight - pLeft;
+    DCHudDirty(ptr, width / 2 + 2, pBottom - pTop);
     if (pKnock_out_corners) {
         ptr++;
         for (right_ptr = ptr + width - 2; ptr < right_ptr; ptr++) {
@@ -4978,7 +5013,8 @@ void C2_HOOK_FASTCALL DoDamageScreen(tU32 pThe_time) {
                 y_pitch);
         }
     }
-#ifndef CARPOCALYPSE2_MATCHING
+/* not on Dreamcast: as in the retail game, DoTestHeadup() updates it every other frame */
+#if !defined(CARPOCALYPSE2_MATCHING) && !defined(__DREAMCAST__)
     /* The soft rasterizer caches prepared textures, so flag the damage bar
      * map dirty after repainting it every frame (same as the APO bars);
      * otherwise the quad keeps showing its stale initial contents.
@@ -5210,6 +5246,18 @@ int C2_NAKED C2_HOOK_FASTCALL MungeHeadupWidth(tHeadup* pHeadup) {
 #endif
 }
 
+/* The race headups use slots 16..37 of a row of 20. With the cockpit off that
+ * reads the other row; with it on the original reads past the table, so stay
+ * on the last row instead. */
+static tHeadup_slot* HeadupSlot(int pCockpit, int pSlot) {
+    int n = pCockpit * 20 + pSlot;
+
+    if (n >= 40) {
+        n -= 20;
+    }
+    return &gProgram_state.current_car.headup_slots[0][0] + n;
+}
+
 // FUNCTION: CARMA2_HW 0x00449fd0
 int C2_NAKED C2_HOOK_FASTCALL NewTextHeadupSlot2(int pSlot_index, int pFlash_rate, int pLifetime, int pFont_index, const char* pText, int pQueue_it) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -5237,7 +5285,7 @@ int C2_NAKED C2_HOOK_FASTCALL NewTextHeadupSlot2(int pSlot_index, int pFlash_rat
     if (pSlot_index == 4) {
         gLast_centre_headup = time;
     }
-    headup_slot = &gProgram_state.current_car.headup_slots[gProgram_state.cockpit_on][pSlot_index];
+    headup_slot = HeadupSlot(gProgram_state.cockpit_on, pSlot_index);
     the_headup = &gHeadups[index];
     the_headup->data.coloured_text_info.coloured_font = &gFonts[-pFont_index];
     if (pSlot_index == 4) {
@@ -5504,7 +5552,7 @@ int C2_HOOK_FASTCALL NewImageHeadupSlot(int pSlot_index, int pFlash_rate, int pL
 
     index = FindAHeadupHoleWoofBarkSoundsABitRude(pSlot_index);
     if (index >= 0) {
-        headup_slot = &gProgram_state.current_car.headup_slots[gProgram_state.cockpit_on][pSlot_index];
+        headup_slot = HeadupSlot(gProgram_state.cockpit_on, pSlot_index);
         the_headup = &gHeadups[index];
         the_headup->type = eHeadup_image;
         the_headup->slot_index = pSlot_index;
@@ -5755,7 +5803,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoHeadups(tU32 pThe_time) {
                                 } else {
                                     x_offset = 0;
                                 }
-                                DRPixelmapText(
+                                DCHudText(
                                         gRender_screen,
                                         x_offset + the_headup->x,
                                         y_offset + the_headup->y,
@@ -6385,7 +6433,18 @@ void C2_NAKED C2_HOOK_FASTCALL DoInstruments(tU32 pThe_time) {
                 } else if (rev > 11) {
                     rev = 11;
                 }
+#ifdef __DREAMCAST__
+                {
+                    static const br_pixelmap* shown;
+
+                    if (gRevs[rev] != shown) {
+                        shown = gRevs[rev];
+                        memcpy(gCurrent_rev->pixels, shown->pixels, (size_t)shown->height * shown->row_bytes);
+                    }
+                }
+#else
                 gCurrent_rev = gRevs[rev];
+#endif
             } else {
                 speedo_image = gRevs[div((int)gCar_to_view->revs, 11).quot];
                 BrPixelmapRectangleCopy(gCurrent_rev,
@@ -7313,11 +7372,9 @@ void C2_NAKED C2_HOOK_FASTCALL UpdateHeadupPositions(void) {
     int cockpit_image_index;
     int count;
     tHeadup* headup;
-    tHeadup_slot* headup_slots;
 
     cockpit_on = gProgram_state.cockpit_on;
     cockpit_image_index = gProgram_state.cockpit_image_index;
-    headup_slots = &gProgram_state.current_car.headup_slots[0][0];
     for (headup = &gHeadups[0], count = 37; count != 0; count--, headup++) {
         int side_a;
         int side_b;
@@ -7334,10 +7391,10 @@ void C2_NAKED C2_HOOK_FASTCALL UpdateHeadupPositions(void) {
             side_a = 0;
             side_b = 1;
         }
-        x_delta = headup_slots[headup->slot_index + side_a * 20].x
-                - headup_slots[headup->slot_index + side_b * 20].x;
-        y_delta = headup_slots[headup->slot_index + side_a * 20].y
-                - headup_slots[headup->slot_index + side_b * 20].y;
+        x_delta = HeadupSlot(side_a, headup->slot_index)->x
+                - HeadupSlot(side_b, headup->slot_index)->x;
+        y_delta = HeadupSlot(side_a, headup->slot_index)->y
+                - HeadupSlot(side_b, headup->slot_index)->y;
         headup->original_x += x_delta;
         headup->x += x_delta;
         headup->y += y_delta;

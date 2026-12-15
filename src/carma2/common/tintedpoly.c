@@ -211,6 +211,11 @@ br_material* C2_HOOK_FASTCALL BuildTintedPolyMaterial(int pOpacity) {
     }
     material->colour = BR_COLOUR_RGB(0xc8, 0xc8, 0xc8);
     material->flags = BR_MATF_ALWAYS_VISIBLE;
+#ifdef __DREAMCAST__
+    /* the PC draws it in front through its own camera's depth range; the PVR
+     * compares 1/w across cameras, so nearby walls cut into it */
+    material->flags |= BR_MATF_FORCE_FRONT;
+#endif
     BrMaterialAdd(material);
     if (pOpacity != 0) {
         material->extra_prim = gTinted_poly_material_tokens;
@@ -255,7 +260,7 @@ int C2_NAKED C2_HOOK_FASTCALL CreateTintedPoly(int x0, int y0, int width, int he
     int brightest_colour;
     br_uint_32 colour;
     br_scalar colour_scale;
-    br_uint_32* pTint;
+    tTint_value* pTint;
 
     tintedIndex = -1;
     for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gTintedPolys); i++) {
@@ -1514,6 +1519,11 @@ void C2_NAKED C2_HOOK_FASTCALL FreeAllTintedPolyActor(void) {
 #endif
 }
 
+#ifdef __DREAMCAST__
+/* dcrend/sbuffer.c */
+extern int BufferStoredDCSamples(const br_pixelmap* pm, br_uint_16 out[4]);
+#endif
+
 // FUNCTION: CARMA2_HW 0x004d7d80
 void C2_NAKED C2_HOOK_FASTCALL UpdateTintedPolyByMaterial(int pIndex) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -1526,6 +1536,26 @@ void C2_NAKED C2_HOOK_FASTCALL UpdateTintedPolyByMaterial(int pIndex) {
     if (!gTintedPolys[pIndex].visible || gTintedPolys[pIndex].material2 == NULL) {
         return;
     }
+#ifdef __DREAMCAST__
+    /* world textures lose their pixels once in video RAM: without the kept
+     * texels every water took the default, red */
+    br_uint_16 samples[4];
+
+    if (gTintedPolys[pIndex].material2->colour_map != NULL && gTintedPolys[pIndex].material2->colour_map->pixels == NULL
+            && BufferStoredDCSamples(gTintedPolys[pIndex].material2->colour_map, samples)) {
+        int i;
+
+        new_red = new_grn = new_blu = 0;
+        for (i = 0; i < 4; i++) {
+            new_red += CARPOCALYPSE2_RGB888_R((br_uint_32)samples[i]);
+            new_grn += CARPOCALYPSE2_RGB888_G((br_uint_32)samples[i]);
+            new_blu += CARPOCALYPSE2_RGB888_B((br_uint_32)samples[i]);
+        }
+        new_red >>= 2;
+        new_grn >>= 2;
+        new_blu >>= 2;
+    } else
+#endif
     if (gTintedPolys[pIndex].material2->colour_map == NULL || gTintedPolys[pIndex].material2->colour_map->pixels == NULL) {
         new_red = gTintedColourMap_red;
         new_grn = gTintedColourMap_grn;

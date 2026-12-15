@@ -800,13 +800,22 @@ void C2_NAKED C2_HOOK_FASTCALL InitRace(void) {
     SetIntegerMapRenders();
     AdjustRenderScreenSize();
     PrintMemoryDump(0, "DIRECTLY BEFORE LOADING IN TRACK");
+#ifdef __DREAMCAST__
+    DrawLoadingBar(10);
+#endif
     LoadInTrack();
+#ifdef __DREAMCAST__
+    DrawLoadingBar(85);
+#endif
     if (gYon_multiplier != 1.0f) {
         AdjustRenderScreenSize();
     }
     PrintMemoryDump(0, "DIRECTLY AFTER LOADING IN TRACK");
     ResetCrushSystems();
     LoadAIWorldForRace(&gCurrent_race);
+#ifdef __DREAMCAST__
+    DrawLoadingBar(90);
+#endif
 
     InitRaceHeadups();
 
@@ -1357,7 +1366,12 @@ void C2_HOOK_FASTCALL InstallFindFailedHooks(void) {
 // FUNCTION: CARMA2_HW 0x0047e610
 void C2_HOOK_FASTCALL InitLineStuff(void) {
 
+#ifdef __DREAMCAST__
+    /* the PVR draws no lines: a line is a thin triangle (third vertex set by DrawLine3D) */
+    gLine_model = BrModelAllocate("gLine_model", 3, 1);
+#else
     gLine_model = BrModelAllocate("gLine_model", 2, 1);
+#endif
     gLine_material = BrMaterialAllocate("gLine_material");
     gLine_actor = BrActorAllocate(BR_ACTOR_MODEL, NULL);
     if (gLine_model == NULL || gLine_material == NULL || gLine_actor == NULL) {
@@ -1366,10 +1380,18 @@ void C2_HOOK_FASTCALL InitLineStuff(void) {
     gLine_actor->identifier = "gLine_actor";
     gLine_actor->model = gLine_model;
     gLine_actor->material = gLine_material;
+#ifdef __DREAMCAST__
+    gLine_actor->render_style = BR_RSTYLE_FACES;
+#else
     gLine_actor->render_style = BR_RSTYLE_EDGES;
+#endif
     gLine_model->flags = BR_MODF_KEEP_ORIGINAL | BR_MODF_QUICK_UPDATE;
     gLine_model->faces->vertices[0] = 0;
+#ifdef __DREAMCAST__
+    gLine_model->faces->vertices[1] = 2;
+#else
     gLine_model->faces->vertices[1] = 0;
+#endif
     gLine_model->faces->vertices[2] = 1;
     gLine_material->flags = BR_MATF_LIGHT | BR_MATF_PRELIT | BR_MATF_SMOOTH | BR_MATF_TWO_SIDED;
     gLine_model->faces->flags = 5;
@@ -4639,6 +4661,32 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
 
 // CheckTimedDemo
 
+#ifdef __DREAMCAST__
+/* the start-up load takes several seconds on a black screen */
+#define BOOT_PROGRESS(pPercent) DrawLoadingBar(pPercent)
+/* the start selector needs only the screen and the race list: it comes before
+ * the rest of the load, which waits for a choice */
+#define BOOT_SELECT() \
+    do { \
+        extern void DCSelectStart(void); /* dc_select.c */ \
+        extern void DCBootLoadBegin(void); /* dc_loading.c */ \
+        LoadRaces(gRace_list, &gNumber_of_races, -1); \
+        DCSelectStart(); \
+        DCBootLoadBegin(); \
+    } while (0)
+#define BOOT_LOAD_RACES()
+#define BOOT_DONE() \
+    do { \
+        extern void DCLoadingEnd(void); /* dc_loading.c */ \
+        DCLoadingEnd(); \
+    } while (0)
+#else
+#define BOOT_SELECT()
+#define BOOT_PROGRESS(pPercent)
+#define BOOT_DONE()
+#define BOOT_LOAD_RACES() LoadRaces(gRace_list, &gNumber_of_races, -1)
+#endif
+
 // void InitialiseApplication(int argc, char **argv);
 #define InitialiseApplication(pArgc, pArgv) \
     do { \
@@ -4678,6 +4726,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         PDSaveOriginalPalette(); \
         PDInitScreen(); \
         InitializeBRenderEnvironment(); \
+        BOOT_SELECT(); \
         PrintMemoryDump(0, "AFTER INITIALISING BRENDER"); \
         CheckTimedDemo(); \
         InitDRFonts(); \
@@ -4685,6 +4734,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         gFont_7 = LoadBRFont("FONT7.FNT"); \
         gHeadup_font = LoadBRFont("HEADUP.FNT"); \
         PrintMemoryDump(0, "AFTER LOADING FONTS"); \
+        BOOT_PROGRESS(15); \
         InitExplosions(); \
         PrintMemoryDump(0, "AFTER INITIALISING EXPLOSIONS"); \
         LoadMiscStrings(); \
@@ -4696,8 +4746,10 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         Init2DStuffForPolyFonts(); \
         InitLineStuff(); \
         InitSmokeStuff(); \
+        BOOT_PROGRESS(25); \
         PrintMemoryDump(0, "AFTER INITING LINE AND SMOKE STUFF"); \
         Init2DStuff(); \
+        BOOT_PROGRESS(35); \
         InitTintedPolyStuff(); \
         gHud_tinted1 = CreateTintedPoly(0, 0, 640, 480, 2, 0, 0, 0); \
         gHud_tinted2 = CreateTintedPoly(0, 0, 640, 480, 3, 2, 0, 0); \
@@ -4716,8 +4768,10 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         InitTransientBitmaps(); \
         PrintMemoryDump(0, "AFTER INITING OTHER INTERFACE STUFF"); \
         InitSound(); \
+        BOOT_PROGRESS(55); \
         PrintMemoryDump(0, "AFTER INITING SOUND"); \
         InitHeadups(); \
+        BOOT_PROGRESS(70); \
         PrintMemoryDump(0, "AFTER INITING HEADUPS"); \
         gDefault_track_material = BrMaterialAllocate("gDefault_track_material"); \
         gDefault_track_material->index_base = 227; \
@@ -4728,6 +4782,7 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         gDefault_track_material->ks = 0.0f; \
         BrMaterialAdd(gDefault_track_material); \
         InitPowerups(); \
+        BOOT_PROGRESS(78); \
         PrintMemoryDump(0, "AFTER INITING POWERUPS"); \
         InitShadow(); \
         PrintMemoryDump(0, "AFTER INITING SHADOW"); \
@@ -4737,7 +4792,8 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         PrintMemoryDump(0, "AFTER INITING AI WORLD"); \
         LoadPowerups(); \
         PrintMemoryDump(0, "AFTER LOADING POWERUPS"); \
-        LoadRaces(gRace_list, &gNumber_of_races, -1); \
+        BOOT_LOAD_RACES(); \
+        BOOT_PROGRESS(85); \
         PrintMemoryDump(0, "AFTER LOADING RACES"); \
         InitPaletteAnimate(); \
         InitRayCasting(); \
@@ -4765,9 +4821,12 @@ void C2_NAKED C2_HOOK_FASTCALL Init2DStuff(void) {
         InitSkids(); \
         PrintMemoryDump(0, "AFTER INITING SPILLS AND SKIDS"); \
         InitPolyPedSystem(); \
+        BOOT_PROGRESS(92); \
         gProgram_state.track_spec.the_actor = NULL; \
         gCD_is_in_drive = TestForOriginalCarmaCDinDrive(); \
         LoadHeadupImages(); \
+        BOOT_PROGRESS(100); \
+        BOOT_DONE();        \
         InitGame(gDev_initial_race); \
         BrMatrix34Identity(&gCamera_to_world); \
         BrMatrix34Identity(&gRearview_camera_to_world); \

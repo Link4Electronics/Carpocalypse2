@@ -55,6 +55,7 @@ void BREND_FN(State, FillModel)(state_stack* state, uint32_t states, shader_data
         }
     }
 
+#if !defined(BREND_DRIVER_DC) /* the PVR fogs from its own table */
     if (states & MASK_STATE_PRIMITIVE) {
         /* Materials only ever send BRT_FOG_T (prepmatl.c): BRT_LINEAR when the
          * material has BR_MATF_FOG_LOCAL, BRT_NONE otherwise. BRT_FOG_B is kept
@@ -70,6 +71,7 @@ void BREND_FN(State, FillModel)(state_stack* state, uint32_t states, shader_data
             if (nofog) model->fog_enabled = 0;
         }
     }
+#endif
 }
 
 /*

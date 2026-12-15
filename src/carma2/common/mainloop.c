@@ -1,4 +1,5 @@
 #include "mainloop.h"
+#include "dc_prof.h"
 
 #include "car.h"
 #include "controls.h"
@@ -888,7 +889,7 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
         gWindow_inactive = window_inactive;
 
         if (!gPed_676914) {
-            MungeAIWorld(gFrame_period);
+            DC_PROF(eDCProf_ai, MungeAIWorld(gFrame_period));
             PollCarControls(gFrame_period);
         }
 
@@ -896,20 +897,20 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
             CheckActiveCarList();
 
             Timers_Push(TIMER_PED);
-            MungePedestrians();
+            DC_PROF(eDCProf_peds, MungePedestrians());
             Timers_Pop(TIMER_PED);
 
             ControlOurCar(gFrame_period);
 
             Timers_Push(TIMER_PHS);
-            ApplyPhysicsToCars(gLast_tick_count - gRace_start, gFrame_period);
+            DC_PROF(eDCProf_physics, ApplyPhysicsToCars(gLast_tick_count - gRace_start, gFrame_period));
             Timers_Pop(TIMER_PHS);
 
             MungeSomeOtherCarGraphics();
             PipeCarPositions();
 
             Timers_Push(TIMER_CRS);
-            CrushBendFlapRend();
+            DC_PROF(eDCProf_crush, CrushBendFlapRend());
             Timers_Pop(TIMER_CRS);
 
             DoNetGameManagement();
@@ -1077,7 +1078,7 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
                     ChangeHeadupText(gLaps_headup, the_text);
                 }
 
-                the_time = GetTotalTime() - gTime_bonus_state;
+                the_time = GetTotalTime() - gTime_bonus_start; /* was - gTime_bonus_state: the whole race time, whose product overflowed and made the bonus huge */
 
                 switch (gTime_bonus_state) {
                 case eTime_bonus_initial_pause:
@@ -1188,7 +1189,7 @@ tRace_result C2_NAKED C2_HOOK_FASTCALL MainGameLoop(void) {
         }
         if (gWait_for_it == 0) {
             Timers_Force(TIMER_RQQ);
-            RenderAFrame(1);
+            DC_PROF(eDCProf_render, RenderAFrame(1));
             Timers_Force(TIMER_OQQ);
         }
         DoComplexCarModels();
@@ -3062,11 +3063,13 @@ tU32 C2_HOOK_FASTCALL GetLastTickCount(void) {
 tRace_result C2_HOOK_FASTCALL DoRace(void) {
     tRace_result result;
 
+#ifndef __DREAMCAST__ /* picked when the load starts, in DoGame */
     if (PercentageChance(50)) {
         StartMusicTrack(9998);
     } else {
         StartMusicTrack(9997);
     }
+#endif
     gRace_start = PDGetTotalTime();
     result = MainGameLoop();
     return result;

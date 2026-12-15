@@ -7,6 +7,8 @@
 br_geometry_lighting* GeometryLightingNullAllocate(br_renderer_facility* type, const char* id); /* glrend/compat/compat.c */
 #if defined(BREND_DRIVER_GL)
 br_geometry_v1_buckets* GeometryV1BucketsGLAllocate(br_renderer_facility* type, const char* id);
+#elif defined(BREND_DRIVER_DC)
+#define GeometryV1BucketsSDL3GPURENDAllocate GeometryV1BucketsDCAllocate
 #else
 br_geometry_v1_buckets* GeometryV1BucketsSDL3GPURENDAllocate(br_renderer_facility* type, const char* id);
 #endif

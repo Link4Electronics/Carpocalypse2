@@ -1,3 +1,4 @@
+#include <stdarg.h>
 #include "audio.h"
 
 #include "../include/s3/internal/3d.h"
@@ -2385,6 +2386,23 @@ void C2_NAKED C2_HOOK_FASTCALL S3SoundBankReaderSkipWhitespace(tS3_soundbank_rea
 #endif
 }
 
+#ifndef CARPOCALYPSE2_MATCHING
+/* sscanf() measures its whole input first, and pData is the rest of the sound
+ * bank file: scan a copy of its start instead. %n offsets stay the same. */
+static int S3SoundBankScan(const char* pData, const char* pFormat, ...) {
+    char head[128];
+    va_list args;
+    int result;
+
+    strncpy(head, pData, sizeof(head) - 1);
+    head[sizeof(head) - 1] = '\0';
+    va_start(args, pFormat);
+    result = vsscanf(head, pFormat, args);
+    va_end(args);
+    return result;
+}
+#endif
+
 // FUNCTION: CARMA2_HW 0x0056828c
 int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pContext, const char* pDir_name, int pLow_memory_mode) {
 #ifndef CARPOCALYPSE2_MATCHING
@@ -2405,14 +2423,14 @@ int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pCont
     }
 
     /* Sound ID */
-    if (sscanf(pContext->data, "%i%n", &descriptor->sample_id, &n) != 1) {
+    if (S3SoundBankScan(pContext->data, "%i%n", &descriptor->sample_id, &n) != 1) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
     S3SoundBankReaderNextLine(pContext);
 
     /* Type, Flags */
-    if (sscanf(pContext->data, "%i,%i%n", &descriptor->type, &descriptor->flags, &n) != 2) {
+    if (S3SoundBankScan(pContext->data, "%i,%i%n", &descriptor->type, &descriptor->flags, &n) != 2) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
@@ -2430,28 +2448,28 @@ int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pCont
     S3SoundBankReaderNextLine(pContext);
 
     /* Priority */
-    if (sscanf(pContext->data, "%i%n", &descriptor->priority, &n) != 1) {
+    if (S3SoundBankScan(pContext->data, "%i%n", &descriptor->priority, &n) != 1) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
     S3SoundBankReaderNextLine(pContext);
 
     /* Repeat rate */
-    if (sscanf(pContext->data, "%i%n", &descriptor->repeat_rate, &n) != 1) {
+    if (S3SoundBankScan(pContext->data, "%i%n", &descriptor->repeat_rate, &n) != 1) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
     S3SoundBankReaderNextLine(pContext);
 
     /* MinVol, MaxVol */
-    if (sscanf(pContext->data, "%i,%i%n", &descriptor->min_volume, &descriptor->max_volume, &n) != 2) {
+    if (S3SoundBankScan(pContext->data, "%i,%i%n", &descriptor->min_volume, &descriptor->max_volume, &n) != 2) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
     S3SoundBankReaderNextLine(pContext);
 
     /* MinPitch, MaxPitch */
-    if (sscanf(pContext->data, "%lf,%lf%n", &f1, &f2, &n) != 2) {
+    if (S3SoundBankScan(pContext->data, "%lf,%lf%n", &f1, &f2, &n) != 2) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
@@ -2466,7 +2484,7 @@ int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pCont
     descriptor->max_pitch = (int)ldexp(f2, 16);
 
     /* MinSpeed, MaxSpeed */
-    if (sscanf(pContext->data, "%lf,%lf%n", &f1, &f2, &n) != 2) {
+    if (S3SoundBankScan(pContext->data, "%lf,%lf%n", &f1, &f2, &n) != 2) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
@@ -2481,14 +2499,14 @@ int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pCont
     descriptor->max_speed = (int)ldexp(f2, 16);
 
     /* Special FX index */
-    if (sscanf(pContext->data, "%i%n", &descriptor->effects_enabled, &n) != 1) {
+    if (S3SoundBankScan(pContext->data, "%i%n", &descriptor->effects_enabled, &n) != 1) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
     S3SoundBankReaderNextLine(pContext);
 
     /* Number of low memory alternatives */
-    if (sscanf(pContext->data, "%d%n", &count, &n) != 1) {
+    if (S3SoundBankScan(pContext->data, "%d%n", &count, &n) != 1) {
         return 0;
     }
     S3SoundBankReaderAdvance(pContext, n);
@@ -2496,7 +2514,7 @@ int C2_NAKED C2_HOOK_FASTCALL S3SoundBankReadEntry(tS3_soundbank_read_ctx *pCont
     descriptor->low_memory_alternative = -1;
     for (i = 0; i < count; i++) {
 
-        if (sscanf(pContext->data, "%d%n", &alternative, &n) != 1) {
+        if (S3SoundBankScan(pContext->data, "%d%n", &alternative, &n) != 1) {
             return 0;
         }
         if (i + 1 == pLow_memory_mode) {

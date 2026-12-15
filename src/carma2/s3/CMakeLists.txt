@@ -38,3 +38,7 @@ if(CARPOCALYPSE2_MATCHING)
     set(CMAKE_C_FLAGS_RELWITHDEBINFO "/DNDEBUG /ML")
     set(CMAKE_C_FLAGS_MINSIZEREL "/DNDEBUG /ML")
 endif()
+
+if(DREAMCAST)
+    target_compile_options(s3 PRIVATE -Os)
+endif()

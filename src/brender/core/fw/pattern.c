@@ -40,7 +40,13 @@ br_boolean C2_NAKED C2_HOOK_CDECL BrNamePatternMatch(const char* p, const char* 
             continue;
         }
 
+#ifdef __DREAMCAST__
+        /* every name of a registry is tried, one after another: the C locale's case fold in line */
+#define DC_UP(c) ((c) >= 'a' && (c) <= 'z' ? (c) - 32 : (c))
+        if (*p != *s && DC_UP(*p) != DC_UP(*s)) {
+#else
         if (toupper(*p) != toupper(*s)) {
+#endif
             return 0;
         }
     }

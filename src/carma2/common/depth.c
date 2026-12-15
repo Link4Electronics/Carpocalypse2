@@ -1354,7 +1354,12 @@ void C2_NAKED C2_HOOK_FASTCALL DepthEffectSky(br_pixelmap* pRender_buffer, br_pi
         gHorizon_material->map_transform.m[1][1] = 1.f;
         gHorizon_material->map_transform.m[2][0] = -BrFixedToFloat(yaw) / BrFixedToFloat(gSky_image_width);
         gHorizon_material->map_transform.m[2][1] = 0.f;
+#ifdef __DREAMCAST__
+        /* only the scroll changed; a full update costs a good part of a millisecond here */
+        BrMaterialUpdate(gHorizon_material, BR_MATU_MAP_TRANSFORM);
+#else
         BrMaterialUpdate(gHorizon_material, BR_MATU_ALL);
+#endif
         actor->render_style = BR_RSTYLE_FACES;
         BrZbsSceneRenderAdd(actor);
         actor->render_style = BR_RSTYLE_NONE;
@@ -2732,6 +2737,7 @@ void C2_NAKED C2_HOOK_FASTCALL InitDepthEffects(void) {
     LoadDepthTable("DEPTHCUE.TAB", &gDepth_shade_table, &gDepth_shade_table_power);
     LoadDepthTable("FOG.TAB", &gFog_shade_table, &gFog_shade_table_power);
     LoadDepthTable("ACIDFOG.TAB", &gAcid_shade_table, &gAcid_shade_table_power);
+    GenerateSmokeShades();
 
     horizon_material = BrMaterialAllocate("Horizon");
     horizon_material->flags |= BR_MATF_MAP_INTERPOLATION;
@@ -2811,14 +2817,14 @@ void C2_NAKED C2_HOOK_FASTCALL InitDepthEffects(void) {
                 *((tU16*)((tU8*)sky_model->faces + cur)) = (tU16)(u_base + stripe);
                 *((tU16*)((tU8*)sky_model->faces + cur + 2)) = (tU16)(u_base + stripe + 1);
                 *((tU16*)((tU8*)sky_model->faces + cur + 4)) = (tU16)(u_base + stripe + 5);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x28)) = (tU16)(u_base + stripe);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2a)) = (tU16)(u_base + stripe + 1);
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2c)) = (tU16)(v_base + stripe);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face))) = (tU16)(u_base + stripe);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 2)) = (tU16)(u_base + stripe + 1);
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 4)) = (tU16)(v_base + stripe);
                 *((tU16*)((tU8*)sky_model->faces + cur + 6)) = 1;
-                *((tU16*)((tU8*)sky_model->faces + cur + 0x2e)) = 1;
+                *((tU16*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 6)) = 1;
                 *((tU32*)((tU8*)sky_model->faces + cur + 8)) = 0;
-                *((tU32*)((tU8*)sky_model->faces + cur + 0x30)) = 0;
-                cur += 0x50;
+                *((tU32*)((tU8*)sky_model->faces + cur + sizeof(br_face) + 8)) = 0;
+                cur += 2 * (int)sizeof(br_face);
             }
             vtxidx = cur;
         }

@@ -116,7 +116,7 @@ tFrontend_spec gFrontend_MAIN = {
     1,
     {
         { 0x9,      OnePlayerSetup,      NULL,                          0, 17, 18, 0, 0, 0, 0, 0, 1, },
-        { 0xa,      MultiplayerSetup,    &gFrontend_NETWORK,       0, 17, 18, 0, 0, 0, 0, 1, 1, },
+        { 0xa,      MultiplayerSetup,    &gFrontend_NETWORK,       0, 17, 18, 0, 0, 0, 0, 0, 0, }, /* Dreamcast: no network game, hidden */
         { 0x404,    temp,                NULL,                          0, 17, 18, 0, 0, 0, 0, 0, 1, },
         { 0x403,    testUp,              NULL,                          0, 17, 18, 0, 0, 0, 0, 1, 1, },
         { 0x404,    MainMenuSelectRace,  NULL,                          0, 17, 18, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, },
@@ -740,7 +740,7 @@ int C2_NAKED C2_HOOK_FASTCALL FRONTEND_MainMenuHandler(tFrontend_spec* pFrontend
             item_at_mouse_pos = GetItemAtMousePos(gCurrent_frontend_spec, mouse_x, mouse_y);
             gFrontend_selected_item_index = item_at_mouse_pos;
             if (gFrontend_selected_item_index == -1) {
-                gFrontend_selected_item_index = 99;
+                gFrontend_selected_item_index = C2_FRONTEND_LAST_ITEM;
             }
             if (gFrontend_selected_item_index >= 4 && gFrontend_selected_item_index <= 7
                     && pFrontend->items[gFrontend_selected_item_index].enabled > 0) {

@@ -137,12 +137,12 @@ void C2_NAKED C2_HOOK_FASTCALL ReadSpillData(FILE* pF, tSlick_spec* pSlick_spec)
     pSlick_spec->field_0x4 = f2;
     pSlick_spec->field_0x8 = f3;
     GetPairOfFloats(pF, &f1, &f2);
-    pSlick_spec->field_0x20 = f2;
-    pSlick_spec->field_0x24 = f3;
+    pSlick_spec->field_0x20 = f1;
+    pSlick_spec->field_0x24 = f2;
     if (pSlick_spec->field_0x24 != 0.f) {
         GetPairOfFloats(pF, &f1, &f2);
-        pSlick_spec->field_0x18 = f2;
-        pSlick_spec->field_0x1c = f3;
+        pSlick_spec->field_0x18 = f1;
+        pSlick_spec->field_0x1c = f2;
         GetAString(pF, s);
         pSlick_spec->material2 = LoadTemporaryMaterial(s);
     }
@@ -1100,6 +1100,9 @@ void C2_NAKED C2_HOOK_FASTCALL InitSkids(void) {
         square->faces[1].vertices[2] = 3;
         square->faces[1].smoothing = 1;
         square->flags |= BR_MODF_KEEP_ORIGINAL;
+#ifdef __DREAMCAST__
+        square->flags |= 0x2000; /* DC_MODF_SKID (gstored.c): drawn a little nearer */
+#endif
         BrModelAdd(square);
         gSkids[skid].actor->model = square;
     }

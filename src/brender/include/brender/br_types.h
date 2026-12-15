@@ -1324,7 +1324,9 @@ typedef struct br_vertex {
     br_uint_8 grn;
     br_uint_8 blu;
     br_uint_16 _pad0;
-    br_fvector3 n;
+#ifndef __DREAMCAST__
+    br_fvector3 n; /* the DC renderer is unlit */
+#endif
 } br_vertex;
 
 typedef struct br_face {
@@ -1337,7 +1339,9 @@ typedef struct br_face {
     br_uint_8 blu;
     br_uint_8 flags;
     br_uint_8 _pad0;
+#ifndef __DREAMCAST__
     br_uint_32 _pad1;
+#endif
     br_fvector3 n;
     br_scalar d;
 } br_face;
@@ -3044,14 +3048,63 @@ typedef struct prep_vertex {
 typedef struct fmt_vertex {
     br_vector3 p;
     br_vector2 map;
-    br_vector3 n;
+#ifndef __DREAMCAST__
+    br_vector3 n; /* the DC renderer is unlit: 12 bytes per vertex saved */
+#endif
 } DR_VERTEX, fmt_vertex;
 
+#ifdef __DREAMCAST__
+#define FMT_VERTEX_NORMAL(vp) ((br_vector3){ { 0.0f, 1.0f, 0.0f } })
+#else
+#define FMT_VERTEX_NORMAL(vp) ((vp)->n)
+#endif
+
+#ifdef __DREAMCAST__
+/* 16 bytes instead of 28: the plane normal is stored as 15-bit fractions, and
+ * bit 0 of each component says that the matching edge is hidden (coplanar). */
+typedef struct v11face {
+    br_uint_16 vertices[3];
+    br_int_16 packed_n[3];
+    br_scalar d;
+} DR_FACE, v11face;
+
+#define V11FACE_EDGE_HIDDEN(f, i) ((f)->packed_n[i] & 1)
+
+static inline br_vector4 V11FacePlane(const v11face* f) {
+    br_vector4 plane;
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        plane.v[i] = (float)(f->packed_n[i] >> 1) * (1.0f / 16383.0f);
+    }
+    plane.v[3] = f->d;
+    return plane;
+}
+
+/* d is taken from a vertex of the face with the rounded normal: keeping the exact d
+ * moved the plane by centimetres (error of the normal times the distance to the
+ * model's origin), and collisions saw ground that was not where it is drawn. */
+static inline void V11FaceSetPlane(v11face* f, const br_vector3* n, const br_vector3* on_plane) {
+    int i;
+
+    f->d = 0.0f;
+    for (i = 0; i < 3; i++) {
+        int q = (int)(n->v[i] * 16383.0f + (n->v[i] < 0.0f ? -0.5f : 0.5f));
+
+        f->packed_n[i] = (br_int_16)(q * 2 + (f->packed_n[i] & 1));
+        f->d += (float)q * (1.0f / 16383.0f) * on_plane->v[i];
+    }
+}
+#else
 typedef struct v11face {
     br_uint_16 vertices[3];
     br_uint_16 edges[3];
     br_vector4 eqn;
 } DR_FACE, v11face;
+
+#define V11FACE_EDGE_HIDDEN(f, i) ((f)->edges[i] == 0)
+#define V11FacePlane(f) ((f)->eqn)
+#endif
 
 typedef struct v11group {
     void* stored;

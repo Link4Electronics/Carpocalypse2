@@ -143,6 +143,12 @@ br_error BREND_CMETHOD_DECL(BREND_CLASS(br_geometry_v1_model_), render)(struct b
     if (type != BRT_TRIANGLE) return BRE_OK;
 #endif
 
+#if defined(BREND_DRIVER_DC)
+    (void)sg;
+    (void)r;
+    return GeometryStoredDCRenderImmediate(self, renderer, (struct v11model*)model, default_state);
+#endif
+
 #if defined(__vita__) && defined(BREND_DRIVER_GL)
     C2VitaPerfCount(C2VPC_MODELS);
     VPB(C2VP_G_LOOKUP);

@@ -1957,6 +1957,13 @@ void C2_NAKED C2_HOOK_FASTCALL AddFunkotronics(FILE* pF, int pOwner, int pRef_of
                 if (the_funk->texture_animation_data.frames_info.textures[i] == NULL) {
                     FatalError(kFatalError_CannotFindAnimationFramePixelmapReferencedInFunkotronicFile);
                 }
+#if defined(CARPOCALYPSE2_FIX_BUGS)
+                /* mat holds 8: past that the retail writes land on the next funk's owner,
+                 * whose old buffers were then freed twice */
+                if (i >= (int)CARPOCALYPSE2_ASIZE(the_funk->texture_animation_data.frames_info.mat)) {
+                    continue;
+                }
+#endif
                 BrMatrix23Identity(&the_funk->texture_animation_data.frames_info.mat[i]);
                 str = strtok(NULL, "\t ,/");
                 if (str != NULL && strlen(str) != 0) {

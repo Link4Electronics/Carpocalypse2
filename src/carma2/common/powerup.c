@@ -11,6 +11,11 @@
 #include "globvrpb.h"
 #include "powerups.h"
 #include "utility.h"
+#ifndef CARPOCALYPSE2_MATCHING
+#include "controls.h"
+#include "network.h"
+#include "loading.h"
+#endif
 #include "carpocalypse2_macros.h"
 
 #include "c2_string.h"
@@ -157,14 +162,63 @@ extern char gMatchFloat_0058acdc[];
 extern char gMatchFloat_0058ace0[];
 extern char gMatchFloat_0058ace4[];
 #endif
+/* Retail repeats this test inline in GotPowerupX (0x4d918c) and GotPowerupEarwig (0x4d8d7c). */
+static int PowerupNotAllowed(const tPowerup* pPowerup, int pIndex) {
+    int i;
+
+    if (GetPedCount() < 1 && (pPowerup->net_type & 0x40)) {
+        return 1;
+    }
+    if (gNet_mode != eNet_mode_none) {
+        if (pPowerup->net_type & 2) {
+            return 1;
+        }
+    } else if (pIndex == 97) {
+        return 1;
+    }
+    if (pIndex == 91 && !IsItOkayToFireHorribleBallsOfNastyNapalmDeathAtPerfectlyInnocentPassersByAndByInnocentIDoMeanInTheBiblicalSense()) {
+        return 1;
+    }
+    if ((pIndex == 52 || pIndex == 96) && !IsItReallyOKThatWeDontMakeAnyEffortToProtectAnySadFuckersOutThereThatDontWishToSeeInnocentPeopleBlownToBitsByHighExplosiveMinesAndShells()) {
+        return 1;
+    }
+    if ((pIndex == 4 || pIndex == 57) && GetHowMuchBloodAndSnotToSmearAbout() > 0) {
+        return 1;
+    }
+    for (i = 0; i < gCurrent_race.race_spec->count_powerup_exclusions; i++) {
+        if (gCurrent_race.race_spec->powerup_exclusions[i] == pIndex) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void PowerupHeadup(const tPowerup* pPowerup, int pMessage) {
+    char s[256];
+    char* s2;
+
+    if (pMessage == 2) {
+        sprintf(s, "%s %s", GetMiscString(190), pPowerup->message);
+    } else {
+        strcpy(s, pPowerup->message);
+    }
+    s2 = s;
+    if (pPowerup->got_proc == FreezeTimer) {
+        s2 = strtok(s, "/");
+        if (gFreeze_timer) {
+            s2 = strtok(NULL, "/");
+        }
+    }
+    NewTextHeadupSlot(4, 0, 3000, -4, s2);
+}
+
 // FUNCTION: CARMA2_HW 0x004d9150
 int C2_NAKED C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3, int pMessage, tU32 pTime) {
 #ifndef CARPOCALYPSE2_MATCHING
     tPowerup* the_powerup;
-    int i;
+    int requested;
     int ps_power;
-    char s[256];
-    char* s2;
+    int i;
 
     if (pIndex >= gNumber_of_powerups || pIndex < 0) {
         return -1;
@@ -173,47 +227,36 @@ int C2_NAKED C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3
     if (the_powerup->type == ePowerup_dummy) {
         return -1;
     }
-    if (the_powerup->got_proc == NULL) {
-        return -1;
-    }
-    while (((gProgram_state.sausage_eater_mode || gCount_active_peds < 2)
-            && (strstr(the_powerup->message, "Ped") != NULL
-                || strstr(the_powerup->message, "ped") != NULL
-                || strstr(the_powerup->message, "corpses") != NULL))
-        || (gNet_mode != eNet_mode_none && the_powerup->net_type == eNet_powerup_inappropriate)) {
+    if (PowerupNotAllowed(the_powerup, pIndex)) {
         pIndex = 0;
-        the_powerup = &gPowerup_array[pIndex];
+        the_powerup = gPowerup_array;
     }
     the_powerup->current_value = -1;
     LoseAllSimilarPowerups(the_powerup);
     ps_power = gNet_mode != eNet_mode_none && the_powerup->got_proc == GotTimeOrPower;
-    if (the_powerup->message[0] != '\0' && pMessage && !ps_power) {
-        s2 = s;
-        strcpy(s2, the_powerup->message);
-        if (the_powerup->got_proc == FreezeTimer) {
-            s2 = strtok(s, "/");
-            if (gFreeze_timer) {
-                s2 = strtok(NULL, "/");
-            }
-        }
-        NewTextHeadupSlot(4, 0, 3000, -4, s2);
-    }
+    requested = pIndex;
     the_powerup->car = pCar;
     if (the_powerup->got_proc != NULL) {
         pIndex = the_powerup->got_proc(the_powerup, pCar);
     }
-    if (pCar->driver <= 5) {
-        return pIndex;
+    if (pIndex < 0) {
+        return -1;
+    }
+    /* a lucky-dip powerup returns the one that was really given */
+    the_powerup = &gPowerup_array[pIndex];
+    if (the_powerup->message[0] != '\0' && pMessage && the_powerup->initial_value == 0 && !ps_power) {
+        PowerupHeadup(the_powerup, pMessage);
+    }
+    if ((the_powerup->net_type & 0x80) && gProgram_state.current_car.powerups[pIndex] == 0) {
+        ARPowerupGot(the_powerup, pCar);
     }
     switch (the_powerup->type) {
-    case ePowerup_instantaneous:
-        break;
     case ePowerup_timed:
         the_powerup->got_time = GetTotalTime();
-        if (pArg3) {
-            the_powerup->lose_time = the_powerup->got_time + the_powerup->duration;
-        } else {
+        if (!pArg3 && gNet_mode != eNet_mode_none) {
             the_powerup->lose_time = the_powerup->got_time + pTime;
+        } else {
+            the_powerup->lose_time = the_powerup->got_time + the_powerup->duration;
         }
         gProgram_state.current_car.powerups[pIndex] = the_powerup->lose_time;
         break;
@@ -227,9 +270,17 @@ int C2_NAKED C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3
     if (the_powerup->prat_cam_event >= 0) {
         PratcamEvent(the_powerup->prat_cam_event);
     }
-    /* NOTE: retail also broadcasts a guaranteed "powerup gained" net message
-     * here; omitted like the rest of the netcode (cf. CloseDownPowerUps). */
-    if (the_powerup->type != ePowerup_instantaneous && the_powerup->icon != NULL) {
+    if (gNet_mode != eNet_mode_none && pArg3 && requested == pIndex && !ps_power && the_powerup->got_proc != RepulseOpponents) {
+        tNet_message* message;
+
+        message = NetBuildGuaranteedMessage(0x16, 0);
+        *(int*)((tU8*)message + 0x28) = 0;
+        *(tPlayer_ID*)((tU8*)message + 0x1c) = gLocal_net_ID;
+        *(int*)((tU8*)message + 0x20) = pIndex;
+        *(int*)((tU8*)message + 0x24) = the_powerup->type == ePowerup_timed ? the_powerup->duration : 0;
+        NetGuaranteedSendMessageToAllPlayers(gCurrent_net_game, message, NULL);
+    }
+    if (the_powerup->type != ePowerup_instantaneous && the_powerup->icon != NULL && the_powerup->initial_value == 0) {
         for (i = 0; i < gNumber_of_icons; i++) {
             if (gPickedup_powerups[i].powerup == the_powerup) {
                 gPickedup_powerups[i].fizzle_stage = 4;
@@ -243,6 +294,21 @@ int C2_NAKED C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3
         gPickedup_powerups[gNumber_of_icons].fizzle_stage = 0;
         gPickedup_powerups[gNumber_of_icons].fizzle_direction = 1;
         gPickedup_powerups[gNumber_of_icons].fizzle_start = GetTotalTime();
+        if (the_powerup->icon_actor != NULL) {
+            /* retail 0x65e8f8 */
+            static const br_token_value icon_prims[3] = {
+                { BRT_BLEND_B, { 1 } },
+                { BRT_OPACITY_X, { 100 << 16 } },
+                { 0 },
+            };
+
+            gPickedup_powerups[gNumber_of_icons].icon_actor = the_powerup->icon_actor;
+            memcpy(the_powerup->material_prims, icon_prims, sizeof(icon_prims));
+            the_powerup->icon_actor->material->extra_prim[1].v.x = 255 << 16;
+            BrMaterialUpdate(the_powerup->icon_actor->material, BR_MATU_EXTRA_PRIM);
+            the_powerup->icon_actor->render_style = 1;
+            RenderThisHeadup(the_powerup->icon_actor);
+        }
         gNumber_of_icons++;
     }
     return pIndex;
@@ -695,20 +761,56 @@ int C2_NAKED C2_HOOK_FASTCALL GotPowerupX(tCar_spec* pCar, int pIndex, int pArg3
 // FUNCTION: CARMA2_HW 0x004d8d40
 void C2_NAKED C2_HOOK_FASTCALL GotPowerupEarwig(tCar_spec* pCar, int pIndex, int pMessage, int pSelect_inventory) {
 #ifndef CARPOCALYPSE2_MATCHING
+    tPowerup* the_powerup;
+    tPowerup* previous;
+    int net;
+    int slot;
     int i;
 
-    GotPowerupX(pCar, pIndex, 0, pMessage, 0);
-    if (pSelect_inventory) {
-        for (i = 0; i < CARPOCALYPSE2_ASIZE(gInventory); i++) {
+    if (pIndex >= gNumber_of_powerups) {
+        return;
+    }
+    the_powerup = &gPowerup_array[pIndex];
+    if (the_powerup->initial_value == 0 || PowerupNotAllowed(the_powerup, pIndex)) {
+        /* not an inventory item (or not allowed: GotPowerupX substitutes it) */
+        net = gNet_mode != eNet_mode_none && pCar != NULL && pCar->driver == eDriver_local_human;
+        GotPowerupX(pCar, pIndex, net, pMessage, 0);
+        return;
+    }
+    if (pMessage) {
+        PowerupHeadup(the_powerup, pMessage);
+    }
+    slot = -1;
+    for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gInventory); i++) {
+        if (gInventory[i] == pIndex) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        for (i = 0; i < (int)CARPOCALYPSE2_ASIZE(gInventory); i++) {
             if (gInventory[i] < 0) {
+                slot = i;
+                the_powerup->value = 0;
                 break;
             }
         }
-        if (i < CARPOCALYPSE2_ASIZE(gInventory)) {
-            gInventory[i] = pIndex;
-            gInventory_selected = i;
+        if (slot < 0) {
+            return;
         }
     }
+    if (slot != gInventory_selected && gInventory_selected >= 0) {
+        previous = &gPowerup_array[gInventory[gInventory_selected]];
+        if (previous->initial_value < 0 || gINT_006a0a6c != 0) {
+            LosePowerup(previous);
+        }
+        gINT_006a0a5c = 1;
+    }
+    if (pSelect_inventory || gInventory_selected < 0) {
+        gInventory_selected = slot;
+    }
+    the_powerup->value += the_powerup->initial_value;
+    gInventory[slot] = pIndex;
 #else
     __asm {
             sub esp, 0x108
@@ -1530,8 +1632,8 @@ void C2_NAKED C2_HOOK_FASTCALL PrintPowerupIconIn3D(int pX, int pY, tHeadup_icon
 
     if (pIcon == NULL) {
         pPowerup->icon_actor->render_style = BR_RSTYLE_FACES;
-        BrVector3Set(&pIcon->icon_actor->t.t.translate.t, (float)pX + 16.0f, (float)-(pY + 16), 0.0f);
-        RenderThisHeadup(pIcon->icon_actor);
+        BrVector3Set(&pPowerup->icon_actor->t.t.translate.t, (float)pX + 16.0f, (float)-(pY + 16), 0.0f);
+        RenderThisHeadup(pPowerup->icon_actor);
         return;
     }
     if (pIcon->icon_actor != NULL) {
