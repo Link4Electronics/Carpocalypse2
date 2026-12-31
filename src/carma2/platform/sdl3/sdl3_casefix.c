@@ -28,6 +28,7 @@ const char* carpocalypse2_fix_path_case(const char* pPath) {
     static char fixed[1024];
     char walk[1024];
     char* component;
+    char* walk_state;
 
     if (pPath == NULL || strlen(pPath) >= sizeof(walk)) {
         return pPath;
@@ -38,7 +39,7 @@ const char* carpocalypse2_fix_path_case(const char* pPath) {
         strcat(fixed, "/");
     }
 
-    component = strtok(walk, "/");
+    component = strtok_r(walk, "/", &walk_state);
     while (component != NULL) {
         DIR* dir;
         struct dirent* entry;
@@ -52,7 +53,7 @@ const char* carpocalypse2_fix_path_case(const char* pPath) {
                 strcat(fixed, "/");
             }
             strcat(fixed, component);
-            component = strtok(NULL, "/");
+            component = strtok_r(NULL, "/", &walk_state);
             continue;
         }
         match[0] = '\0';
@@ -75,7 +76,7 @@ const char* carpocalypse2_fix_path_case(const char* pPath) {
         } else {
             strcat(fixed, component);
         }
-        component = strtok(NULL, "/");
+        component = strtok_r(NULL, "/", &walk_state);
     }
 
     return fixed;

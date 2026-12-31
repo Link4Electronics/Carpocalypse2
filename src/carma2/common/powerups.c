@@ -7881,7 +7881,11 @@ __inline void C2_HOOK_FASTCALL DrawKeyPowerups(tU32 pTime) {
             }
         }
     } else {
+#ifdef CARPOCALYPSE2_FIX_BUGS
+        if (gInventory_selected >= 0 && gInventory[gInventory_selected] >= 0) {
+#else
         if (gInventory_selected >= 0) {
+#endif
             DrawSinglePowerupIcon(1, pTime, gPowerup_array + gInventory[gInventory_selected], NULL,
             gCurrent_graf_data->keyboard_powerup_x, gCurrent_graf_data->keyboard_powerup_y, 0);
         }
