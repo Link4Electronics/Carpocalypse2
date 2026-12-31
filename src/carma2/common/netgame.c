@@ -48,6 +48,7 @@ extern br_matrix34* C2_HOOK_CDECL BrQuatToMatrix34(br_matrix34* mat, const br_qu
 #include "network.h"
 #include "loading3.h"
 #include "globvars.h"
+extern void C2_HOOK_FASTCALL ChangeAmbientPratcam(int pIndex);
 // GLOBAL: CARMA2_HW 0x0074a738
 int gInitialised_grid;
 

@@ -6,6 +6,7 @@
 #include "flicplay.h"
 #include "utility.h"
 #include "world.h"
+extern void C2_HOOK_FASTCALL PipeSingleFunkEnable(int pIndex, tU16 pFlags);
 // GLOBAL: CARMA2_HW 0x0068b840
 br_scalar gSight_distance_squared;
 

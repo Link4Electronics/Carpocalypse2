@@ -16,6 +16,7 @@
 #include "carpocalypse2_macros.h"
 
 #include <limits.h>
+extern void C2_HOOK_FASTCALL ClearEntireScreen(void);
 // GLOBAL: CARMA2_HW 0x00703e24
 int gWidth;
 
