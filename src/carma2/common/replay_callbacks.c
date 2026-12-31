@@ -28,6 +28,12 @@
 #include "carpocalypse2_macros.h"
 #include "world.h"
 #include "c2_math.h"
+extern void C2_HOOK_FASTCALL ARDoPowerupRespawn(br_actor* pActor, int pUnused);
+extern void C2_HOOK_FASTCALL AdjustSkid(int pSkid_num, br_matrix34* pMatrix, br_material* pMaterial);
+extern void C2_HOOK_FASTCALL HideSkid(int pSkid_num);
+extern void C2_HOOK_FASTCALL SetDroneRender(int pIndex, int pRender);
+extern void C2_HOOK_FASTCALL SetOppoRender(tOpponent_spec* pOpponent_spec, int pRender);
+#include <string.h>
 
 
 // Unmapped replay pipe worker helpers (orig PDB has no symbols for these;

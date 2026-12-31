@@ -59,6 +59,7 @@ extern void __cdecl _ftol(void);
 #include <brender/brender.h>
 
 #include "carpocalypse2_macros.h"
+extern void C2_HOOK_FASTCALL QueueWastedMessage(int pIndex);
 
 void C2_HOOK_FASTCALL DeleteFarCrushes(tCar_spec* pCar);
 

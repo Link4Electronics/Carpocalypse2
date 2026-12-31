@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include <stdio.h>
+#include <ctype.h>
 extern void C2_HOOK_FASTCALL ChangeHeadupFont(int pHeadup_index, int pFont);
 extern void C2_HOOK_FASTCALL ChangeHeadupText(int pHeadup_index, char* pText);
 extern void C2_HOOK_FASTCALL FUN_0045a0c0(void);

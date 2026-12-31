@@ -45,6 +45,7 @@
 
 #include <float.h>
 #include "c2_math.h"
+extern int C2_HOOK_FASTCALL FRONTEND_Redraw(br_pixelmap* dst, br_int_16 dx, br_int_16 dy, br_pixelmap* src, br_int_16 sx, br_int_16 sy, br_int_16 w, br_int_16 h);
 
 #define SHADOW_D_IGNORE_FLAG 10000.f
 #define SHADOW_MAX_RENDER_DISTANCE 36.0f

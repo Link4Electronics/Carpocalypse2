@@ -39,6 +39,7 @@
 #include <math.h>
 
 #include <string.h>
+extern void C2_HOOK_CDECL dr_dprintf(const char* fmt_string, ...);
 
 extern const br_scalar gFloat_0058aec0;
 extern int gCount_shrapnel_shower_calls;
