@@ -1988,7 +1988,7 @@ int C2_NAKED C2_HOOK_FASTCALL CollideCamera2(br_vector3* car_pos, br_vector3* ca
             }
         }
         if (collision_info != NULL && gAction_replay_camera_mode != kActionReplayCameraMode_Manual) {
-            for (;;) {
+            for (i = 0; i < 100; i++) {
                 br_vector3 p1;
                 br_vector3 p2;
                 br_vector3 new_cam_pos;
