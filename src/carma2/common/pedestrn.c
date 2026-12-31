@@ -11147,7 +11147,10 @@ void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
                     BrVector3Copy(&bone_look, (br_vector3*)bone_matrix->m[0]);
                     DoSpurt(bone_matrix, &pPed->character->personality->bones[i].field_0x20, &bone_look, &object->v);
                 }
-                other_bone_index = pPed->character->personality->form->bones[0].indices[i];
+                other_bone_index = pPed->character->personality->form->bones[i].indices[0];
+                if (other_bone_index < 0) {
+                    continue;
+                }
                 if (pPed->character->field_0xc & gPow2_array[other_bone_index]) {
                     bone_v = &pPed->character->personality->form[0].boned_physicing[pPed->character->field_0x6].collision_infos[other_bone_index]->v;
                     if (pPed->field_0x0c->field_0x23[i] == 0) {
