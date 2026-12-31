@@ -10583,11 +10583,12 @@ tPhysics_object* C2_HOOK_FASTCALL PHILGetNextObject(tPhysics_object* pCollision_
  * The leaf path (0x4b7743) does actor->t.t.mat.m[3] += v * pDt then calls the
  * omega integrator at 0x4c1be0; objects with children go through 0x4b8ee0,
  * which we approximate by applying the same integration to the whole subtree. */
-void C2_NAKED C2_HOOK_FAKE_THISCALL MoveJointedObject(tPhysics_object* pObject, undefined4 pArg2, float pDelta_time) {
 #ifndef CARPOCALYPSE2_MATCHING
+/* pParent: the object that carries this one, as FUN_004b9650 links them (parts with flag 0x400 are skipped) */
+static void MoveObjectAndChildren(tPhysics_object* pObject, tPhysics_object* pParent, float pDelta_time) {
     tPhysics_object* pChild;
 
-    (void)pArg2;
+    pObject->field_0x230 = pParent;
     if (pDelta_time != 0.f) {
         pObject->actor->t.t.mat.m[3][0] += pObject->v.v[0] * pDelta_time;
         pObject->actor->t.t.mat.m[3][1] += pObject->v.v[1] * pDelta_time;
@@ -10619,8 +10620,15 @@ void C2_NAKED C2_HOOK_FAKE_THISCALL MoveJointedObject(tPhysics_object* pObject, 
         }
     }
     for (pChild = pObject->child; pChild != NULL; pChild = pChild->next) {
-        MoveJointedObject(pChild, 0, pDelta_time);
+        MoveObjectAndChildren(pChild, (pObject->flags & 0x400) != 0 ? pParent : pObject, pDelta_time);
     }
+}
+#endif
+
+void C2_NAKED C2_HOOK_FAKE_THISCALL MoveJointedObject(tPhysics_object* pObject, undefined4 pArg2, float pDelta_time) {
+#ifndef CARPOCALYPSE2_MATCHING
+    (void)pArg2;
+    MoveObjectAndChildren(pObject, NULL, pDelta_time);
 #else
     __asm {
             sub esp, 0x3c8
