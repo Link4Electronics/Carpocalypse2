@@ -13221,11 +13221,108 @@ void C2_NAKED C2_HOOK_FASTCALL NewFacesListCallback(tPhysics_object* pCollision,
 }
 
 #pragma auto_inline(off)
+/* Not decompiled: written from what the callers and the rest of the non-car code expect */
 // STUB: CARMA2_HW 0x0041ff20
 tNon_car_spec* C2_HOOK_FASTCALL DoPullActorFromWorld(br_actor* actor) {
+    extern int C2_HOOK_FASTCALL PHILQueueDetachBit(tPhysics_object* pObject, void* pA, const br_vector3* pB, const br_vector3* pC);
+    tNon_car_spec* non_car;
+    tNon_car_spec* master;
+    tPhysics_object* object;
+    char* id;
+    int spec_index;
+    int id_number;
+    int attached;
+    int i;
 
-    NOT_IMPLEMENTED();
-    return NULL;
+    id = actor->identifier;
+    if (id == NULL || id[0] != '&' || id[1] < '0' || id[1] > '9' || id[2] < '0' || id[2] > '9') {
+        return NULL;
+    }
+    if (actor->type_data != NULL && actor->parent == gNon_track_actor) {
+        return actor->type_data;
+    }
+    spec_index = gNon_car_spec_indices[10 * (id[1] - '0') + id[2] - '0'];
+    if (spec_index == 0 || gNum_active_non_cars >= 99) {
+        return NULL;
+    }
+
+    /* The first 40 entries are spare copies, for when the entry of this type is already in use */
+    master = &gProgram_state.non_cars[40 + spec_index - 1];
+    non_car = master;
+    if (master->driver != eDriver_non_car_unused_slot) {
+        for (i = 0; i < 40; i++) {
+            if (gProgram_state.non_cars[i].driver == eDriver_non_car_unused_slot) {
+                break;
+            }
+        }
+        if (i == 40) {
+            return NULL;
+        }
+        non_car = &gProgram_state.non_cars[i];
+        object = non_car->collision_info;
+        *non_car = *master;
+        *object = *master->collision_info;
+        non_car->collision_info = object;
+    }
+    object = non_car->collision_info;
+
+    BrActorRelink(gNon_track_actor, actor);
+    actor->type_data = non_car;
+    non_car->actor = actor;
+    non_car->driver = eDriver_4;
+    non_car->flags &= ~0x10ffff;
+    non_car->field_0xf8 = 0;
+    non_car->field_0xfc = 0;
+    non_car->dt = -1.f;
+    id_number = strlen(id) > 4 ? atoi(id + 4) : -1;
+    if (id_number < 0 || id_number >= gProgram_state.track_spec.count_non_cars
+            || gProgram_state.track_spec.non_car_list[id_number] != actor) {
+        id_number = -1;
+    }
+    non_car->car_ID = id_number;
+
+    object->actor = actor;
+    object->owner = non_car;
+    object->next = NULL;
+    object->prev = NULL;
+    object->child = NULL;
+    object->parent = NULL;
+    object->field_0x240 = NULL;
+    object->field_0x239 = 0;
+    object->field_0xf0 = 0;
+    object->field_0x261 = 0;
+    object->message_time = 0;
+    object->field_0x49c = 0;
+    object->last_special_volume = NULL;
+    object->auto_special_volume = NULL;
+    object->water_d = 10000.f;
+    object->box_face_ref = gFace_num__car - 2;
+    object->box_face_start = 0;
+    object->box_face_end = 0;
+    BrVector3SetFloat(&object->v, 0.f, 0.f, 0.f);
+    BrVector3SetFloat(&object->omega, 0.f, 0.f, 0.f);
+    BrVector3SetFloat(&object->rotate_omega, 0.f, 0.f, 0.f);
+    BrMatrix34Copy(&object->transform_matrix, &actor->t.t.mat);
+    BrVector3Scale(&non_car->centre_of_mass_world_scale, &object->cmpos, WORLD_SCALE);
+    BrMatrix34ApplyP(&non_car->pos, &object->cmpos, &object->transform_matrix);
+
+    /* '!' marks an object already torn off its base; a lift always keeps its rail */
+    attached = id[3] != '!';
+    object->physics_joint2 = attached || (non_car->flags & 0x10000) ? non_car->field_0xf0 : NULL;
+    if (object->physics_joint2 != NULL) {
+        BrMatrix34ApplyP(&object->field_0x17c, &object->physics_joint2->field_0x08, &object->transform_matrix);
+    }
+    object->M = attached ? non_car->attached_mass : non_car->free_mass;
+    object->field_0xed = !attached;
+    BrVector3Scale(&object->I, &non_car->I_over_M, object->M);
+
+    /* It rests until something touches it */
+    object->disable_move_rotate = 1;
+    gActive_non_car_list[gNum_active_non_cars] = non_car;
+    gNum_active_non_cars++;
+    /* Not PHILAddActiveObject: during a collision step that uses a queue with room for one object */
+    PHILQueueDetachBit(object, NULL, NULL, NULL);
+    return non_car;
 }
 #pragma auto_inline(on)
 
