@@ -492,6 +492,9 @@ void C2_HOOK_FASTCALL SetupFFBValues(void) {
 
     PathCat(path, gApplication_path, "FFB.TXT");
     f = DRfopen(path, "rt");
+    if (f == NULL) {
+        return;
+    }
     GetALineAndDontArgue(f, s);
     sscanf(strtok(s, "\t ,/"), "%f", &gForce_feedback_upper_limit);
     GetALineAndDontArgue(f, s);
