@@ -229,6 +229,11 @@ static int PadStickX(int pPad) {
     return value + 0x8000;
 }
 
+extern int gFrontend_selected_item_index;
+extern tFrontend_spec* gCurrent_frontend_spec;
+extern int gMouse_in_use;
+extern tFrontend_spec gFrontend_QUIT;
+
 static bool PadButton(SDL_GamepadButton pButton) {
     int i;
 
@@ -258,7 +263,16 @@ static bool PadScanCode(int pScan_code) {
     case SDL_SCANCODE_DOWN: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
     case SDL_SCANCODE_LEFT: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
     case SDL_SCANCODE_RIGHT: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
-    case SDL_SCANCODE_RETURN: return PadButton(SDL_GAMEPAD_BUTTON_SOUTH);
+    case SDL_SCANCODE_RETURN:
+        if (!PadButton(SDL_GAMEPAD_BUTTON_SOUTH)) {
+            return false;
+        }
+        if (gFrontend_selected_item_index == 99 && gCurrent_frontend_spec != NULL) {
+            gFrontend_selected_item_index = gCurrent_frontend_spec->default_item;
+            gMouse_in_use = 0;
+            return false;
+        }
+        return true;
     case SDL_SCANCODE_ESCAPE: return PadButton(SDL_GAMEPAD_BUTTON_START);
     default: return false;
     }
@@ -294,6 +308,16 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int *pKeys, int pMark) {
     gKeys_pressed = 0;
     SDL3ServiceMessages();
     keyboard_state = SDL_GetKeyboardState(&num_keys);
+    if (gCurrent_frontend_spec == &gFrontend_QUIT) {
+        if (keyboard_state[SDL_SCANCODE_LEFT] || PadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) {
+            gFrontend_selected_item_index = 1; /* Yes */
+            gMouse_in_use = 0;
+        } else if (gFrontend_selected_item_index == 0
+                || keyboard_state[SDL_SCANCODE_RIGHT] || PadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) {
+            gFrontend_selected_item_index = 2; /* No */
+            gMouse_in_use = 0;
+        }
+    }
     for (i = 0; i < 151; i++) {
         int scan_code;
 
