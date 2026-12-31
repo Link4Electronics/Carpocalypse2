@@ -101,13 +101,53 @@ static int find_gamepad_index(SDL_JoystickID which) {
     return -1;
 }
 
+extern void C2GLMapMouse(int width, int height, float x, float y, float* gx, float* gy);
+
+static Uint64 gWindow_changed_time;
+
+/* The menus think in 640x480, the window can be any size */
+static void set_mouse_position(float x, float y) {
+    int w = 640;
+    int h = 480;
+
+    if (g_SDL_Window != NULL) {
+        SDL_GetWindowSize(g_SDL_Window, &w, &h);
+    }
+    C2GLMapMouse(w, h, x, y, &gPD_mouse_position_x, &gPD_mouse_position_y);
+}
+
+static bool window_just_changed(void) {
+    return gWindow_changed_time != 0 && SDL_GetTicks() - gWindow_changed_time < 1000;
+}
+
+static void set_full_screen(bool full_screen) {
+    gWindow_changed_time = SDL_GetTicks();
+    SDL_SetWindowFullscreen(g_SDL_Window, full_screen);
+    if (!full_screen) {
+        SDL_RestoreWindow(g_SDL_Window);
+    }
+}
+
 void SDL3ServiceMessages(void) {
     SDL_Event event;
 
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_MOUSE_MOTION) {
-            gPD_mouse_position_x = event.motion.x;
-            gPD_mouse_position_y = event.motion.y;
+            /* A window that opens or changes size moves the pointer by itself; the menus would take it for
+             * the user's hand and drop the item selected with the pad */
+            if (!window_just_changed()) {
+                set_mouse_position(event.motion.x, event.motion.y);
+            }
+        } else if (event.type == SDL_EVENT_WINDOW_MAXIMIZED) {
+            if (!window_just_changed()) {
+                set_full_screen(true);
+            }
+        } else if (event.type == SDL_EVENT_WINDOW_MOUSE_ENTER || event.type == SDL_EVENT_WINDOW_RESIZED) {
+            gWindow_changed_time = SDL_GetTicks();
+        } else if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F11) {
+            if (!event.key.repeat) {
+                set_full_screen((SDL_GetWindowFlags(g_SDL_Window) & SDL_WINDOW_FULLSCREEN) == 0);
+            }
         } else if (event.type == SDL_EVENT_QUIT) {
             SDL_DestroyWindow(g_SDL_Window);
             g_SDL_Window = NULL;
@@ -116,6 +156,7 @@ void SDL3ServiceMessages(void) {
             abort();
         } else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
             bool doubleclicked = false;
+            set_mouse_position(event.button.x, event.button.y);
             switch (event.button.button) {
             case 1:
                 if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -141,8 +182,8 @@ void SDL3ServiceMessages(void) {
                 break;
             }
             if (doubleclicked) {
-                gPD_mouse_position_x = gCursorPos_LastClick_x = event.button.x;
-                gPD_mouse_position_y = gCursorPos_LastClick_y = event.button.y;
+                gCursorPos_LastClick_x = gPD_mouse_position_x;
+                gCursorPos_LastClick_y = gPD_mouse_position_y;
                 gCursorPos_LastClick_Valid = true;
             }
         } else if (event.type == SDL_EVENT_KEY_DOWN) {
