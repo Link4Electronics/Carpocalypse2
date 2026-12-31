@@ -7759,7 +7759,11 @@ void C2_HOOK_FASTCALL FUN_004d63a0(void) {
     ped = &gPedestrian_array[gSelected_ped];
 
     ped->field_0x0c->field_0x6c = 0;
+#ifdef CARPOCALYPSE2_MATCHING
     ((void (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevelAR)(ped->character, 5);
+#else
+    SetCharacterPhysicsLevelAR(ped->character, 5, 0);
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x004d63e0
@@ -14148,7 +14152,11 @@ void C2_HOOK_FASTCALL MakeFlagWavingBastardWaveHisFlagWhichIsTheProbablyTheLastT
 // FUNCTION: CARMA2_HW 0x004d35e0
 void C2_HOOK_FASTCALL SetThisPedPhysicing(tPedestrian* pPed) {
     pPed->field_0x0c->field_0x6c = 0;
+#ifdef CARPOCALYPSE2_MATCHING
     ((void (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevelAR)(pPed->character, 5);
+#else
+    SetCharacterPhysicsLevelAR(pPed->character, 5, 0);
+#endif
 }
 
 // FUNCTION: CARMA2_HW 0x004d3600
@@ -15320,7 +15328,7 @@ int C2_NAKED C2_HOOK_FASTCALL CBActiveHaltedInternal(tPed_character_instance* pC
         }
         ClearPedRetainRootMode();
         if ((pCharacter->field_0x14 & 1) == 0) {
-            ((void (C2_HOOK_CDECL *)(tPed_character_instance*, tU32))SetCharacterPhysicsLevelAR)(pCharacter, 5);
+            SetCharacterPhysicsLevelAR(pCharacter, 5, 0);
         }
         i = PercentageChance(0x32);
         if (i != 0) {
@@ -24669,7 +24677,7 @@ void C2_NAKED C2_HOOK_FASTCALL DoPostElectricution(tPedestrian* pPed, tU32 pTime
         SetPedMove(pPed, 0x5e, -1, 0, 0, pTime, 5);
     }
     if ((pPed->character->field_0x14 & 4) == 0) {
-        ((void (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevelAR)(pPed->character, 5);
+        SetCharacterPhysicsLevelAR(pPed->character, 5, 0);
     }
     character = pPed->character;
     physics = character->personality->form->simple_physicing[(tS8)character->field_0x5].collision_info;
@@ -25179,7 +25187,7 @@ void C2_NAKED C2_HOOK_FASTCALL RepulseIt(tPedestrian* pPed, tCar_spec* pCar, flo
     speed = IRandomBetween(0x4b, 0xc8);
     SetPedFall(pPed, speed, 0x5b, 0x5b, NULL);
     if ((pPed->character->field_0x14 & 4) == 0) {
-        ((void (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevelAR)(pPed->character, 5);
+        SetCharacterPhysicsLevelAR(pPed->character, 5, 0);
     }
 
     dy = pPed->pos.v[1] - pCar->pos.v[1];
@@ -34939,7 +34947,11 @@ void C2_HOOK_CDECL SetCharacterPhysicsLevelAR(tPed_character_instance* pCharacte
     if (pLevel == 1) {
         SetCharacterPhysicsLevel(pCharacter, pLevel, pArg3);
     } else {
+#ifdef CARPOCALYPSE2_MATCHING
         ((int (C2_HOOK_CDECL *)(tPed_character_instance*, int))SetCharacterPhysicsLevel)(pCharacter, pLevel);
+#else
+        SetCharacterPhysicsLevel(pCharacter, pLevel, 0);
+#endif
     }
 
     if ((((pLevel >> 2) & 1) ^ old_bone_bit) != 0) {

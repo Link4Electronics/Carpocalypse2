@@ -19720,7 +19720,11 @@ void C2_HOOK_FASTCALL DoWheelDamage(tU32 pFrame_period) {
                     car->wheel_dam_offset[j] = 0.f;
                     continue;
                 }
+#ifdef CARPOCALYPSE2_MATCHING
                 if (((int (C2_HOOK_FASTCALL*)(const br_vector3*, br_scalar))PointOutOfSight)(&car->pos, 32.f)) {
+#else
+                if (PointOutOfSight(&car->pos CARPOCALYPSE2_THISCALL_EDX, 32.f)) {
+#endif
                     break;
                 }
                 y_amount = (damage - 30) * gWobble_spam_y[damage & 7];

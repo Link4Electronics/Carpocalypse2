@@ -11313,7 +11313,11 @@ void C2_HOOK_FASTCALL GrooveThisDelic(tGroovidelic_spec* pGroove, tU32 pTime, in
     the_actor = pGroove->actor;
     pGroove->done_this_frame = 1;
     CalcActorGlobalPos(&actor_pos, the_actor);
+#ifdef CARPOCALYPSE2_MATCHING
     if (((int (C2_HOOK_FASTCALL*)(const br_vector3*, br_scalar))PointOutOfSight)(&actor_pos, pGroove->mode == eGroove_mode_distance ? gYon_squared : 36.f)) {
+#else
+    if (PointOutOfSight(&actor_pos CARPOCALYPSE2_THISCALL_EDX, pGroove->mode == eGroove_mode_distance ? gYon_squared : 36.f)) {
+#endif
         return;
     }
 
