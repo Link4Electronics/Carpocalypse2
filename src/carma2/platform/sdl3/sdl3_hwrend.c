@@ -243,7 +243,7 @@ static void* C2_HOOK_CDECL renderer_gpu_get_window(void) {
 
 static br_device_sdl3gpu_callback_procs g_gpu_callbacks = {
     NULL, /* get_proc_address: linked build binds SDL3 directly */
-    renderer_get_viewport,
+    NULL, /* get_viewport: the driver centres the 4:3 picture itself */
     renderer_gpu_swap_buffers,
     NULL, /* free */
     renderer_gpu_get_window_size,
