@@ -1552,7 +1552,11 @@ void C2_HOOK_FASTCALL PHILRemoveFromParentChain(tPhysics_object* pObject) {
 // FUNCTION: CARMA2_HW 0x004b9750
 void C2_HOOK_FASTCALL PHILDetachObjectState(tPhysics_object* pObject) {
     pObject->field_0x218 = 0;
+#ifdef CARPOCALYPSE2_MATCHING
     ((void (C2_HOOK_FASTCALL *)(tPhysics_object*, float))MoveJointedObject)(pObject, 0.f);
+#else
+    MoveJointedObject(pObject CARPOCALYPSE2_THISCALL_EDX, 0.f);
+#endif
     gINT_00692dc8 = 1;
 }
 
