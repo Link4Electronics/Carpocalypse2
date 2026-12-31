@@ -161,13 +161,14 @@ void SDL3ServiceMessages(void) {
         } else if (event.type == SDL_EVENT_WINDOW_HIDDEN || event.type == SDL_EVENT_WINDOW_SHOWN) {
             gWindowShown = event.type == SDL_EVENT_WINDOW_SHOWN;
         } else if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
-            if (g_Count_Joystick_infos < SDL_arraysize(g_Joystick_infos)) {
+            if (g_Count_Joystick_infos < SDL_arraysize(g_Joystick_infos) && SDL_OpenGamepad(event.gdevice.which)) {
                 SDL_memset(&g_Joystick_infos[g_Count_Joystick_infos], 0, sizeof(tJoystick_info));
-                g_Count_Joystick_infos += 1;
                 g_Joystick_infos[g_Count_Joystick_infos].which = event.gdevice.which;
+                g_Count_Joystick_infos += 1;
             }
         } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
             int index = find_gamepad_index(event.gdevice.which);
+            SDL_CloseGamepad(SDL_GetGamepadFromID(event.gdevice.which));
             if (index >= 0) {
                 SDL_memmove(&g_Joystick_infos[index], &g_Joystick_infos[index + 1], sizeof(tJoystick_info) * (g_Count_Joystick_infos - index - 1));
                 g_Count_Joystick_infos -= 1;

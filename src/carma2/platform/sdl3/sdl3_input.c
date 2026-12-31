@@ -211,6 +211,95 @@ void KeyBegin(void) {
 void CloseDirectInput(void) {
 }
 
+extern int gKey_mapping[77];
+
+#define PAD_DEADZONE 8000
+
+/* left stick as the game expects it: 0..0xffff, centre 0x8000 */
+static int PadStickX(int pPad) {
+    int value;
+
+    if (pPad >= g_Count_Joystick_infos) {
+        return -1;
+    }
+    value = g_Joystick_infos[pPad].axis_motions[SDL_GAMEPAD_AXIS_LEFTX];
+    if (value > -PAD_DEADZONE && value < PAD_DEADZONE) {
+        value = 0;
+    }
+    return value + 0x8000;
+}
+
+extern int gFrontend_selected_item_index;
+extern tFrontend_spec* gCurrent_frontend_spec;
+extern int gMouse_in_use;
+extern tFrontend_spec gFrontend_QUIT;
+
+static bool PadButton(SDL_GamepadButton pButton) {
+    int i;
+
+    for (i = 0; i < g_Count_Joystick_infos; i++) {
+        if (SDL_GetGamepadButton(SDL_GetGamepadFromID(g_Joystick_infos[i].which), pButton)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool PadTrigger(SDL_GamepadAxis pAxis) {
+    int i;
+
+    for (i = 0; i < g_Count_Joystick_infos; i++) {
+        if (g_Joystick_infos[i].axis_motions[pAxis] > PAD_DEADZONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* keys the pad stands in for in the menus */
+static bool PadScanCode(int pScan_code) {
+    switch (pScan_code) {
+    case SDL_SCANCODE_UP: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_UP);
+    case SDL_SCANCODE_DOWN: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    case SDL_SCANCODE_LEFT: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    case SDL_SCANCODE_RIGHT: return PadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    case SDL_SCANCODE_RETURN:
+        if (!PadButton(SDL_GAMEPAD_BUTTON_SOUTH)) {
+            return false;
+        }
+        if (gFrontend_selected_item_index == 99 && gCurrent_frontend_spec != NULL) {
+            gFrontend_selected_item_index = gCurrent_frontend_spec->default_item;
+            gMouse_in_use = 0;
+            return false;
+        }
+        return true;
+    case SDL_SCANCODE_ESCAPE: return PadButton(SDL_GAMEPAD_BUTTON_START);
+    default: return false;
+    }
+}
+
+/* driving controls, by game action number so any keyboard map works */
+static void PadActions(int *pKeys, int pMark) {
+    const struct { int action; bool down; } pad[] = {
+        { 47, PadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT) },
+        { 48, PadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) },
+        { 49, PadTrigger(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) },  /* accelerate */
+        { 50, PadTrigger(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) },   /* brake, reverse */
+        { 54, PadButton(SDL_GAMEPAD_BUTTON_SOUTH) },         /* handbrake */
+        { 45, PadButton(SDL_GAMEPAD_BUTTON_EAST) },          /* repair */
+        { 60, PadButton(SDL_GAMEPAD_BUTTON_WEST) },          /* recover */
+        { 46, PadButton(SDL_GAMEPAD_BUTTON_NORTH) },         /* camera */
+        { 57, PadButton(SDL_GAMEPAD_BUTTON_BACK) },          /* map */
+    };
+    int i;
+
+    for (i = 0; i < (int)SDL_arraysize(pad); i++) {
+        if (pad[i].down) {
+            pKeys[gKey_mapping[pad[i].action]] = pMark;
+        }
+    }
+}
+
 void C2_HOOK_FASTCALL PDSetKeyArray(int *pKeys, int pMark) {
     const bool *keyboard_state;
     int num_keys;
@@ -219,6 +308,16 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int *pKeys, int pMark) {
     gKeys_pressed = 0;
     SDL3ServiceMessages();
     keyboard_state = SDL_GetKeyboardState(&num_keys);
+    if (gCurrent_frontend_spec == &gFrontend_QUIT) {
+        if (keyboard_state[SDL_SCANCODE_LEFT] || PadButton(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) {
+            gFrontend_selected_item_index = 1; /* Yes */
+            gMouse_in_use = 0;
+        } else if (gFrontend_selected_item_index == 0
+                || keyboard_state[SDL_SCANCODE_RIGHT] || PadButton(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) {
+            gFrontend_selected_item_index = 2; /* No */
+            gMouse_in_use = 0;
+        }
+    }
     for (i = 0; i < 151; i++) {
         int scan_code;
 
@@ -254,7 +353,7 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int *pKeys, int pMark) {
                 break;
             }
         } else {
-            if (keyboard_state[scan_code] ) {
+            if (keyboard_state[scan_code] || PadScanCode(scan_code)) {
                 pKeys[i] = pMark;
                 gKeys_pressed = gKeys_pressed << 8 | (i + 1);
             } else if (pKeys[i] == pMark) {
@@ -262,23 +361,18 @@ void C2_HOOK_FASTCALL PDSetKeyArray(int *pKeys, int pMark) {
             }
         }
     }
+    PadActions(pKeys, pMark);
 }
 
 void C2_HOOK_FASTCALL PDReadJoysticks(void) {
 }
 
 int C2_HOOK_FASTCALL GetDirectInputJoy1X(void) {
-    if (g_Count_Joystick_infos < 1) {
-        return -1;
-    }
-    return (Sint32)g_Joystick_infos[0].axis_motions[SDL_GAMEPAD_AXIS_LEFTX] + 0x10000;
+    return PadStickX(0);
 }
 
 int C2_HOOK_FASTCALL GetDirectInputJoy1Y(void) {
-    if (g_Count_Joystick_infos < 1) {
-        return -1;
-    }
-    return (Sint32)g_Joystick_infos[0].axis_motions[SDL_GAMEPAD_AXIS_LEFTY] + 0x10000;
+    return g_Count_Joystick_infos < 1 ? -1 : 0x8000;
 }
 
 tU32 C2_HOOK_FASTCALL PDGetJoy1Button1(void) {
@@ -346,17 +440,11 @@ tU32 C2_HOOK_FASTCALL PDGetJoy2Button4(void) {
 }
 
 int C2_HOOK_FASTCALL PDGetJoy2X(void) {
-    if (g_Count_Joystick_infos < 2) {
-        return -1;
-    }
-    return (Sint32)g_Joystick_infos[1].axis_motions[SDL_GAMEPAD_AXIS_LEFTX] + 0x10000;
+    return PadStickX(1);
 }
 
 int C2_HOOK_FASTCALL PDGetJoy2Y(void) {
-    if (g_Count_Joystick_infos < 2) {
-        return -1;
-    }
-    return (Sint32)g_Joystick_infos[2].axis_motions[SDL_GAMEPAD_AXIS_LEFTY] + 0x10000;
+    return g_Count_Joystick_infos < 2 ? -1 : 0x8000;
 }
 
 void C2_HOOK_FASTCALL PDInitJoysticks(void) {
